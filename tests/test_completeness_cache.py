@@ -62,7 +62,10 @@ def test_refresh_bypasses_the_match_cache(monkeypatch):
 
     url, _title, _reason = completeness._match_series_url("Folder", refresh=True)
     assert url == "https://aniworld.to/new"
-    assert db.completeness_cached_match("Folder")["series_url"] == "https://aniworld.to/new"
+    assert (
+        db.completeness_cached_match("Folder")["series_url"]
+        == "https://aniworld.to/new"
+    )
 
 
 def test_no_match_is_not_cached(monkeypatch):
@@ -81,7 +84,9 @@ def test_no_match_is_not_cached(monkeypatch):
 
 def test_coverage_is_cached_per_signature(monkeypatch):
     fetches = []
-    monkeypatch.setattr(completeness, "resolve_provider", _provider(fetches, ["a", "b", "c"]))
+    monkeypatch.setattr(
+        completeness, "resolve_provider", _provider(fetches, ["a", "b", "c"])
+    )
     monkeypatch.setattr(
         completeness, "downloaded_episode_owners", lambda eps, have, strict: {}
     )
@@ -96,7 +101,9 @@ def test_coverage_is_cached_per_signature(monkeypatch):
 
 def test_coverage_refetches_when_have_changes(monkeypatch):
     fetches = []
-    monkeypatch.setattr(completeness, "resolve_provider", _provider(fetches, ["a", "b"]))
+    monkeypatch.setattr(
+        completeness, "resolve_provider", _provider(fetches, ["a", "b"])
+    )
     monkeypatch.setattr(
         completeness, "downloaded_episode_owners", lambda eps, have, strict: {}
     )
@@ -125,10 +132,18 @@ def test_coverage_refresh_bypasses_cache(monkeypatch):
 
 def test_coverage_cache_ttl_and_signature():
     db.completeness_store_coverage("u", "sig", 5, ["m1", "m2"])
-    assert db.completeness_cached_coverage("u", "sig", 999) == (5, ["m1", "m2"])  # fresh
-    assert db.completeness_cached_coverage("u", "sig", None) == (5, ["m1", "m2"])  # no TTL
+    assert db.completeness_cached_coverage("u", "sig", 999) == (
+        5,
+        ["m1", "m2"],
+    )  # fresh
+    assert db.completeness_cached_coverage("u", "sig", None) == (
+        5,
+        ["m1", "m2"],
+    )  # no TTL
     assert db.completeness_cached_coverage("u", "sig", -1) is None  # treated as stale
-    assert db.completeness_cached_coverage("u", "other", 999) is None  # signature differs
+    assert (
+        db.completeness_cached_coverage("u", "other", 999) is None
+    )  # signature differs
 
 
 def test_store_coverage_keeps_fresh_sibling_signatures():
@@ -148,7 +163,9 @@ def test_store_coverage_prunes_stale_superseded_signature():
             "SET fetched_at = datetime('now', '-60 days') WHERE have_sig = 'old'"
         )
     db.completeness_store_coverage("u3", "new", 2, [])  # a later run, new signature
-    assert db.completeness_cached_coverage("u3", "old", 999999) is None  # stale -> pruned
+    assert (
+        db.completeness_cached_coverage("u3", "old", 999999) is None
+    )  # stale -> pruned
     assert db.completeness_cached_coverage("u3", "new", 999) == (2, [])
 
 

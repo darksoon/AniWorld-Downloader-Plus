@@ -47,6 +47,7 @@ def _have_signature(have):
     keys = sorted(have.keys()) if hasattr(have, "keys") else sorted(have)
     return hashlib.sha1(repr(keys).encode("utf-8")).hexdigest()
 
+
 # Trailing decoration the naming template appends: "(2026)", "[imdbid-tt...]".
 # Dropped before searching so "Naruto (2002) [imdbid-tt0409591]" searches for
 # "Naruto".
