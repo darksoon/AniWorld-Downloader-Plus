@@ -965,6 +965,13 @@ def delete_api_key(key_id):
 # ---------------------------------------------------------------------------
 # Completeness-check cache (issue #405)
 # ---------------------------------------------------------------------------
+# A series' local-file signature changes when an episode is downloaded, leaving
+# the old row behind. Those rows are pruned once they are this old; a shorter
+# window must not evict the signatures of a series' sibling folders (one per
+# language, with language separation) that are all written fresh in one run.
+_COVERAGE_RETENTION_SECONDS = 30 * 24 * 60 * 60
+
+
 def completeness_cached_match(folder_key):
     """Stored (series_url, matched_title) for a folder, or None.
 
@@ -1030,11 +1037,15 @@ def completeness_store_coverage(series_url, have_sig, online_total, missing):
             "fetched_at = excluded.fetched_at",
             (series_url, have_sig, int(online_total), json.dumps(list(missing))),
         )
-        # An old local-file signature for this series is stale now; keep one row.
+        # Drop only superseded signatures that have gone stale, so a series'
+        # sibling language folders (each a different signature, all written in
+        # the same run) keep their cached coverage instead of evicting one
+        # another.
         conn.execute(
             "DELETE FROM completeness_coverage_cache "
-            "WHERE series_url = ? AND have_sig <> ?",
-            (series_url, have_sig),
+            "WHERE series_url = ? AND have_sig <> ? AND "
+            "CAST(strftime('%s','now') - strftime('%s', fetched_at) AS INTEGER) > ?",
+            (series_url, have_sig, _COVERAGE_RETENTION_SECONDS),
         )
 
 

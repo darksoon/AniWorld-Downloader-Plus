@@ -131,11 +131,25 @@ def test_coverage_cache_ttl_and_signature():
     assert db.completeness_cached_coverage("u", "other", 999) is None  # signature differs
 
 
-def test_store_coverage_prunes_old_signature():
+def test_store_coverage_keeps_fresh_sibling_signatures():
+    # Two language folders of the same series are checked in one run: both
+    # signatures are fresh and must survive (no eviction war).
     db.completeness_store_coverage("u2", "sigA", 1, [])
-    db.completeness_store_coverage("u2", "sigB", 2, [])  # newer local-file signature
-    assert db.completeness_cached_coverage("u2", "sigA", 999) is None
+    db.completeness_store_coverage("u2", "sigB", 2, [])
+    assert db.completeness_cached_coverage("u2", "sigA", 999) == (1, [])
     assert db.completeness_cached_coverage("u2", "sigB", 999) == (2, [])
+
+
+def test_store_coverage_prunes_stale_superseded_signature():
+    db.completeness_store_coverage("u3", "old", 1, [])
+    with db.session() as conn:
+        conn.execute(
+            "UPDATE completeness_coverage_cache "
+            "SET fetched_at = datetime('now', '-60 days') WHERE have_sig = 'old'"
+        )
+    db.completeness_store_coverage("u3", "new", 2, [])  # a later run, new signature
+    assert db.completeness_cached_coverage("u3", "old", 999999) is None  # stale -> pruned
+    assert db.completeness_cached_coverage("u3", "new", 999) == (2, [])
 
 
 def test_clear_cache_drops_everything(monkeypatch):
