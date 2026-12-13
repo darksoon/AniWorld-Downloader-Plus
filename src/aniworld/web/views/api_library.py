@@ -18,6 +18,9 @@ def register(bp):
     bp.add_url_rule("/library/delete", view_func=delete_library_item, methods=["POST"])
     bp.add_url_rule("/library/check", view_func=library_check, methods=["POST"])
     bp.add_url_rule("/library/check/status", view_func=library_check_status)
+    bp.add_url_rule(
+        "/library/cache/clear", view_func=library_cache_clear, methods=["POST"]
+    )
 
 
 def _guard():
@@ -130,3 +133,10 @@ def _run_check_quietly(refresh=False):
 def library_check_status():
     _guard()
     return jsonify(completeness.state())
+
+
+def library_cache_clear():
+    """Drop the completeness-check cache so the next run searches and scrapes."""
+    _guard()
+    completeness.clear_cache()
+    return jsonify({"ok": True})

@@ -1183,6 +1183,23 @@ out vec4 fragColor;
     }
   });
 
+  const clearCacheBtn = el("clearCompletenessCacheBtn");
+  if (clearCacheBtn) {
+    clearCacheBtn.addEventListener("click", async () => {
+      clearCacheBtn.disabled = true;
+      try {
+        await apiSend("/api/library/cache/clear", "POST");
+        showToast(t("settings.cache_cleared", "Completeness cache cleared"));
+      } catch (error) {
+        showToast(
+          `${t("settings.cache_clear_failed", "Could not clear cache")}: ${error.message}`
+        );
+      } finally {
+        clearCacheBtn.disabled = false;
+      }
+    });
+  }
+
   load();
   loadCustomCss();
   loadShader();

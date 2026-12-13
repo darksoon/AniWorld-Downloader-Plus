@@ -217,6 +217,15 @@
       "settings.export_secrets":
         "Passwörter und Tokens bleiben absichtlich draußen: der Discord-Token, URL und Header des Webhooks, das OIDC-Client-Secret und Admin-Passwörter bleiben, wo sie sind.",
       "settings.export_button": ".env herunterladen",
+      "settings.completeness_cache": "Vollständigkeits-Cache",
+      "settings.completeness_cache_hint":
+        "Der Vollständigkeits-Check merkt sich, welche Serie zu welchem Ordner " +
+        "gehört und welche Folgen online vorhanden sind, damit Wiederholungsläufe " +
+        "schnell sind und die Seite schonen. Leeren lässt den nächsten Check alles " +
+        "neu suchen und abrufen.",
+      "settings.clear_cache": "Vollständigkeits-Cache leeren",
+      "settings.cache_cleared": "Vollständigkeits-Cache geleert",
+      "settings.cache_clear_failed": "Cache konnte nicht geleert werden",
       "settings.library": "Bibliothek",
       "settings.sites": "Seiten",
       "settings.sites_hint":

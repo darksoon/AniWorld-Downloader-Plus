@@ -165,7 +165,10 @@ def _match_series_url(folder_name, refresh=False):
     so repeat runs do not search aniworld.to again for every folder.
     """
     if not refresh:
-        cached = db.completeness_cached_match(folder_name)
+        try:
+            cached = db.completeness_cached_match(folder_name)
+        except Exception:  # pragma: no cover - cache read is best-effort
+            cached = None
         if cached:
             return cached["series_url"], cached["matched_title"], None
 
@@ -206,7 +209,10 @@ def _coverage(series_url, have, refresh=False):
     """
     have_sig = _have_signature(have)
     if not refresh:
-        cached = db.completeness_cached_coverage(series_url, have_sig, _cache_ttl())
+        try:
+            cached = db.completeness_cached_coverage(series_url, have_sig, _cache_ttl())
+        except Exception:  # pragma: no cover - cache read is best-effort
+            cached = None
         if cached is not None:
             return cached
 
@@ -360,3 +366,8 @@ def state():
             "progress": _state["progress"],
             "report": _state["report"],
         }
+
+
+def clear_cache():
+    """Drop every cached match and coverage row so the next run rescrapes."""
+    db.completeness_clear_cache()
