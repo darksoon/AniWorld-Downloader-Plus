@@ -12,6 +12,8 @@ The run happens on a background thread; poll ``state()`` for progress and the
 final report.
 """
 
+import hashlib
+import os
 import re
 import threading
 import time
@@ -21,10 +23,29 @@ from ..logger import get_logger
 from ..models.common.numbering import downloaded_episode_owners
 from ..providers import normalize_url, resolve_provider
 from ..search import query as search_query
-from . import paths
+from . import db, paths
 from .media import episode_files_in_folder, folder_matches_title
 
 logger = get_logger(__name__)
+
+# Default time-to-live for the per-series coverage cache (6 hours). The
+# folder->URL match is cached without expiry; only the episode coverage ages,
+# so a scheduled re-run still finds newly aired episodes.
+_DEFAULT_CACHE_TTL = 6 * 60 * 60
+
+
+def _cache_ttl():
+    try:
+        value = int(os.getenv("ANIWORLD_COMPLETENESS_CACHE_TTL", _DEFAULT_CACHE_TTL))
+    except (TypeError, ValueError):
+        return _DEFAULT_CACHE_TTL
+    return value if value >= 0 else _DEFAULT_CACHE_TTL
+
+
+def _have_signature(have):
+    """Stable fingerprint of the (season, episode) numbers already on disk."""
+    keys = sorted(have.keys()) if hasattr(have, "keys") else sorted(have)
+    return hashlib.sha1(repr(keys).encode("utf-8")).hexdigest()
 
 # Trailing decoration the naming template appends: "(2026)", "[imdbid-tt...]".
 # Dropped before searching so "Naruto (2002) [imdbid-tt0409591]" searches for
@@ -132,14 +153,22 @@ def _pick(folder_name, results):
     return None
 
 
-def _match_series_url(folder_name):
+def _match_series_url(folder_name, refresh=False):
     """Best aniworld.to series for a folder.
 
     Returns ``(series_url, matched_title, None)`` on a hit, or
     ``(None, None, reason)`` when nothing matched or the search failed. Tries
     the folder name as is, then with separators as spaces, then only the part
     before a subtitle, stopping at the first hit.
+
+    A successful match is cached (``refresh`` skips the cache and re-searches),
+    so repeat runs do not search aniworld.to again for every folder.
     """
+    if not refresh:
+        cached = db.completeness_cached_match(folder_name)
+        if cached:
+            return cached["series_url"], cached["matched_title"], None
+
     failed = False
     for keyword in _search_keywords(folder_name):
         try:
@@ -150,21 +179,37 @@ def _match_series_url(folder_name):
         hit = _pick(folder_name, results)
         if hit:
             title, url = hit
-            return normalize_url(url), title, None
+            series_url = normalize_url(url)
+            try:
+                db.completeness_store_match(folder_name, series_url, title)
+            except Exception:  # pragma: no cover - cache write is best-effort
+                logger.debug("completeness: could not cache match for %r", folder_name)
+            return series_url, title, None
     return None, None, "search-failed" if failed else "no-match"
 
 
 # ---------------------------------------------------------------------------
 # Comparing online episodes against the files on disk
 # ---------------------------------------------------------------------------
-def _coverage(series_url, have):
+def _coverage(series_url, have, refresh=False):
     """(online episode total, list of missing episode URLs) for one series.
 
     ``have`` is the set of (season, episode) numbers already on disk. The
     mapping from local numbers to online episodes is left to
     ``downloaded_episode_owners`` so absolute vs seasonal numbering lines up the
     same way it does for the "already downloaded" badge and for AutoSync.
+
+    The result is cached per series and per on-disk signature with a TTL, so a
+    repeat run within the TTL does not scrape every season again. Downloading an
+    episode changes the signature (cache miss, correct); ``refresh`` or an
+    expired entry forces a fresh scrape so newly aired episodes are picked up.
     """
+    have_sig = _have_signature(have)
+    if not refresh:
+        cached = db.completeness_cached_coverage(series_url, have_sig, _cache_ttl())
+        if cached is not None:
+            return cached
+
     _pace()
     series = resolve_provider(series_url).series_cls(url=series_url)
     total = 0
@@ -178,6 +223,10 @@ def _coverage(series_url, have):
             total += 1
             if episode.url not in downloaded_urls:
                 missing.append(episode.url)
+    try:
+        db.completeness_store_coverage(series_url, have_sig, total, missing)
+    except Exception:  # pragma: no cover - cache write is best-effort
+        logger.debug("completeness: could not cache coverage for %s", series_url)
     return total, missing
 
 
@@ -207,7 +256,7 @@ def _title_folders():
 # ---------------------------------------------------------------------------
 # Running a check
 # ---------------------------------------------------------------------------
-def _check_folder(folder, where):
+def _check_folder(folder, where, refresh=False):
     """One report row for a single title folder, None to leave it out. Never raises."""
     row = {"folder": folder.name, "where": where, "have": 0}
     try:
@@ -218,12 +267,12 @@ def _check_folder(folder, where):
     if not have:
         return None  # no episode files: not a title folder (or nothing to compare)
 
-    series_url, matched_title, reason = _match_series_url(folder.name)
+    series_url, matched_title, reason = _match_series_url(folder.name, refresh=refresh)
     if not series_url:
         return {**row, "status": reason or "no-match"}
 
     try:
-        total, missing = _coverage(series_url, have)
+        total, missing = _coverage(series_url, have, refresh=refresh)
     except Exception as exc:
         return {**row, "status": "error", "reason": str(exc)[:200]}
 
@@ -238,8 +287,12 @@ def _check_folder(folder, where):
     }
 
 
-def run_check(limit=None):
-    """Walk the library once and return a report dict. Read-only, no queueing."""
+def run_check(limit=None, refresh=False):
+    """Walk the library once and return a report dict. Read-only, no queueing.
+
+    Uses the cached matches and coverage unless ``refresh`` is set, which forces
+    a fresh search and scrape for every folder.
+    """
     if not _run_lock.acquire(blocking=False):
         raise RuntimeError("A completeness check is already running")
 
@@ -254,7 +307,7 @@ def run_check(limit=None):
 
         rows = []
         for index, (folder, where) in enumerate(folders, start=1):
-            row = _check_folder(folder, where)
+            row = _check_folder(folder, where, refresh=refresh)
             if row is not None:
                 rows.append(row)
             with _state_lock:

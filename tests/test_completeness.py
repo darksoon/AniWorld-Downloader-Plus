@@ -221,12 +221,12 @@ def test_run_check_builds_a_report(monkeypatch, tmp_path):
         completeness, "episode_files_in_folder", lambda folder: {(1, 1)}
     )
 
-    def fake_match(name):
+    def fake_match(name, refresh=False):
         if name == "Unknown Show":
             return None, None, "no-match"
         return f"https://aniworld.to/anime/stream/{name}", name, None
 
-    def fake_coverage(url, have):
+    def fake_coverage(url, have, refresh=False):
         if url.endswith("Complete Show"):
             return 1, []
         return 3, ["s1e2", "s1e3"]

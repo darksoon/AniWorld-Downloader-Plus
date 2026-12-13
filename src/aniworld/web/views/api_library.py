@@ -81,18 +81,27 @@ def delete_library_item():
 # Completeness check (issue #405): read-only, never downloads
 # ---------------------------------------------------------------------------
 def library_check():
-    """Start a background pass that reports which episodes are missing online."""
+    """Start a background pass that reports which episodes are missing online.
+
+    ``refresh`` (JSON body or query) bypasses the cache and re-scrapes.
+    """
     _guard()
     if not _sent_as_json():
         return jsonify({"error": "Content-Type must be application/json"}), 415
     if completeness.is_running():
         return jsonify({"error": "A completeness check is already running"}), 409
 
+    data = request.get_json(silent=True) or {}
+    refresh = _truthy(data.get("refresh")) or _truthy(request.args.get("refresh"))
+
     completeness.mark_started()
     threading.Thread(
-        target=_run_check_quietly, name="aniworld-completeness", daemon=True
+        target=_run_check_quietly,
+        args=(refresh,),
+        name="aniworld-completeness",
+        daemon=True,
     ).start()
-    return jsonify({"ok": True, "started": True})
+    return jsonify({"ok": True, "started": True, "refresh": refresh})
 
 
 def _sent_as_json():
@@ -105,9 +114,13 @@ def _sent_as_json():
     return (request.content_type or "").startswith("application/json")
 
 
-def _run_check_quietly():
+def _truthy(value):
+    return str(value).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _run_check_quietly(refresh=False):
     try:
-        completeness.run_check()
+        completeness.run_check(refresh=refresh)
     except RuntimeError as exc:
         logger.info("Completeness check skipped: %s", exc)
     except Exception:

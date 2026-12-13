@@ -181,6 +181,27 @@ _TABLES = (
         expires_at TEXT
     )
     """,
+    # Completeness-check cache (issue #405). The folder->series match is stable
+    # and kept until refreshed; the per-series coverage carries a fetched_at so
+    # callers honour a TTL and still pick up newly aired episodes.
+    """
+    CREATE TABLE IF NOT EXISTS completeness_match_cache (
+        folder_key TEXT PRIMARY KEY,
+        series_url TEXT NOT NULL,
+        matched_title TEXT NOT NULL DEFAULT '',
+        matched_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS completeness_coverage_cache (
+        series_url TEXT NOT NULL,
+        have_sig TEXT NOT NULL,
+        online_total INTEGER NOT NULL,
+        missing TEXT NOT NULL DEFAULT '[]',
+        fetched_at TEXT NOT NULL DEFAULT (datetime('now')),
+        PRIMARY KEY (series_url, have_sig)
+    )
+    """,
 )
 
 # Created after the migrations, since some cover columns that older databases lack.
@@ -939,3 +960,86 @@ def delete_api_key(key_id):
     with session() as conn:
         cur = conn.execute("DELETE FROM api_keys WHERE id = ?", (key_id,))
         return cur.rowcount > 0
+
+
+# ---------------------------------------------------------------------------
+# Completeness-check cache (issue #405)
+# ---------------------------------------------------------------------------
+def completeness_cached_match(folder_key):
+    """Stored (series_url, matched_title) for a folder, or None.
+
+    No expiry: a series does not move, so the folder->URL match is kept until a
+    refreshing run overwrites it.
+    """
+    with session() as conn:
+        return _row(
+            conn,
+            "SELECT series_url, matched_title FROM completeness_match_cache "
+            "WHERE folder_key = ?",
+            (folder_key,),
+        )
+
+
+def completeness_store_match(folder_key, series_url, matched_title):
+    with session() as conn:
+        conn.execute(
+            "INSERT INTO completeness_match_cache "
+            "(folder_key, series_url, matched_title, matched_at) "
+            "VALUES (?, ?, ?, datetime('now')) "
+            "ON CONFLICT(folder_key) DO UPDATE SET "
+            "series_url = excluded.series_url, "
+            "matched_title = excluded.matched_title, "
+            "matched_at = excluded.matched_at",
+            (folder_key, series_url, matched_title or ""),
+        )
+
+
+def completeness_cached_coverage(series_url, have_sig, max_age_seconds):
+    """Stored (online_total, missing list) for a series and local-file signature.
+
+    None on a miss, when the signature differs (something was downloaded since),
+    or when the row is older than ``max_age_seconds`` (``None`` never expires).
+    """
+    with session() as conn:
+        row = _row(
+            conn,
+            "SELECT online_total, missing, "
+            "CAST(strftime('%s','now') - strftime('%s', fetched_at) AS INTEGER) AS age "
+            "FROM completeness_coverage_cache WHERE series_url = ? AND have_sig = ?",
+            (series_url, have_sig),
+        )
+    if not row or row.get("age") is None:
+        return None
+    if max_age_seconds is not None and row["age"] > max_age_seconds:
+        return None
+    try:
+        return row["online_total"], json.loads(row["missing"])
+    except (TypeError, ValueError):
+        return None
+
+
+def completeness_store_coverage(series_url, have_sig, online_total, missing):
+    with session() as conn:
+        conn.execute(
+            "INSERT INTO completeness_coverage_cache "
+            "(series_url, have_sig, online_total, missing, fetched_at) "
+            "VALUES (?, ?, ?, ?, datetime('now')) "
+            "ON CONFLICT(series_url, have_sig) DO UPDATE SET "
+            "online_total = excluded.online_total, "
+            "missing = excluded.missing, "
+            "fetched_at = excluded.fetched_at",
+            (series_url, have_sig, int(online_total), json.dumps(list(missing))),
+        )
+        # An old local-file signature for this series is stale now; keep one row.
+        conn.execute(
+            "DELETE FROM completeness_coverage_cache "
+            "WHERE series_url = ? AND have_sig <> ?",
+            (series_url, have_sig),
+        )
+
+
+def completeness_clear_cache():
+    """Drop every cached match and coverage row (a full forced rescan)."""
+    with session() as conn:
+        conn.execute("DELETE FROM completeness_match_cache")
+        conn.execute("DELETE FROM completeness_coverage_cache")
