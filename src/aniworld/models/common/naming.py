@@ -12,6 +12,11 @@ from .numbering import (
     season_episode_context,
     season_episode_numbers_enabled,
 )
+from .titles import (
+    existing_season_folder,
+    existing_series_folder,
+    reuse_existing_folder_enabled,
+)
 
 
 def unquote_template(template):
@@ -55,10 +60,26 @@ def numbered_episode_path(episode, number, *, padding=3, legacy_folders=False):
         if not legacy_folders:
             folders = folders.replace(placeholder, replacement)
     parts = folders.split("/") if "/" in template else []
-    base = Path(episode.selected_path)
+    root = Path(episode.selected_path)
+    # Opt-in: reuse a matching folder already on disk (e.g. one Sonarr made)
+    # instead of creating a second, differently-decorated one next to it. Only
+    # when the templated folder is not already there, so an existing library
+    # keeps its own layout, and never for the legacy-folder lookup.
+    reuse = reuse_existing_folder_enabled() and not legacy_folders
+    base = root
     if parts:
-        base /= parts[0].format(**values)
-    folder = base / parts[1].format(**values) if len(parts) > 1 else base
+        base = root / parts[0].format(**values)
+        if reuse and not base.is_dir():
+            match = existing_series_folder(root, values["title"])
+            if match is not None:
+                base = match
+    folder = base
+    if len(parts) > 1:
+        folder = base / parts[1].format(**values)
+        if reuse and not folder.is_dir():
+            match = existing_season_folder(base, episode.season.season_number)
+            if match is not None:
+                folder = match
     filename, _ = split_template_extension(filename)
     return base, folder / f"{filename.format(**values)}.{episode._file_extension}"
 

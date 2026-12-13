@@ -465,6 +465,7 @@ def read_settings():
         "autosync_schedule": autosync_schedule_description(),
         "path_preview": preview_paths(),
         "movie_folder": _flag("ANIWORLD_MOVIE_FOLDER", "1"),
+        "reuse_existing_folder": _flag("ANIWORLD_REUSE_EXISTING_FOLDER"),
         "ui_language": ui_language(),
         "output_format": output_format(),
         "provider_fallback_order": list(get_provider_fallback_order(WORKING_PROVIDERS)),
@@ -494,6 +495,7 @@ _BOOL_SETTINGS = {
     "enable_autosync": "ANIWORLD_ENABLE_AUTOSYNC",
     "autosync_new_only": "ANIWORLD_AUTOSYNC_NEW_ONLY",
     "movie_folder": "ANIWORLD_MOVIE_FOLDER",
+    "reuse_existing_folder": "ANIWORLD_REUSE_EXISTING_FOLDER",
     **{f"enable_{site}": site_env_key(site) for site in SITE_KEYS},
 }
 
@@ -656,6 +658,10 @@ def _env_sections():
                 (
                     "ANIWORLD_MOVIE_FOLDER",
                     _one_or_zero(_flag("ANIWORLD_MOVIE_FOLDER", "1")),
+                ),
+                (
+                    "ANIWORLD_REUSE_EXISTING_FOLDER",
+                    _one_or_zero(_flag("ANIWORLD_REUSE_EXISTING_FOLDER")),
                 ),
             ],
         ),

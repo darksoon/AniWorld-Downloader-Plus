@@ -7,7 +7,14 @@ from urllib.parse import quote, urlparse
 from ..config import LANG_KEY_MAP, LANG_LABELS, SUPPORTED_PROVIDERS
 from ..extractors import provider_functions
 from ..logger import get_logger
+from ..models.common.titles import (
+    FOLDER_UNSAFE,
+    folder_matches_title,
+    normalise_title as _normalise_title,
+)
 from . import paths
+
+__all__ = ["FOLDER_UNSAFE", "folder_matches_title"]
 
 logger = get_logger(__name__)
 
@@ -184,55 +191,10 @@ def language_labels(provider_data):
 EPISODE_RE = re.compile(r"S(\d{2,})E(\d{2,})(?!\d)", re.IGNORECASE)
 
 
-# clean_title strips these from a folder name, so a title still carrying them
-# would never match its own folder. A test keeps the two lists in step.
-FOLDER_UNSAFE = re.compile(r'[<>:"/\\|?*]')
-
-# The same title reads back with straight or curly quotes depending on where
-# it came from, "Ao-chan Can't Study!" against "Ao-chan Can’t Study!".
-_SMART_QUOTES = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})
-
-# What the naming template appends is bracketed: "(2019)", "[imdbid-tt0409591]"
-_DECORATION_OPENERS = "([{"
-
-# A custom template may separate instead, "Naruto - 2002". That is only an
-# extra when a number follows it, or "Ao-chan Can't Study! - The Movie" would
-# be claimed by "Ao-chan Can't Study!".
-_DECORATION_SEPARATORS = "-–—_~."
-
-
-def _normalise_title(value):
-    text = str(value).translate(_SMART_QUOTES)
-    text = FOLDER_UNSAFE.sub("", text)
-    # collapse whitespace, dropping a character can leave a double space
-    return " ".join(text.lower().split())
-
-
-def _is_decoration(rest):
-    """Whether what trails the title is the template's doing, not more title."""
-    if not rest:
-        return True
-    if rest[0] in _DECORATION_OPENERS:
-        return True
-    if rest[0] in _DECORATION_SEPARATORS:
-        tail = rest[1:].lstrip()
-        return bool(tail) and (tail[0].isdigit() or tail[0] in _DECORATION_OPENERS)
-    return False
-
-
-def folder_matches_title(folder_name, title):
-    """Whether a folder on disk holds this title.
-
-    The folder carries whatever the naming template added, so "Naruto (2002)
-    [imdbid-tt0409591]" belongs to "Naruto". Anything else trailing it is a
-    different series, and punctuation counts: "K-On!!" is not "K-On!" any
-    more than "Naruto Shippuden" is "Naruto".
-    """
-    name = _normalise_title(folder_name)
-    title = _normalise_title(title)
-    if not title or not name.startswith(title):
-        return False
-    return _is_decoration(name[len(title) :].lstrip())
+# FOLDER_UNSAFE, _normalise_title and folder_matches_title now live in
+# models.common.titles (imported at the top of this module) so the download
+# models can reuse the one matcher. They are re-exported above for the web
+# callers and tests that still import them from here.
 
 
 def _title_folders(base, title):
