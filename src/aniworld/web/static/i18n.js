@@ -119,6 +119,19 @@
       "library.empty": "Keine heruntergeladenen Inhalte gefunden.",
       "library.no_titles": "Dieser Ordner ist leer.",
       "library.load_failed": "Bibliothek konnte nicht geladen werden.",
+      "library.check": "Vollständigkeit prüfen",
+      "library.check_title": "Vollständigkeits-Check",
+      "library.check_hint":
+        "Sucht jeden Titel auf aniworld.to und vergleicht die Folgen online mit den Dateien auf der Platte. " +
+        'Es wird nichts heruntergeladen. Titel, deren Ordnername nicht zum Katalog passt, erscheinen als "nicht gefunden".',
+      "library.check_running": "Prüfe...",
+      "library.check_complete": "Vollständig",
+      "library.check_incomplete": "Unvollständig",
+      "library.check_no_match": "Online nicht gefunden",
+      "library.check_search_failed": "Suche fehlgeschlagen",
+      "library.check_missing_n": "{n} fehlen",
+      "library.check_local_only": "auf der Platte",
+      "library.check_all_complete": "Alle gefundenen Titel sind vollständig.",
       "library.episodes": "Ep.",
       "library.confirm_title": 'Wirklich "{name}" komplett löschen?',
       "library.confirm_season": 'Wirklich Staffel {season} von "{name}" löschen?',
@@ -204,6 +217,15 @@
       "settings.export_secrets":
         "Passwörter und Tokens bleiben absichtlich draußen: der Discord-Token, URL und Header des Webhooks, das OIDC-Client-Secret und Admin-Passwörter bleiben, wo sie sind.",
       "settings.export_button": ".env herunterladen",
+      "settings.completeness_cache": "Vollständigkeits-Cache",
+      "settings.completeness_cache_hint":
+        "Der Vollständigkeits-Check merkt sich, welche Serie zu welchem Ordner " +
+        "gehört und welche Folgen online vorhanden sind, damit Wiederholungsläufe " +
+        "schnell sind und die Seite schonen. Leeren lässt den nächsten Check alles " +
+        "neu suchen und abrufen.",
+      "settings.clear_cache": "Vollständigkeits-Cache leeren",
+      "settings.cache_cleared": "Vollständigkeits-Cache geleert",
+      "settings.cache_clear_failed": "Cache konnte nicht geleert werden",
       "settings.library": "Bibliothek",
       "settings.sites": "Seiten",
       "settings.sites_hint":
