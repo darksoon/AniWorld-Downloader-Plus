@@ -13,7 +13,6 @@ need too.
 
 import os
 import re
-from pathlib import Path
 
 # clean_title strips these from a folder name, so a title still carrying them
 # would never match its own folder. A test keeps the two lists in step.
@@ -87,7 +86,9 @@ def existing_series_folder(base_dir, title):
     two decorated folders could both be the series the caller is left to create
     the templated folder rather than risk writing into the wrong one.
     """
-    matches = [entry for entry in _subdirs(base_dir) if folder_matches_title(entry.name, title)]
+    matches = [
+        entry for entry in _subdirs(base_dir) if folder_matches_title(entry.name, title)
+    ]
     if not matches:
         return None
     if len(matches) == 1:

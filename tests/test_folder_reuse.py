@@ -12,7 +12,9 @@ from aniworld.models.common.titles import (
     existing_series_folder,
 )
 
-TEMPLATE = "{title} ({year}) [imdbid-{imdbid}]/Season {season}/{title} S{season}E{episode}.mkv"
+TEMPLATE = (
+    "{title} ({year}) [imdbid-{imdbid}]/Season {season}/{title} S{season}E{episode}.mkv"
+)
 
 
 def _fake_episode(root, *, title="A Wild Last Boss Appeared!", season=1):

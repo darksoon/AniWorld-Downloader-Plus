@@ -10,7 +10,6 @@ from ..logger import get_logger
 from ..models.common.titles import (
     FOLDER_UNSAFE,
     folder_matches_title,
-    normalise_title as _normalise_title,
 )
 from . import paths
 
