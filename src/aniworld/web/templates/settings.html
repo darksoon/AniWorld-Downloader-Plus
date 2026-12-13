@@ -164,6 +164,16 @@
           <p class="hint" data-i18n="settings.movie_folder_hint">
             When off, a movie is saved straight into the download path instead of a "Title (Year)" folder.
           </p>
+
+          <label class="checkbox">
+            <input type="checkbox" id="reuseExistingFolder" data-setting="reuse_existing_folder" />
+            <span data-i18n="settings.reuse_existing_folder">Add to an existing library folder</span>
+          </label>
+          <p class="hint" data-i18n="settings.reuse_existing_folder_hint">
+            When a folder for the series is already in the download path under a different name (for example one
+            Sonarr or Jellyfin created), new episodes go into it and its season folders instead of a second
+            "Title (Year) [imdbid-…]" folder. Only applies when the template's own folder is not already there.
+          </p>
         </section>
       </section>
 
