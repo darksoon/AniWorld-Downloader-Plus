@@ -7,7 +7,15 @@ calls below are all stubbed.
 
 from types import SimpleNamespace
 
+import pytest
+
 from aniworld.web import completeness, db
+
+
+@pytest.fixture(autouse=True)
+def _no_pacing(monkeypatch):
+    monkeypatch.setattr(completeness, "_REQUEST_INTERVAL", 0)
+    monkeypatch.setattr(completeness, "_RETRY_DELAYS", (0, 0))
 
 
 def _results(url, title):
@@ -175,3 +183,49 @@ def test_clear_cache_drops_everything(monkeypatch):
     db.completeness_clear_cache()
     assert db.completeness_cached_match("f") is None
     assert db.completeness_cached_coverage("u", "sig", 999) is None
+
+
+def test_ttl_zero_means_no_time_limit(monkeypatch):
+    monkeypatch.setenv("ANIWORLD_COMPLETENESS_CACHE_TTL", "0")
+    assert completeness._cache_ttl() is None
+    monkeypatch.setenv("ANIWORLD_COMPLETENESS_CACHE_TTL", "-5")
+    assert completeness._cache_ttl() == completeness._DEFAULT_CACHE_TTL
+    monkeypatch.setenv("ANIWORLD_COMPLETENESS_CACHE_TTL", "junk")
+    assert completeness._cache_ttl() == completeness._DEFAULT_CACHE_TTL
+
+
+def test_an_empty_scrape_is_not_cached(monkeypatch):
+    fetches = []
+    monkeypatch.setattr(completeness, "resolve_provider", _provider(fetches, []))
+    monkeypatch.setattr(
+        completeness, "downloaded_episode_owners", lambda eps, have, strict: {}
+    )
+    url = "https://aniworld.to/anime/stream/empty"
+    assert completeness._coverage(url, have=set()) == (0, [])
+    completeness._coverage(url, have=set())
+    assert len(fetches) == 2  # nothing cached, so it scraped again
+
+
+def test_clear_endpoint_needs_json(client):
+    assert client.post("/api/library/cache/clear").status_code == 415
+    assert client.post("/api/library/cache/clear", json={}).status_code == 200
+
+
+def test_refresh_is_only_read_from_the_body(client, monkeypatch):
+    import time
+
+    seen = []
+    monkeypatch.setattr(completeness, "run_check", lambda **kw: seen.append(kw))
+
+    def post_and_wait(*args, **kwargs):
+        before = len(seen)
+        assert client.post(*args, **kwargs).status_code == 200
+        for _ in range(100):
+            if len(seen) > before:
+                break
+            time.sleep(0.01)
+        completeness._state["running"] = False  # the stub does not clear it
+
+    post_and_wait("/api/library/check?refresh=1", json={})
+    post_and_wait("/api/library/check", json={"refresh": True})
+    assert [kw["refresh"] for kw in seen] == [False, True]

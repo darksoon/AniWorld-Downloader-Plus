@@ -86,7 +86,7 @@ def delete_library_item():
 def library_check():
     """Start a background pass that reports which episodes are missing online.
 
-    ``refresh`` (JSON body or query) bypasses the cache and re-scrapes.
+    ``refresh`` in the JSON body bypasses the cache and re-scrapes.
     """
     _guard()
     if not _sent_as_json():
@@ -95,7 +95,7 @@ def library_check():
         return jsonify({"error": "A completeness check is already running"}), 409
 
     data = request.get_json(silent=True) or {}
-    refresh = _truthy(data.get("refresh")) or _truthy(request.args.get("refresh"))
+    refresh = _truthy(data.get("refresh"))
 
     completeness.mark_started()
     threading.Thread(
@@ -138,5 +138,7 @@ def library_check_status():
 def library_cache_clear():
     """Drop the completeness-check cache so the next run searches and scrapes."""
     _guard()
+    if not _sent_as_json():
+        return jsonify({"error": "Content-Type must be application/json"}), 415
     completeness.clear_cache()
     return jsonify({"ok": True})

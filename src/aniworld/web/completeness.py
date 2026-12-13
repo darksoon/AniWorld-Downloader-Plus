@@ -35,11 +35,14 @@ _DEFAULT_CACHE_TTL = 6 * 60 * 60
 
 
 def _cache_ttl():
+    """Seconds a cached episode list stays valid; None when 0 (never expires)."""
     try:
         value = int(os.getenv("ANIWORLD_COMPLETENESS_CACHE_TTL", _DEFAULT_CACHE_TTL))
     except (TypeError, ValueError):
         return _DEFAULT_CACHE_TTL
-    return value if value >= 0 else _DEFAULT_CACHE_TTL
+    if value < 0:
+        return _DEFAULT_CACHE_TTL
+    return value or None
 
 
 def _have_signature(have):
@@ -230,10 +233,11 @@ def _coverage(series_url, have, refresh=False):
             total += 1
             if episode.url not in downloaded_urls:
                 missing.append(episode.url)
-    try:
-        db.completeness_store_coverage(series_url, have_sig, total, missing)
-    except Exception:  # pragma: no cover - cache write is best-effort
-        logger.debug("completeness: could not cache coverage for %s", series_url)
+    if total:  # an empty scrape is more likely a hiccup than a series with nothing
+        try:
+            db.completeness_store_coverage(series_url, have_sig, total, missing)
+        except Exception:  # pragma: no cover - cache write is best-effort
+            logger.debug("completeness: could not cache coverage for %s", series_url)
     return total, missing
 
 

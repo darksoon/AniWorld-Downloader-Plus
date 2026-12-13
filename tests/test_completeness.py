@@ -263,9 +263,11 @@ def test_run_check_leaves_out_folders_without_episode_files(monkeypatch, tmp_pat
     monkeypatch.setattr(
         completeness,
         "_match_series_url",
-        lambda name: searched.append(name) or ("u", name, None),
+        lambda name, refresh=False: searched.append(name) or ("u", name, None),
     )
-    monkeypatch.setattr(completeness, "_coverage", lambda url, have: (1, []))
+    monkeypatch.setattr(
+        completeness, "_coverage", lambda url, have, refresh=False: (1, [])
+    )
     report = completeness.run_check()
     assert [r["folder"] for r in report["results"]] == ["Blood Lad"]
     assert searched == ["Blood Lad"]
