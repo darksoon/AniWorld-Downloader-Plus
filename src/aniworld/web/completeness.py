@@ -168,6 +168,13 @@ def _match_series_url(folder_name, refresh=False):
     A successful match is cached (``refresh`` skips the cache and re-searches),
     so repeat runs do not search aniworld.to again for every folder.
     """
+    try:
+        manual = db.get_folder_match(folder_name)
+    except Exception:  # pragma: no cover - best-effort read
+        manual = None
+    if manual:  # set by hand, so it wins even over a refreshing run
+        return manual["series_url"], manual["title"], None
+
     if not refresh:
         try:
             cached = db.completeness_cached_match(folder_name)
@@ -267,6 +274,20 @@ def _title_folders():
 # ---------------------------------------------------------------------------
 # Running a check
 # ---------------------------------------------------------------------------
+def _is_manual(folder_name):
+    try:
+        return db.get_folder_match(folder_name) is not None
+    except Exception:  # pragma: no cover - best-effort read
+        return False
+
+
+def _is_excluded(series_url):
+    try:
+        return db.is_autosync_excluded(series_url)
+    except Exception:  # pragma: no cover - best-effort read
+        return False
+
+
 def _check_folder(folder, where, refresh=False):
     """One report row for a single title folder, None to leave it out. Never raises."""
     row = {"folder": folder.name, "where": where, "have": 0}
@@ -281,6 +302,8 @@ def _check_folder(folder, where, refresh=False):
     series_url, matched_title, reason = _match_series_url(folder.name, refresh=refresh)
     if not series_url:
         return {**row, "status": reason or "no-match"}
+    row["manual"] = _is_manual(folder.name)
+    row["autosync"] = not _is_excluded(series_url)
 
     try:
         total, missing = _coverage(series_url, have, refresh=refresh)
@@ -376,3 +399,61 @@ def state():
 def clear_cache():
     """Drop every cached match and coverage row so the next run rescrapes."""
     db.completeness_clear_cache()
+
+
+def set_match(folder_name, series_url, title=""):
+    """Tie a folder to a series by hand and refresh its row in the last report."""
+    series_url = normalize_url(series_url)
+    db.set_folder_match(folder_name, series_url, title)
+    _refresh_row(folder_name)
+    return series_url
+
+
+def clear_match(folder_name):
+    db.remove_folder_match(folder_name)
+    _refresh_row(folder_name)
+
+
+def set_autosync(series_url, enabled, title=""):
+    """The cloud toggle: AutoSync on or off for one series."""
+    if enabled:
+        db.remove_autosync_exclusion(series_url=series_url)
+    else:
+        db.add_autosync_exclusion(series_url, title)
+    with _state_lock:
+        report = _state.get("report") or {}
+        for row in report.get("results") or []:
+            if row.get("series_url") == series_url:
+                row["autosync"] = bool(enabled)
+
+
+def _refresh_row(folder_name):
+    """Re-check one folder so the report shows a new match straight away."""
+    with _state_lock:
+        report = _state.get("report")
+        rows = (report or {}).get("results") or []
+        index = next(
+            (i for i, row in enumerate(rows) if row.get("folder") == folder_name), None
+        )
+    if index is None:
+        return
+    for folder, where in _title_folders():
+        if folder.name == folder_name:
+            row = _check_folder(folder, where)
+            break
+    else:
+        return
+    with _state_lock:
+        if _state.get("report") is report and row is not None:
+            report["results"][index] = row
+            _recount(report)
+
+
+def _recount(report):
+    rows = report.get("results") or []
+    report["complete"] = sum(1 for r in rows if r.get("status") == "complete")
+    report["incomplete"] = sum(1 for r in rows if r.get("status") == "incomplete")
+    report["unmatched"] = sum(
+        1 for r in rows if r.get("status") in ("no-match", "search-failed")
+    )
+    report["missing_episodes"] = sum(r.get("missing") or 0 for r in rows)

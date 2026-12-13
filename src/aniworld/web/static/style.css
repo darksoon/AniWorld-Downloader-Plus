@@ -2912,3 +2912,113 @@ details.advanced summary:hover {
   margin-left: 6px;
   text-transform: uppercase;
 }
+
+/* Completeness report: actions per row (match, download missing, cloud) */
+.check-row {
+  align-items: flex-start;
+}
+
+.check-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.check-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-xs {
+  padding: 3px 9px;
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
+.check-matched a {
+  color: var(--link);
+}
+
+/* The cloud: filled = AutoSync on for this series, struck through = manual */
+.cloud-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 26px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-soft);
+  background: transparent;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.cloud-btn.is-on {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.cloud-btn.is-off {
+  color: var(--text-muted);
+}
+
+.cloud-btn:hover {
+  border-color: var(--text-bright);
+}
+
+.cloud-btn:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.check-match {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: min(420px, 70vw);
+}
+
+.check-match-input {
+  width: 100%;
+}
+
+.check-match-results {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.check-suggestion {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+  text-align: left;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-soft);
+  background: var(--surface-subtle);
+  color: var(--text-bright);
+  cursor: pointer;
+  font-size: 0.82rem;
+}
+
+.check-suggestion:hover {
+  border-color: var(--accent);
+}
+
+.check-suggestion img {
+  width: 28px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.check-toggle {
+  margin-top: 8px;
+  align-self: flex-start;
+}

@@ -71,6 +71,8 @@ def numbered_episode_path(episode, number, *, padding=3, legacy_folders=False):
         base = root / parts[0].format(**values)
         if reuse and not base.is_dir():
             match = existing_series_folder(root, values["title"])
+            if match is None:
+                match = _tied_folder(root, episode)
             if match is not None:
                 base = match
     folder = base
@@ -82,6 +84,32 @@ def numbered_episode_path(episode, number, *, padding=3, legacy_folders=False):
                 folder = match
     filename, _ = split_template_extension(filename)
     return base, folder / f"{filename.format(**values)}.{episode._file_extension}"
+
+
+def _tied_folder(root, episode):
+    """A folder under ``root`` the library tied to this series by hand, or None.
+
+    For names no title match can find ("Kono Suba" for "KonoSuba: God's
+    blessing..."). The matches live in the web app's database; a CLI run
+    without it simply has none.
+    """
+    series_url = getattr(getattr(episode, "series", None), "url", None)
+    if not series_url:
+        return None
+    try:
+        from ...providers import normalize_url
+        from ...web import db
+
+        wanted = normalize_url(series_url)
+        names = [
+            name
+            for name, row in db.all_folder_matches().items()
+            if normalize_url(row["series_url"]) == wanted
+        ]
+    except Exception:
+        return None
+    found = [root / name for name in names if (root / name).is_dir()]
+    return found[0] if len(found) == 1 else None
 
 
 def legacy_numbered_episode_paths(episode):

@@ -342,7 +342,61 @@
     return row.reason ? esc(row.reason) : "";
   }
 
+  let showComplete = false;
+  let lastCheckState = null;
+  const openMatch = new Set(); // folders whose "match" box is open
+
+  const CLOUD_ON =
+    '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg>';
+  const CLOUD_OFF =
+    '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M19.35 10.04A7.49 7.49 0 0 0 12 4c-1.48 0-2.85.43-4.01 1.17M5.35 8.04A5.994 5.994 0 0 0 1 14c0 3.31 2.69 6 6 6h11.5M22.6 17.3A5 5 0 0 0 19.35 10.04"/><path stroke="currentColor" stroke-width="1.8" d="M3 3l18 18"/></svg>';
+
+  function cloudButton(row) {
+    if (!row.series_url) return "";
+    const on = row.autosync !== false;
+    const label = on
+      ? t("library.cloud_on", "Auto: new episodes download by themselves. Click for manual.")
+      : t("library.cloud_off", "Manual: nothing downloads by itself. Click for auto.");
+    return `<button type="button" class="cloud-btn ${on ? "is-on" : "is-off"}" data-action="cloud"
+      data-url="${esc(row.series_url)}" data-title="${esc(row.matched_title || row.folder)}"
+      data-on="${on ? "1" : "0"}" title="${esc(label)}" aria-label="${esc(label)}">${on ? CLOUD_ON : CLOUD_OFF}</button>`;
+  }
+
+  function rowActions(row) {
+    const parts = [];
+    if (row.status === "incomplete") {
+      parts.push(`<button type="button" class="btn btn-ghost btn-xs" data-action="queue"
+        data-folder="${esc(row.folder)}" data-where="${esc(row.where || "")}">${t("library.queue_missing", "Download missing")}</button>`);
+    }
+    if (row.status === "no-match" || row.status === "search-failed") {
+      parts.push(`<button type="button" class="btn btn-ghost btn-xs" data-action="match-open"
+        data-folder="${esc(row.folder)}">${t("library.match", "Match")}</button>`);
+    }
+    parts.push(cloudButton(row));
+    return `<div class="check-actions">${parts.join("")}</div>`;
+  }
+
+  function matchedLine(row) {
+    if (!row.series_url) return "";
+    const title = esc(row.matched_title || row.series_url);
+    if (row.manual) {
+      return `<span class="sync-row-detail check-matched">${t("library.matched_manual", "Matched by hand")}: ${title}
+        · <a href="#" data-action="match-clear" data-folder="${esc(row.folder)}">${t("library.unmatch", "undo")}</a></span>`;
+    }
+    return `<span class="sync-row-detail check-matched">→ ${title}</span>`;
+  }
+
+  function matchBox(row) {
+    if (!openMatch.has(row.folder)) return "";
+    return `<div class="check-match" data-folder="${esc(row.folder)}">
+        <input type="search" class="check-match-input" value="${esc(row.folder)}"
+          placeholder="${esc(t("library.match_placeholder", "Search aniworld.to..."))}" />
+        <div class="check-match-results"></div>
+      </div>`;
+  }
+
   function renderCheckReport(state) {
+    lastCheckState = state;
     const report = state.report;
 
     if (state.running) {
@@ -370,30 +424,163 @@
       return;
     }
 
-    // Only the titles that need attention; complete ones are just counted above.
-    const rows = (report.results || []).filter((row) => row.status !== "complete");
+    const all = report.results || [];
+    const rows = all.filter((row) => showComplete || row.status !== "complete");
+    const completeCount = all.filter((row) => row.status === "complete").length;
+    const toggle = completeCount
+      ? `<button type="button" class="btn btn-ghost btn-xs check-toggle" data-action="toggle-complete">${
+          showComplete
+            ? t("library.hide_complete", "Hide complete titles")
+            : t("library.show_complete", "Show complete titles ({n})").replace("{n}", completeCount)
+        }</button>`
+      : "";
+
     if (!rows.length) {
-      checkReport.innerHTML = `<div class="empty-state">${t("library.check_all_complete", "Every matched title is complete.")}</div>`;
+      checkReport.innerHTML = `<div class="empty-state">${t("library.check_all_complete", "Every matched title is complete.")}</div>${toggle}`;
       return;
     }
 
-    checkReport.innerHTML = rows
-      .map((row) => {
-        const cls = CHECK_STATUS_CLASS[row.status] || "status-queued";
-        const where = row.where
-          ? `<span class="sync-row-where">${esc(row.where)}</span>`
-          : "";
-        return `
-          <div class="sync-row">
+    checkReport.innerHTML =
+      rows
+        .map((row) => {
+          const cls = CHECK_STATUS_CLASS[row.status] || "status-queued";
+          const where = row.where
+            ? `<span class="sync-row-where">${esc(row.where)}</span>`
+            : "";
+          return `
+          <div class="sync-row check-row">
             <div class="sync-row-main">
               <span class="sync-row-title">${esc(row.folder)}${where}</span>
               <span class="sync-row-detail">${checkRowDetail(row)}</span>
+              ${matchedLine(row)}
+              ${matchBox(row)}
             </div>
-            <span class="status-pill ${cls}">${esc(checkStatusLabel(row.status))}</span>
+            <div class="check-side">
+              <span class="status-pill ${cls}">${esc(checkStatusLabel(row.status))}</span>
+              ${rowActions(row)}
+            </div>
           </div>`;
-      })
-      .join("");
+        })
+        .join("") + toggle;
+
+    checkReport.querySelectorAll(".check-match-input").forEach((input) => {
+      wireMatchInput(input);
+    });
   }
+
+  function wireMatchInput(input) {
+    const box = input.closest(".check-match");
+    const results = box.querySelector(".check-match-results");
+    let timer = null;
+    let seq = 0;
+    const run = async () => {
+      const keyword = input.value.trim();
+      if (keyword.length < 2) {
+        results.innerHTML = "";
+        return;
+      }
+      const mine = ++seq;
+      results.innerHTML = `<div class="sync-row-detail">${t("library.match_searching", "Searching...")}</div>`;
+      let data;
+      try {
+        data = await apiSend("/api/search", "POST", { site: "aniworld", keyword });
+      } catch (error) {
+        if (mine === seq) results.innerHTML = `<div class="sync-row-detail">${esc(error.message)}</div>`;
+        return;
+      }
+      if (mine !== seq) return;
+      const hits = (data.results || []).slice(0, 8);
+      results.innerHTML = hits.length
+        ? hits
+            .map(
+              (hit) => `<button type="button" class="check-suggestion" data-action="match-pick"
+                data-folder="${esc(box.dataset.folder)}" data-url="${esc(hit.url)}" data-title="${esc(hit.title)}">
+                ${hit.poster_url ? `<img src="${esc(hit.poster_url)}" alt="" loading="lazy" />` : ""}
+                <span>${esc(hit.title)}</span></button>`
+            )
+            .join("")
+        : `<div class="sync-row-detail">${t("library.match_none", "Nothing found, try another spelling.")}</div>`;
+    };
+    input.addEventListener("input", () => {
+      clearTimeout(timer);
+      timer = setTimeout(run, 400);
+    });
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        openMatch.delete(box.dataset.folder);
+        renderCheckReport(lastCheckState);
+      }
+    });
+    input.focus();
+    input.select();
+    run();
+  }
+
+  async function refreshCheckOnce() {
+    try {
+      renderCheckReport(await apiFetch("/api/library/check/status"));
+    } catch (error) {
+      showToast(error.message);
+    }
+  }
+
+  checkReport?.addEventListener("click", async (event) => {
+    const el = event.target.closest("[data-action]");
+    if (!el) return;
+    event.preventDefault();
+    const action = el.dataset.action;
+    if (action === "toggle-complete") {
+      showComplete = !showComplete;
+      renderCheckReport(lastCheckState);
+      return;
+    }
+    if (action === "match-open") {
+      openMatch.add(el.dataset.folder);
+      renderCheckReport(lastCheckState);
+      return;
+    }
+    el.disabled = true;
+    try {
+      if (action === "cloud") {
+        const enabled = el.dataset.on !== "1";
+        await apiSend("/api/library/autosync", "POST", {
+          series_url: el.dataset.url,
+          title: el.dataset.title,
+          enabled,
+        });
+        showToast(
+          enabled
+            ? t("library.cloud_now_on", "Auto: this series now downloads by itself")
+            : t("library.cloud_now_off", "Manual: this series no longer downloads by itself")
+        );
+      } else if (action === "queue") {
+        const res = await apiSend("/api/library/queue-missing", "POST", {
+          folder: el.dataset.folder,
+          where: el.dataset.where,
+        });
+        showToast(
+          res.status === "queued"
+            ? t("library.queued_n", "{n} episode(s) queued").replace("{n}", res.episodes)
+            : res.reason || t("library.queue_nothing", "Nothing to queue")
+        );
+      } else if (action === "match-pick") {
+        await apiSend("/api/library/match", "POST", {
+          folder: el.dataset.folder,
+          series_url: el.dataset.url,
+          title: el.dataset.title,
+        });
+        openMatch.delete(el.dataset.folder);
+        showToast(t("library.match_saved", "Matched"));
+      } else if (action === "match-clear") {
+        await apiSend("/api/library/match/clear", "POST", { folder: el.dataset.folder });
+      }
+    } catch (error) {
+      showToast(error.message);
+      el.disabled = false;
+      return;
+    }
+    refreshCheckOnce();
+  });
 
   async function pollCheck() {
     let state;
@@ -430,6 +617,17 @@
       pollCheck();
     });
   }
+
+  // A report from an earlier run (or one still running) shows up right away
+  apiFetch("/api/library/check/status")
+    .then((state) => {
+      if (state.report || state.running) {
+        checkPanel.hidden = false;
+        renderCheckReport(state);
+        if (state.running) pollCheck();
+      }
+    })
+    .catch(() => {});
 
   load();
 })();

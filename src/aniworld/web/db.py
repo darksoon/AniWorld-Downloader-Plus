@@ -192,6 +192,16 @@ _TABLES = (
         matched_at TEXT NOT NULL DEFAULT (datetime('now'))
     )
     """,
+    # Folders the user tied to a series by hand, for names no search finds
+    # ("Kono Suba", a German title). Not a cache: clearing the cache keeps them.
+    """
+    CREATE TABLE IF NOT EXISTS library_folder_matches (
+        folder_key TEXT PRIMARY KEY,
+        series_url TEXT NOT NULL,
+        title TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
     """
     CREATE TABLE IF NOT EXISTS completeness_coverage_cache (
         series_url TEXT NOT NULL,
@@ -1054,3 +1064,67 @@ def completeness_clear_cache():
     with session() as conn:
         conn.execute("DELETE FROM completeness_match_cache")
         conn.execute("DELETE FROM completeness_coverage_cache")
+
+
+# --------------------------------------------------------------------------
+# Manual folder -> series matches
+# --------------------------------------------------------------------------
+def get_folder_match(folder_key):
+    """{series_url, title} the user set for this folder name, or None."""
+    with session() as conn:
+        return _row(
+            conn,
+            "SELECT series_url, title FROM library_folder_matches WHERE folder_key = ?",
+            (folder_key,),
+        )
+
+
+def folder_matches_for_series(series_url):
+    """Folder names the user tied to this series."""
+    with session() as conn:
+        rows = conn.execute(
+            "SELECT folder_key FROM library_folder_matches WHERE series_url = ?",
+            (series_url,),
+        ).fetchall()
+        return [row["folder_key"] for row in rows]
+
+
+def all_folder_matches():
+    with session() as conn:
+        rows = conn.execute(
+            "SELECT folder_key, series_url, title FROM library_folder_matches"
+        ).fetchall()
+        return {row["folder_key"]: dict(row) for row in rows}
+
+
+def set_folder_match(folder_key, series_url, title=""):
+    with session() as conn:
+        conn.execute(
+            "INSERT INTO library_folder_matches (folder_key, series_url, title) "
+            "VALUES (?, ?, ?) ON CONFLICT(folder_key) DO UPDATE SET "
+            "series_url = excluded.series_url, title = excluded.title, "
+            "created_at = datetime('now')",
+            (folder_key, series_url, title or ""),
+        )
+        # The cached automatic match for this folder no longer applies
+        conn.execute(
+            "DELETE FROM completeness_match_cache WHERE folder_key = ?", (folder_key,)
+        )
+
+
+def remove_folder_match(folder_key):
+    with session() as conn:
+        conn.execute(
+            "DELETE FROM library_folder_matches WHERE folder_key = ?", (folder_key,)
+        )
+
+
+def completeness_series_with_gaps():
+    """Series URLs whose latest cached coverage lists missing episodes."""
+    with session() as conn:
+        rows = conn.execute(
+            "SELECT series_url, missing FROM completeness_coverage_cache c "
+            "WHERE fetched_at = (SELECT MAX(fetched_at) FROM "
+            "completeness_coverage_cache d WHERE d.series_url = c.series_url)"
+        ).fetchall()
+        return {row["series_url"] for row in rows if row["missing"] not in ("", "[]")}

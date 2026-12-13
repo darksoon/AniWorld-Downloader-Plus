@@ -21,6 +21,16 @@ def register(bp):
     bp.add_url_rule(
         "/library/cache/clear", view_func=library_cache_clear, methods=["POST"]
     )
+    bp.add_url_rule("/library/match", view_func=library_match, methods=["POST"])
+    bp.add_url_rule(
+        "/library/match/clear", view_func=library_match_clear, methods=["POST"]
+    )
+    bp.add_url_rule(
+        "/library/autosync", view_func=library_autosync_toggle, methods=["POST"]
+    )
+    bp.add_url_rule(
+        "/library/queue-missing", view_func=library_queue_missing, methods=["POST"]
+    )
 
 
 def _guard():
@@ -142,3 +152,74 @@ def library_cache_clear():
         return jsonify({"error": "Content-Type must be application/json"}), 415
     completeness.clear_cache()
     return jsonify({"ok": True})
+
+
+def _json_body():
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
+def _text(data, key, limit=500):
+    value = data.get(key)
+    return value.strip()[:limit] if isinstance(value, str) else ""
+
+
+def library_match():
+    """Tie a library folder to a series by hand (the check's "match" action)."""
+    _guard()
+    data = _json_body()
+    folder, url = _text(data, "folder"), _text(data, "series_url")
+    if not folder or not url:
+        return jsonify({"error": "folder and series_url are required"}), 400
+    if "/" in folder or folder in (".", ".."):
+        return jsonify({"error": "Not a folder name"}), 400
+    try:
+        from ...providers import resolve_provider
+
+        resolve_provider(url)
+    except Exception:
+        return jsonify({"error": "Not a series URL this app supports"}), 400
+    series_url = completeness.set_match(folder, url, _text(data, "title"))
+    return jsonify({"ok": True, "series_url": series_url})
+
+
+def library_match_clear():
+    _guard()
+    folder = _text(_json_body(), "folder")
+    if not folder:
+        return jsonify({"error": "folder is required"}), 400
+    completeness.clear_match(folder)
+    return jsonify({"ok": True})
+
+
+def library_autosync_toggle():
+    """The cloud: AutoSync on or off for one series."""
+    _guard()
+    data = _json_body()
+    url = _text(data, "series_url")
+    if not url:
+        return jsonify({"error": "series_url is required"}), 400
+    enabled = data.get("enabled") is True
+    completeness.set_autosync(url, enabled, _text(data, "title"))
+    return jsonify({"ok": True, "enabled": enabled})
+
+
+def library_queue_missing():
+    """Queue the missing episodes of one folder right away."""
+    _guard()
+    data = _json_body()
+    folder = _text(data, "folder")
+    if not folder:
+        return jsonify({"error": "folder is required"}), 400
+    from .. import autosync
+
+    try:
+        row = autosync.queue_missing(folder, _text(data, "where") or None)
+    except LookupError as exc:
+        return jsonify({"error": str(exc)}), 404
+    return jsonify(
+        {
+            "ok": True,
+            **{k: row.get(k) for k in ("status", "episodes", "language", "reason")},
+        }
+    )

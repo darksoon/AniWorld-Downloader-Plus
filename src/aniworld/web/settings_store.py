@@ -87,6 +87,14 @@ def autosync_enabled():
     return _flag("ANIWORLD_ENABLE_AUTOSYNC")
 
 
+def autosync_backfill():
+    """Fill the gaps the completeness check found, not only series in the feed.
+
+    Off by default: on a large library the first run can queue a lot.
+    """
+    return _flag("ANIWORLD_AUTOSYNC_BACKFILL")
+
+
 def autosync_new_only():
     """Queue only the episodes from the feed instead of filling the gaps.
 
@@ -458,6 +466,7 @@ def read_settings():
         "enable_library": library_enabled(),
         "enable_autosync": autosync_enabled(),
         "autosync_new_only": autosync_new_only(),
+        "autosync_backfill": autosync_backfill(),
         "autosync_mode": autosync_mode(),
         "autosync_interval": autosync_interval(),
         "autosync_interval_seconds": autosync_interval_seconds(),
@@ -494,6 +503,7 @@ _BOOL_SETTINGS = {
     "enable_library": "ANIWORLD_ENABLE_LIBRARY",
     "enable_autosync": "ANIWORLD_ENABLE_AUTOSYNC",
     "autosync_new_only": "ANIWORLD_AUTOSYNC_NEW_ONLY",
+    "autosync_backfill": "ANIWORLD_AUTOSYNC_BACKFILL",
     "movie_folder": "ANIWORLD_MOVIE_FOLDER",
     "reuse_existing_folder": "ANIWORLD_REUSE_EXISTING_FOLDER",
     **{f"enable_{site}": site_env_key(site) for site in SITE_KEYS},
@@ -678,6 +688,7 @@ def _env_sections():
                 ("ANIWORLD_ENABLE_LIBRARY", _one_or_zero(library_enabled())),
                 ("ANIWORLD_ENABLE_AUTOSYNC", _one_or_zero(autosync_enabled())),
                 ("ANIWORLD_AUTOSYNC_NEW_ONLY", _one_or_zero(autosync_new_only())),
+                ("ANIWORLD_AUTOSYNC_BACKFILL", _one_or_zero(autosync_backfill())),
                 ("ANIWORLD_AUTOSYNC_MODE", autosync_mode()),
                 ("ANIWORLD_AUTOSYNC_INTERVAL", autosync_interval()),
                 ("ANIWORLD_AUTOSYNC_CRON", autosync_cron()),

@@ -28,6 +28,7 @@ from ..search import fetch_new_episodes
 from . import db, paths, schedule
 from .media import BADGE_ORDER, episode_files_in_folder, folder_matches_title
 from .settings_store import (
+    autosync_backfill,
     autosync_cron_schedule,
     autosync_enabled,
     autosync_interval_seconds,
@@ -262,10 +263,16 @@ def find_candidates():
                 "new_episodes_with_langs": {entry["url"]: set(labels)},
             }
 
+    manual = db.all_folder_matches()
     candidates = []
     for record in announced.values():
         for folder, path_id, lang_folder, root_name in folders:
-            if not folder_matches_title(folder.name, record["title"]):
+            tied = manual.get(folder.name, {}).get("series_url")
+            if tied:
+                # Tied by hand to a series: only that series, whatever the name says
+                if normalize_url(tied) != normalize_url(record["series_url"]):
+                    continue
+            elif not folder_matches_title(folder.name, record["title"]):
                 continue
             candidates.append(
                 {
@@ -395,7 +402,9 @@ def _handle(candidate, provider_name):
     have = episode_files_in_folder(candidate["folder"])
     series = resolve_provider(series_url).series_cls(url=series_url)
     ambiguous = set()
-    if autosync_new_only():
+    if candidate.get("backfill"):
+        missing = _missing_episodes(series, have, ambiguous_urls=ambiguous)
+    elif autosync_new_only():
         valid_urls = [
             url
             for url, langs in candidate.get("new_episodes_with_langs", {}).items()
@@ -438,6 +447,83 @@ def _handle(candidate, provider_name):
     }
 
 
+def _folder_series_url(folder_name):
+    """The series a library folder belongs to: set by hand, else the check's match."""
+    manual = db.get_folder_match(folder_name)
+    if manual:
+        return manual["series_url"], manual["title"]
+    cached = db.completeness_cached_match(folder_name)
+    if cached:
+        return cached["series_url"], cached["matched_title"]
+    return None, None
+
+
+def _backfill_candidate(folder, path_id, lang_folder, root_name, series_url, title):
+    return {
+        "title": title or folder.name,
+        "series_url": series_url,
+        # Any language the copy already has will do for older episodes
+        "new_languages": set(FLAG_TO_LABEL.values()),
+        "new_episodes_with_langs": {},
+        "backfill": True,
+        "folder": folder,
+        "custom_path_id": path_id,
+        "lang_folder": lang_folder,
+        "root_name": root_name,
+    }
+
+
+def backfill_candidates(skip_folders=()):
+    """Copies with gaps the completeness check found, minus switched-off series."""
+    gaps = {normalize_url(url) for url in db.completeness_series_with_gaps()}
+    excluded = {normalize_url(url) for url in db.excluded_series_urls()}
+    skip = set(skip_folders)
+    candidates = []
+    for folder, path_id, lang_folder, root_name in _library_folders():
+        if folder in skip:
+            continue
+        series_url, title = _folder_series_url(folder.name)
+        if not series_url:
+            continue
+        series_url = normalize_url(series_url)
+        if series_url in gaps and series_url not in excluded:
+            candidates.append(
+                _backfill_candidate(
+                    folder, path_id, lang_folder, root_name, series_url, title
+                )
+            )
+    return candidates
+
+
+def queue_missing(folder_name, where=None):
+    """Queue every missing episode of one library folder (the library's button).
+
+    Returns the report row _handle produced. Raises LookupError when the folder
+    is unknown or not tied to a series yet.
+    """
+    for folder, path_id, lang_folder, root_name in _library_folders():
+        if folder.name != folder_name:
+            continue
+        candidate = {"root_name": root_name, "lang_folder": lang_folder}
+        if where is not None and _where(candidate) != where:
+            continue
+        series_url, title = _folder_series_url(folder_name)
+        if not series_url:
+            raise LookupError("This folder is not matched to a series yet")
+        row = _handle(
+            _backfill_candidate(
+                folder, path_id, lang_folder, root_name, series_url, title
+            ),
+            _default_provider(),
+        )
+        if row.get("status") == "queued":
+            from . import worker
+
+            worker.ensure_started()
+        return row
+    raise LookupError("No such folder in the library")
+
+
 def run_cycle():
     """One full pass. Returns a report dict, also stored for the AutoSync page."""
     if not _run_lock.acquire(blocking=False):
@@ -462,6 +548,14 @@ def run_cycle():
                 last_run=started.isoformat(), last_report=_dump(report)
             )
             return report
+
+        if autosync_backfill():
+            try:
+                candidates += backfill_candidates(
+                    skip_folders={c["folder"] for c in candidates}
+                )
+            except Exception as exc:
+                logger.error("AutoSync: could not collect gaps: %s", exc)
 
         for candidate in candidates:
             try:

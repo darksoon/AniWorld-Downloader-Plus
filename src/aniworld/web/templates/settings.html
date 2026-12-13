@@ -433,6 +433,15 @@
             Use this if you leave gaps on purpose.
           </p>
 
+          <label class="checkbox">
+            <input type="checkbox" id="autosyncBackfill" data-setting="autosync_backfill" />
+            <span data-i18n="settings.autosync_backfill">Auto-Sync: also fill older gaps</span>
+          </label>
+          <p class="hint" data-i18n="settings.autosync_backfill_hint">
+            Also queue the episodes the library's completeness check found missing, for series without a new episode.
+            Series you switched off with the cloud are left alone. The first run can queue a lot.
+          </p>
+
           <h3 data-i18n="settings.autosync_schedule">Auto-Sync Schedule</h3>
           <div class="control-row">
             <label class="field">
