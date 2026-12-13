@@ -285,6 +285,12 @@
       "autosync.queued_episodes": "{count} Episoden in {language} eingereiht",
       "settings.enable_library_hint":
         "Zeigt den Bibliothek-Tab zum Durchsehen und Löschen heruntergeladener Dateien.",
+      "settings.reuse_existing_folder": "In vorhandenen Bibliotheksordner einsortieren",
+      "settings.reuse_existing_folder_hint":
+        "Liegt im Downloadpfad schon ein Ordner der Serie unter einem anderen Namen " +
+        "(etwa einer, den Sonarr oder Jellyfin angelegt hat), landen neue Folgen darin " +
+        'und in dessen Staffelordnern statt in einem zweiten "Titel (Jahr) [imdbid-…]"-' +
+        "Ordner. Gilt nur, wenn der Ordner aus der Vorlage noch nicht existiert.",
       "settings.language": "Sprache",
       "settings.ui_language": "Sprache der Oberfläche",
       "settings.output_format": "Ausgabeformat",
