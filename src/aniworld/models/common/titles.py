@@ -13,6 +13,7 @@ need too.
 
 import os
 import re
+import unicodedata
 
 # clean_title strips these from a folder name, so a title still carrying them
 # would never match its own folder. A test keeps the two lists in step.
@@ -33,6 +34,13 @@ _DECORATION_SEPARATORS = "-–—_~."
 # A season folder: "Season 1", "Season 01", "Staffel 1", "S1", with any amount
 # of leading zeroes. The trailing number is what identifies the season.
 _SEASON_FOLDER_RE = re.compile(r"^(?:season|staffel|s)\s*0*(\d+)$", re.IGNORECASE)
+
+# Where season 0 lives when another tool created the series: Sonarr and
+# Jellyfin call it "Specials".
+_SPECIALS_FOLDERS = {"specials", "special"}
+
+# Trailing bracketed decoration, "(2023)" or "[imdbid-tt...]".
+_TRAILING_DECORATION = re.compile(r"\s*[([{].*$")
 
 
 def normalise_title(value):
@@ -69,6 +77,18 @@ def folder_matches_title(folder_name, title):
     return _is_decoration(name[len(title) :].lstrip())
 
 
+def _loose_key(value):
+    """Letters and digits only: "Frieren - Beyond..." equals "Frieren: Beyond...".
+
+    Other tools rewrite what a filesystem dislikes (Sonarr turns ":" into " -",
+    "?" into "_" or nothing), so a folder they made only matches its title once
+    punctuation is out of the comparison.
+    """
+    text = _TRAILING_DECORATION.sub("", str(value)) or str(value)
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "", text.lower().replace("&", "and"))
+
+
 def _subdirs(base):
     if not base.is_dir():
         return []
@@ -86,11 +106,15 @@ def existing_series_folder(base_dir, title):
     two decorated folders could both be the series the caller is left to create
     the templated folder rather than risk writing into the wrong one.
     """
-    matches = [
-        entry for entry in _subdirs(base_dir) if folder_matches_title(entry.name, title)
-    ]
+    folders = _subdirs(base_dir)
+    matches = [entry for entry in folders if folder_matches_title(entry.name, title)]
     if not matches:
-        return None
+        # A folder another tool named, punctuation rewritten. Only an exact
+        # match on letters and digits, and only a single one: writing into the
+        # wrong series is worse than a second folder.
+        key = _loose_key(title)
+        loose = [entry for entry in folders if key and _loose_key(entry.name) == key]
+        return loose[0] if len(loose) == 1 else None
     if len(matches) == 1:
         return matches[0]
     wanted = normalise_title(title)
@@ -105,7 +129,7 @@ def existing_season_folder(series_dir, season_number):
 
     Matches "Season 1", "Season 01", "Staffel 1" and the like so a new episode
     joins the season folder already on disk instead of a second one that only
-    differs in zero padding.
+    differs in zero padding. Season 0 also matches a "Specials" folder.
     """
     try:
         wanted = int(season_number)
@@ -114,7 +138,12 @@ def existing_season_folder(series_dir, season_number):
     candidates = []
     for entry in _subdirs(series_dir):
         match = _SEASON_FOLDER_RE.match(entry.name.strip())
-        if match and int(match.group(1)) == wanted:
+        if (
+            match
+            and int(match.group(1)) == wanted
+            or wanted == 0
+            and entry.name.strip().lower() in _SPECIALS_FOLDERS
+        ):
             candidates.append(entry)
     if not candidates:
         return None

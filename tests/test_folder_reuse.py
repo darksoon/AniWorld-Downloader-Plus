@@ -6,6 +6,8 @@ opt-in reuse path in models.common.naming.numbered_episode_path.
 
 from types import SimpleNamespace
 
+import pytest
+
 from aniworld.models.common import naming
 from aniworld.models.common.titles import (
     existing_season_folder,
@@ -127,3 +129,42 @@ def test_path_keeps_templated_folder_when_present(tmp_path, monkeypatch):
     base, path = naming.numbered_episode_path(_fake_episode(tmp_path), 7)
     assert base == templated
     assert path.parent == templated / "Season 01"
+
+
+@pytest.mark.parametrize(
+    "folder, title",
+    [
+        ("Frieren - Beyond Journey's End", "Frieren: Beyond Journey's End"),
+        (
+            "And You Thought There Is Never a Girl Online_",
+            "And you thought there is never a girl online?",
+        ),
+        ("Dagashi.Kashi", "Dagashi Kashi"),
+    ],
+)
+def test_series_folder_matches_punctuation_another_tool_rewrote(
+    tmp_path, folder, title
+):
+    (tmp_path / folder).mkdir()
+    assert existing_series_folder(tmp_path, title) == tmp_path / folder
+
+
+def test_series_folder_loose_match_must_be_unique(tmp_path):
+    (tmp_path / "Frieren - Beyond Journey's End").mkdir()
+    (tmp_path / "Frieren Beyond Journeys End").mkdir()
+    assert existing_series_folder(tmp_path, "Frieren: Beyond Journey's End") is None
+
+
+def test_series_folder_loose_match_is_not_a_substring_match(tmp_path):
+    (tmp_path / "Bunny Girl Senpai").mkdir()
+    assert (
+        existing_series_folder(tmp_path, "Rascal Does Not Dream of Bunny Girl Senpai")
+        is None
+    )
+
+
+def test_season_zero_uses_a_specials_folder(tmp_path):
+    (tmp_path / "Specials").mkdir()
+    (tmp_path / "Season 1").mkdir()
+    assert existing_season_folder(tmp_path, 0) == tmp_path / "Specials"
+    assert existing_season_folder(tmp_path, 1) == tmp_path / "Season 1"
