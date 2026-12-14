@@ -22,6 +22,7 @@ def register(bp):
         "/library/cache/clear", view_func=library_cache_clear, methods=["POST"]
     )
     bp.add_url_rule("/library/match", view_func=library_match, methods=["POST"])
+    bp.add_url_rule("/library/catalog", view_func=library_catalog)
     bp.add_url_rule(
         "/library/match/clear", view_func=library_match_clear, methods=["POST"]
     )
@@ -164,6 +165,15 @@ def _text(data, key, limit=500):
     return value.strip()[:limit] if isinstance(value, str) else ""
 
 
+def library_catalog():
+    """Suggestions from the local aniworld.to catalogue while typing a match."""
+    _guard()
+    from .. import catalog
+
+    keyword = request.args.get("q", "").strip()[:200]
+    return jsonify({"results": catalog.search(keyword)})
+
+
 def library_match():
     """Tie a library folder to a series by hand (the check's "match" action)."""
     _guard()
@@ -229,7 +239,15 @@ def library_queue_missing():
     from .. import autosync
 
     try:
-        row = autosync.queue_missing(folder, _text(data, "where") or None)
+        episodes = data.get("episodes")
+        if episodes is not None:
+            if not isinstance(episodes, list) or not all(
+                isinstance(url, str) for url in episodes
+            ):
+                return jsonify({"error": "episodes must be a list of URLs"}), 400
+            if not episodes:
+                return jsonify({"error": "no episodes picked"}), 400
+        row = autosync.queue_missing(folder, _text(data, "where") or None, episodes)
     except LookupError as exc:
         return jsonify({"error": str(exc)}), 404
     except Exception as exc:  # network or parser trouble on the series page

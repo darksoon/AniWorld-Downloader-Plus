@@ -325,9 +325,17 @@ h3 {
 
 .library-check-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 16px;
+  gap: 4px 16px;
+}
+
+.library-check-head .sync-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+  font-size: 0.85rem;
 }
 
 .library-check-head h2 {
@@ -3021,4 +3029,50 @@ details.advanced summary:hover {
 .check-toggle {
   margin-top: 8px;
   align-self: flex-start;
+}
+
+/* Missing episodes of one title, picked one by one */
+.check-missing-toggle {
+  color: var(--link);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.check-episodes {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-input);
+}
+
+.check-episode-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 4px 10px;
+}
+
+.check-episode {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.check-episode-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 0.82rem;
+}
+
+.check-episode-actions a {
+  color: var(--text-muted);
+}
+
+.check-episode-actions .btn {
+  margin-left: auto;
 }

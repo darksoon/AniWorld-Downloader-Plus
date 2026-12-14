@@ -1056,3 +1056,55 @@ def test_the_notice_disappears_once_separation_is_on(client, monkeypatch):
     monkeypatch.setenv("ANIWORLD_LANG_SEPARATION", "1")
     body = client.get("/autosync").get_data(as_text=True)
     assert "autosync.mixed_languages" not in body
+
+
+# ---------------------------------------------------------------------------
+# Queued by hand from the library check
+# ---------------------------------------------------------------------------
+def _manual(folder, only=None):
+    row = candidate(folder, {"German Dub", "German Sub", "English Sub"})
+    row["backfill"] = True
+    row["manual"] = True
+    if only is not None:
+        row["only_episodes"] = set(only)
+    return row
+
+
+def test_by_hand_an_undetectable_language_falls_back_to_the_default(
+    monkeypatch, downloads
+):
+    (downloads / "Naruto").mkdir()
+    seen = {}
+
+    def missing(series, have, **kwargs):
+        seen.update(kwargs)
+        return ["https://aniworld.to/anime/stream/naruto/staffel-1/episode-5"]
+
+    monkeypatch.setattr(autosync, "_missing_episodes", missing)
+    monkeypatch.setattr(
+        autosync, "resolve_provider", lambda url: _FakeProvider("Naruto")
+    )
+
+    row = autosync._handle(_manual(downloads / "Naruto"), "VOE")
+
+    assert row["status"] == "queued"
+    assert row["language"] == "German Dub"
+    assert seen["skip_extras"] is False  # films and specials only by hand
+
+
+def test_by_hand_only_the_picked_episodes_are_queued(monkeypatch, downloads):
+    (downloads / "Naruto").mkdir()
+    base = "https://aniworld.to/anime/stream/naruto/staffel-1/episode-"
+    monkeypatch.setattr(
+        autosync,
+        "_missing_episodes",
+        lambda series, have, **kwargs: [base + "5", base + "6", base + "7"],
+    )
+    monkeypatch.setattr(
+        autosync, "resolve_provider", lambda url: _FakeProvider("Naruto")
+    )
+
+    row = autosync._handle(_manual(downloads / "Naruto", only=[base + "6"]), "VOE")
+
+    assert row["status"] == "queued" and row["episodes"] == 1
+    assert json.loads(db.get_queue_item(row["queue_id"])["episodes"]) == [base + "6"]

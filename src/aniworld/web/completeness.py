@@ -28,7 +28,7 @@ from ..logger import get_logger
 from ..models.common.numbering import downloaded_episode_owners
 from ..providers import normalize_url, resolve_provider
 from ..search import query as search_query
-from . import db, paths
+from . import catalog, db, paths
 from .media import episode_files_in_folder, folder_matches_title
 
 logger = get_logger(__name__)
@@ -237,6 +237,22 @@ def _match_series_url(folder_name, refresh=False):
             cached = None
         if cached:
             return cached["series_url"], cached["matched_title"], None
+
+    # The local catalogue knows every series by all its names, no search needed
+    try:
+        hit = catalog.exact_match([_search_keyword(folder_name)])
+    except Exception:  # pragma: no cover - the catalogue is only a shortcut
+        hit = None
+    if hit:
+        title, url = hit
+        series_url = normalize_url(url)
+        try:
+            db.completeness_store_match(folder_name, series_url, title)
+        except Exception:  # pragma: no cover - cache write is best-effort
+            pass
+        return series_url, title, None
+
+    if not refresh:
         try:
             if db.completeness_recent_miss(folder_name, _MISS_TTL):
                 return None, None, "no-match"

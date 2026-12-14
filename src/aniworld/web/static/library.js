@@ -351,7 +351,7 @@
     if (row.status === "incomplete") {
       return (
         `${row.have}/${row.online_total} ${t("library.episodes", "ep")} · ` +
-        t("library.check_missing_n", "{n} missing").replace("{n}", row.missing) +
+        missingToggle(row) +
         (waiting ? ` · ${waiting}` : "")
       );
     }
@@ -367,6 +367,54 @@
   let showComplete = false;
   let lastCheckState = null;
   const openMatch = new Set(); // folders whose "match" box is open
+  const openEpisodes = new Set(); // folders whose missing-episode list is open
+  const pickedEpisodes = new Map(); // folder -> Set of picked episode URLs
+
+  function episodeLabel(url) {
+    const episode = /staffel-(\d+)\/episode-(\d+)/.exec(url);
+    if (episode) {
+      return `S${episode[1].padStart(2, "0")}E${episode[2].padStart(2, "0")}`;
+    }
+    const film = /filme\/film-(\d+)/.exec(url);
+    if (film) return t("library.film_n", "Film {n}").replace("{n}", film[1]);
+    return url.split("/").filter(Boolean).pop() || url;
+  }
+
+  function missingToggle(row) {
+    const text = t("library.check_missing_n", "{n} missing").replace("{n}", row.missing);
+    if (!(row.missing_episodes || []).length) return text;
+    const open = openEpisodes.has(row.folder);
+    return `<a href="#" class="check-missing-toggle" data-action="episodes-toggle"
+      data-folder="${esc(row.folder)}" aria-expanded="${open}">${text} ${open ? "▴" : "▾"}</a>`;
+  }
+
+  function episodePicker(row) {
+    const urls = row.missing_episodes || [];
+    if (!openEpisodes.has(row.folder) || !urls.length) return "";
+    let picked = pickedEpisodes.get(row.folder);
+    if (!picked) {
+      picked = new Set(urls);
+      pickedEpisodes.set(row.folder, picked);
+    }
+    const boxes = urls
+      .map(
+        (url) => `<label class="check-episode">
+          <input type="checkbox" data-action="episode-pick" data-folder="${esc(row.folder)}"
+            data-url="${esc(url)}" ${picked.has(url) ? "checked" : ""} />
+          <span>${esc(episodeLabel(url))}</span></label>`
+      )
+      .join("");
+    return `<div class="check-episodes" data-folder="${esc(row.folder)}">
+        <div class="check-episode-list">${boxes}</div>
+        <div class="check-episode-actions">
+          <a href="#" data-action="episodes-all" data-folder="${esc(row.folder)}">${t("library.pick_all", "all")}</a>
+          · <a href="#" data-action="episodes-none" data-folder="${esc(row.folder)}">${t("library.pick_none", "none")}</a>
+          <button type="button" class="btn btn-primary btn-xs" data-action="queue-picked"
+            data-folder="${esc(row.folder)}" data-where="${esc(row.where || "")}"
+            ${picked.size ? "" : "disabled"}>${t("library.queue_picked", "Download {n} picked").replace("{n}", picked.size)}</button>
+        </div>
+      </div>`;
+  }
 
   const CLOUD_ON =
     '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg>';
@@ -496,6 +544,7 @@
               <span class="sync-row-detail">${checkRowDetail(row)}</span>
               ${matchedLine(row)}
               ${matchBox(row)}
+              ${episodePicker(row)}
             </div>
             <div class="check-side">
               <span class="status-pill ${cls}">${esc(checkStatusLabel(row.status))}</span>
@@ -525,7 +574,11 @@
       results.innerHTML = `<div class="sync-row-detail">${t("library.match_searching", "Searching...")}</div>`;
       let data;
       try {
-        data = await apiSend("/api/search", "POST", { site: "aniworld", keyword });
+        // The local catalogue answers at once; the site search is the fallback
+        data = await apiFetch(`/api/library/catalog?q=${encodeURIComponent(keyword)}`);
+        if (mine === seq && !(data.results || []).length) {
+          data = await apiSend("/api/search", "POST", { site: "aniworld", keyword });
+        }
       } catch (error) {
         if (mine === seq) results.innerHTML = `<div class="sync-row-detail">${esc(error.message)}</div>`;
         return;
@@ -545,7 +598,7 @@
     };
     input.addEventListener("input", () => {
       clearTimeout(timer);
-      timer = setTimeout(run, 400);
+      timer = setTimeout(run, 150);
     });
     input.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
@@ -576,6 +629,32 @@
       renderCheckReport(lastCheckState);
       return;
     }
+    if (action === "episodes-toggle") {
+      const folder = el.dataset.folder;
+      if (openEpisodes.has(folder)) openEpisodes.delete(folder);
+      else openEpisodes.add(folder);
+      renderCheckReport(lastCheckState);
+      return;
+    }
+    if (action === "episode-pick") {
+      const picked = pickedEpisodes.get(el.dataset.folder) || new Set();
+      if (el.checked) picked.add(el.dataset.url);
+      else picked.delete(el.dataset.url);
+      pickedEpisodes.set(el.dataset.folder, picked);
+      renderCheckReport(lastCheckState);
+      return;
+    }
+    if (action === "episodes-all" || action === "episodes-none") {
+      const row = (lastCheckState?.report?.results || []).find(
+        (r) => r.folder === el.dataset.folder
+      );
+      pickedEpisodes.set(
+        el.dataset.folder,
+        new Set(action === "episodes-all" ? row?.missing_episodes || [] : [])
+      );
+      renderCheckReport(lastCheckState);
+      return;
+    }
     if (action === "match-open") {
       openMatch.add(el.dataset.folder);
       renderCheckReport(lastCheckState);
@@ -595,11 +674,16 @@
             ? t("library.cloud_now_on", "Auto: this series now downloads by itself")
             : t("library.cloud_now_off", "Manual: this series no longer downloads by itself")
         );
-      } else if (action === "queue") {
-        const res = await apiSend("/api/library/queue-missing", "POST", {
-          folder: el.dataset.folder,
-          where: el.dataset.where,
-        });
+      } else if (action === "queue" || action === "queue-picked") {
+        const body = { folder: el.dataset.folder, where: el.dataset.where };
+        if (action === "queue-picked") {
+          body.episodes = [...(pickedEpisodes.get(el.dataset.folder) || [])];
+        }
+        const res = await apiSend("/api/library/queue-missing", "POST", body);
+        if (action === "queue-picked" && res.status === "queued") {
+          openEpisodes.delete(el.dataset.folder);
+          pickedEpisodes.delete(el.dataset.folder);
+        }
         showToast(
           res.status === "queued"
             ? t("library.queued_n", "{n} episode(s) queued").replace("{n}", res.episodes)

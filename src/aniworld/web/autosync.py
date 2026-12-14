@@ -389,6 +389,12 @@ def _handle(candidate, provider_name):
     report = {"title": title, "series_url": series_url, "where": _where(candidate)}
 
     have_languages = detect_languages(candidate["folder"], candidate["lang_folder"])
+    if not have_languages and candidate.get("manual"):
+        # Pressed by hand on one series: the configured language is a safe
+        # guess there (the check counts with it too), unlike a whole AutoSync run
+        from .settings_store import default_language
+
+        have_languages = {default_language()}
     if not have_languages:
         # Guessing here could pull a whole series in a language you never watch
         return {
@@ -430,8 +436,16 @@ def _handle(candidate, provider_name):
     ambiguous = set()
     if candidate.get("backfill"):
         missing = _missing_episodes(
-            series, have, ambiguous_urls=ambiguous, skip_extras=True, language=language
+            series,
+            have,
+            ambiguous_urls=ambiguous,
+            # Films and specials only when asked for by hand, never by AutoSync
+            skip_extras=not candidate.get("manual"),
+            language=language,
         )
+        only = candidate.get("only_episodes")
+        if only is not None:
+            missing = [url for url in missing if normalize_url(url) in only]
     elif autosync_new_only():
         valid_urls = [
             url
@@ -555,8 +569,11 @@ def backfill_candidates(skip_folders=(), limit=BACKFILL_MAX_SERIES):
     return candidates
 
 
-def queue_missing(folder_name, where=None):
-    """Queue every missing episode of one library folder (the library's button).
+def queue_missing(folder_name, where=None, episodes=None):
+    """Queue the missing episodes of one library folder (the library's button).
+
+    ``episodes`` limits it to those episode URLs (picked one by one in the
+    check); without it every missing episode is queued.
 
     Returns the report row _handle produced. Raises LookupError when the folder
     is unknown or not tied to a series yet.
@@ -574,12 +591,13 @@ def queue_missing(folder_name, where=None):
             # Pressing the button confirms the check's match. Tie the folder
             # to it so the download lands here, not in a new folder.
             db.set_folder_match(folder_name, normalize_url(series_url), title or "")
-        row = _handle(
-            _backfill_candidate(
-                folder, path_id, lang_folder, root_name, series_url, title
-            ),
-            _default_provider(),
+        candidate = _backfill_candidate(
+            folder, path_id, lang_folder, root_name, series_url, title
         )
+        candidate["manual"] = True
+        if episodes is not None:
+            candidate["only_episodes"] = {normalize_url(url) for url in episodes}
+        row = _handle(candidate, _default_provider())
         if row.get("status") == "queued":
             from . import worker
 

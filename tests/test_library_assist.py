@@ -306,10 +306,37 @@ def test_match_endpoint_refuses_an_episode_url(client):
 
 
 def test_queue_missing_reports_site_trouble_as_502(client, monkeypatch):
-    def boom(folder, where=None):
+    def boom(folder, where=None, episodes=None):
         raise RuntimeError("timeout")
 
     monkeypatch.setattr(autosync, "queue_missing", boom)
     response = client.post("/api/library/queue-missing", json={"folder": "X"})
     assert response.status_code == 502
     assert "timeout" in response.get_json()["error"]
+
+
+def test_queue_missing_passes_the_picked_episodes_on(client, monkeypatch):
+    seen = {}
+
+    def fake(folder, where=None, episodes=None):
+        seen.update(folder=folder, episodes=episodes)
+        return {"status": "queued", "episodes": 1}
+
+    monkeypatch.setattr(autosync, "queue_missing", fake)
+    response = client.post(
+        "/api/library/queue-missing",
+        json={"folder": "X", "episodes": ["https://aniworld.to/a/staffel-1/episode-2"]},
+    )
+    assert response.status_code == 200
+    assert seen == {
+        "folder": "X",
+        "episodes": ["https://aniworld.to/a/staffel-1/episode-2"],
+    }
+
+
+@pytest.mark.parametrize("episodes", [[], "x", [1]])
+def test_queue_missing_refuses_bad_episode_lists(client, episodes):
+    response = client.post(
+        "/api/library/queue-missing", json={"folder": "X", "episodes": episodes}
+    )
+    assert response.status_code == 400

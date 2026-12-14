@@ -239,3 +239,13 @@ def api_key():
         return raw, key_id
 
     return factory
+
+
+@pytest.fixture(autouse=True)
+def _empty_catalogue(request, monkeypatch):
+    """The aniworld.to catalogue stays empty unless a test brings its own."""
+    if request.module.__name__.endswith("test_catalog"):
+        return
+    from aniworld.web import catalog
+
+    monkeypatch.setattr(catalog, "entries", list)
