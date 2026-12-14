@@ -1055,7 +1055,12 @@ def completeness_store_coverage(series_url, have_sig, online_total, missing):
             "online_total = excluded.online_total, "
             "missing = excluded.missing, "
             "fetched_at = excluded.fetched_at",
-            (series_url, have_sig, int(online_total), json.dumps(list(missing))),
+            (
+                series_url,
+                have_sig,
+                int(online_total),
+                json.dumps(missing if isinstance(missing, dict) else list(missing)),
+            ),
         )
         # Drop only superseded signatures that have gone stale, so a series'
         # sibling language folders (each a different signature, all written in
@@ -1137,7 +1142,9 @@ def completeness_series_with_gaps():
             "WHERE fetched_at = (SELECT MAX(fetched_at) FROM "
             "completeness_coverage_cache d WHERE d.series_url = c.series_url)"
         ).fetchall()
-        return {row["series_url"] for row in rows if row["missing"] not in ("", "[]")}
+        return {
+            row["series_url"] for row in rows if row["missing"] not in ("", "[]", "{}")
+        }
 
 
 def backfill_attempted_recently(series_url, folder, days):

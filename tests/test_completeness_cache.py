@@ -201,7 +201,7 @@ def test_an_empty_scrape_is_not_cached(monkeypatch):
         completeness, "downloaded_episode_owners", lambda eps, have, strict: {}
     )
     url = "https://aniworld.to/anime/stream/empty"
-    assert completeness._coverage(url, have=set()) == (0, [])
+    assert completeness._coverage(url, have=set()) == (0, {})
     completeness._coverage(url, have=set())
     assert len(fetches) == 2  # nothing cached, so it scraped again
 

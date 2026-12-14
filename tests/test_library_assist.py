@@ -260,6 +260,29 @@ def test_filling_gaps_leaves_out_movies_and_specials():
         mod.downloaded_episode_owners = orig
 
 
+def test_filling_gaps_skips_episodes_not_out_in_the_copys_language():
+    season = SimpleNamespace(
+        season_number=2,
+        are_movies=False,
+        episodes=[
+            SimpleNamespace(url=u, season_number=2) for u in ("e10", "e11", "e12")
+        ],
+        episode_languages={"e10": ("German Dub",), "e11": ("German Sub",), "e12": ()},
+    )
+    series = SimpleNamespace(seasons=[season])
+    import aniworld.web.autosync as mod
+
+    orig = mod.downloaded_episode_owners
+    mod.downloaded_episode_owners = lambda *a, **k: {}
+    try:
+        missing = autosync._missing_episodes
+        assert missing(series, set(), language="German Dub") == ["e10"]
+        assert missing(series, set(), language="German Sub") == ["e11"]
+        assert missing(series, set()) == ["e10", "e11", "e12"]
+    finally:
+        mod.downloaded_episode_owners = orig
+
+
 def test_a_hand_tied_folder_wins_without_reuse_and_blocks_name_matches(tmp_path):
     (tmp_path / "Naruto").mkdir()
     db.set_folder_match("Naruto", "https://aniworld.to/anime/stream/naruto-shippuden")

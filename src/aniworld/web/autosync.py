@@ -308,13 +308,21 @@ def episodes_in_folder(folder):
     return set(episode_files_in_folder(folder))
 
 
-def _missing_episodes(series, have, *, ambiguous_urls=None, skip_extras=False):
+def _missing_episodes(
+    series, have, *, ambiguous_urls=None, skip_extras=False, language=None
+):
     """Episode URLs of a series that are not in this copy yet.
 
     ``skip_extras`` leaves out the movie collection and season 0: filling old
     gaps should not drop films into a series folder (they belong with the
     movies) nor specials a library numbers its own way.
+
+    ``language`` leaves out episodes the season listing shows as not out in
+    that language yet (a dub lagging behind, or not aired at all). They would
+    only fail in the queue; AutoSync picks them up once they are released.
     """
+    from .completeness import _episode_languages
+
     missing = []
     for season in series.seasons:
         if skip_extras and (
@@ -323,6 +331,7 @@ def _missing_episodes(series, have, *, ambiguous_urls=None, skip_extras=False):
         ):
             continue
         episodes = season.episodes
+        languages = _episode_languages(season) if language else {}
         ambiguous = set()
         downloaded_urls = set(
             downloaded_episode_owners(
@@ -331,6 +340,8 @@ def _missing_episodes(series, have, *, ambiguous_urls=None, skip_extras=False):
         )
         for episode in episodes:
             if episode.url in downloaded_urls:
+                continue
+            if languages and language not in languages.get(episode.url, (language,)):
                 continue
             if episode.url not in ambiguous:
                 missing.append(episode.url)
@@ -419,7 +430,7 @@ def _handle(candidate, provider_name):
     ambiguous = set()
     if candidate.get("backfill"):
         missing = _missing_episodes(
-            series, have, ambiguous_urls=ambiguous, skip_extras=True
+            series, have, ambiguous_urls=ambiguous, skip_extras=True, language=language
         )
     elif autosync_new_only():
         valid_urls = [
@@ -429,7 +440,9 @@ def _handle(candidate, provider_name):
         ]
         missing = _announced_episodes(valid_urls, have, ambiguous_urls=ambiguous)
     else:
-        missing = _missing_episodes(series, have, ambiguous_urls=ambiguous)
+        missing = _missing_episodes(
+            series, have, ambiguous_urls=ambiguous, language=language
+        )
         # Filter out episodes that are in the feed but lack the required language
         feed_episodes = candidate.get("new_episodes_with_langs", {})
         missing = [

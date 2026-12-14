@@ -205,13 +205,26 @@ def _match_series_url(folder_name, refresh=False):
 # ---------------------------------------------------------------------------
 # Comparing online episodes against the files on disk
 # ---------------------------------------------------------------------------
+def _episode_languages(season):
+    """{episode url: language labels} from a season's listing, {} when unknown."""
+    try:
+        return dict(getattr(season, "episode_languages", None) or {})
+    except Exception:  # pragma: no cover - a provider without language badges
+        return {}
+
+
 def _coverage(series_url, have, refresh=False):
-    """(online episode total, list of missing episode URLs) for one series.
+    """(online episode total, {missing episode URL: languages}) for one series.
 
     ``have`` is the set of (season, episode) numbers already on disk. The
     mapping from local numbers to online episodes is left to
     ``downloaded_episode_owners`` so absolute vs seasonal numbering lines up the
     same way it does for the "already downloaded" badge and for AutoSync.
+
+    Each missing episode carries the language labels the season listing shows
+    for it: an empty list means it is listed but not out yet, ``None`` that the
+    provider does not tell. Which of those count as missing depends on the
+    language of the copy on disk, so that is decided per folder, not cached.
 
     The result is cached per series and per on-disk signature with a TTL, so a
     repeat run within the TTL does not scrape every season again. Downloading an
@@ -224,28 +237,68 @@ def _coverage(series_url, have, refresh=False):
             cached = db.completeness_cached_coverage(series_url, have_sig, _cache_ttl())
         except Exception:  # pragma: no cover - cache read is best-effort
             cached = None
-        if cached is not None:
+        # Entries from before languages were stored are a plain list: rescrape
+        if cached is not None and isinstance(cached[1], dict):
             return cached
 
     _pace()
     series = resolve_provider(series_url).series_cls(url=series_url)
     total = 0
-    missing = []
+    missing = {}
     for season in series.seasons:
         episodes = season.episodes
+        languages = _episode_languages(season)
         downloaded_urls = set(
             downloaded_episode_owners(episodes, have, strict=False).values()
         )
         for episode in episodes:
             total += 1
             if episode.url not in downloaded_urls:
-                missing.append(episode.url)
+                known = languages.get(episode.url) if languages else None
+                missing[episode.url] = list(known) if known is not None else None
     if total:  # an empty scrape is more likely a hiccup than a series with nothing
         try:
             db.completeness_store_coverage(series_url, have_sig, total, missing)
         except Exception:  # pragma: no cover - cache write is best-effort
             logger.debug("completeness: could not cache coverage for %s", series_url)
     return total, missing
+
+
+def split_by_language(missing, languages):
+    """Sort missing episodes by whether this copy's language is out yet.
+
+    Returns (loadable, waiting, unreleased): loadable episodes are out in one of
+    ``languages`` (or the provider does not say), waiting ones only in other
+    languages so far (a dub that lags behind the subtitled release), unreleased
+    ones are listed without any language yet.
+    """
+    if not isinstance(missing, dict):  # no languages known: everything counts
+        missing = dict.fromkeys(missing)
+    wanted = set(languages or ())
+    loadable, waiting, unreleased = [], [], []
+    for url, labels in missing.items():
+        if labels is None or not wanted:
+            loadable.append(url)
+        elif not labels:
+            unreleased.append(url)
+        elif wanted & set(labels):
+            loadable.append(url)
+        else:
+            waiting.append(url)
+    return loadable, waiting, unreleased
+
+
+def _folder_languages(folder):
+    """Languages the copy in ``folder`` is held in, the configured one if unknown."""
+    from .autosync import detect_languages
+    from .settings_store import default_language
+
+    lang_folder = folder.parent.name if paths.lang_separation_enabled() else None
+    try:
+        found = detect_languages(folder, lang_folder)
+    except Exception:  # pragma: no cover - a probe must not break the check
+        found = set()
+    return found or {default_language()}
 
 
 def _title_folders():
@@ -306,17 +359,22 @@ def _check_folder(folder, where, refresh=False):
     row["autosync"] = not _is_excluded(series_url)
 
     try:
-        total, missing = _coverage(series_url, have, refresh=refresh)
+        total, by_url = _coverage(series_url, have, refresh=refresh)
     except Exception as exc:
         return {**row, "status": "error", "reason": str(exc)[:200]}
 
+    languages = _folder_languages(folder) if by_url else set()
+    missing, waiting, unreleased = split_by_language(by_url, languages)
     return {
         **row,
         "series_url": series_url,
         "matched_title": matched_title,
         "online_total": total,
+        "languages": sorted(languages),
         "missing": len(missing),
         "missing_episodes": missing,
+        "waiting": len(waiting),
+        "unreleased": len(unreleased),
         "status": "complete" if not missing else "incomplete",
     }
 
@@ -352,6 +410,7 @@ def run_check(limit=None, refresh=False):
             "complete": sum(1 for r in rows if r["status"] == "complete"),
             "incomplete": sum(1 for r in rows if r["status"] == "incomplete"),
             "missing_episodes": sum(r.get("missing", 0) for r in rows),
+            "waiting_episodes": sum(r.get("waiting", 0) for r in rows),
             "unmatched": sum(
                 1 for r in rows if r["status"] in ("no-match", "search-failed")
             ),
@@ -457,3 +516,4 @@ def _recount(report):
         1 for r in rows if r.get("status") in ("no-match", "search-failed")
     )
     report["missing_episodes"] = sum(r.get("missing") or 0 for r in rows)
+    report["waiting_episodes"] = sum(r.get("waiting") or 0 for r in rows)
