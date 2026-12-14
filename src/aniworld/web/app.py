@@ -298,4 +298,7 @@ def start_web_ui(
     else:
         from waitress import serve
 
-        serve(app, host=host, port=port, **_proxy_options())
+        # waitress defaults to 4 threads: a page with dozens of posters queued behind
+        # each other. ANIWORLD_WEB_THREADS overrides the default of 16.
+        threads = int(os.getenv("ANIWORLD_WEB_THREADS", "16") or 16)
+        serve(app, host=host, port=port, threads=threads, **_proxy_options())

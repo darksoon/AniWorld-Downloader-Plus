@@ -1,5 +1,6 @@
 """Library, genre and page endpoints."""
 
+import os
 import socket
 from unittest.mock import MagicMock, Mock
 from urllib.parse import parse_qs, urlsplit
@@ -592,6 +593,12 @@ def _resolve_to(monkeypatch, *addresses):
     return resolve
 
 
+@pytest.fixture(autouse=True)
+def _isolated_image_cache(monkeypatch, tmp_path):
+    # Every test gets its own poster cache, so a cached image never leaks into another test.
+    monkeypatch.setattr(api_media, "_IMAGE_CACHE_DIR", tmp_path / "image-cache")
+
+
 @pytest.fixture
 def image_fetch(monkeypatch):
     response = MagicMock(status=200, headers={"Content-Type": "image/png"})
@@ -704,3 +711,63 @@ def test_proxy_image_stops_reading_when_the_size_limit_is_exceeded(
     assert response.status_code == 502
     assert not response.data
     upstream.__exit__.assert_called_once()
+
+
+def test_proxy_image_serves_a_repeat_request_from_the_disk_cache(
+    client, monkeypatch, image_fetch
+):
+    _resolve_to(monkeypatch, "93.184.216.34")
+    factory, _, _ = image_fetch
+    first = client.get("/api/proxy-image?url=https://cdn.example/p.png")
+    second = client.get("/api/proxy-image?url=https://cdn.example/p.png")
+
+    assert first.status_code == second.status_code == 200
+    assert second.data == b"img"
+    assert second.content_type == "image/png"
+    assert factory.call_count == 1
+    assert "max-age=86400" in second.headers["Cache-Control"]
+
+
+def test_proxy_image_fetches_again_once_the_cached_copy_is_stale(
+    client, monkeypatch, image_fetch
+):
+    _resolve_to(monkeypatch, "93.184.216.34")
+    factory, _, upstream = image_fetch
+    client.get("/api/proxy-image?url=https://cdn.example/p.png")
+    data_path, _ = api_media._image_cache_paths("https://cdn.example/p.png")
+    old = data_path.stat().st_mtime - api_media._IMAGE_CACHE_TTL - 10
+    os.utime(data_path, (old, old))
+    upstream.stream.return_value = iter([b"new"])
+
+    response = client.get("/api/proxy-image?url=https://cdn.example/p.png")
+
+    assert response.data == b"new"
+    assert factory.call_count == 2
+
+
+def test_proxy_image_caches_nothing_for_refused_responses(
+    client, monkeypatch, image_fetch
+):
+    _resolve_to(monkeypatch, "93.184.216.34")
+    _, _, upstream = image_fetch
+    upstream.headers = {"Content-Type": "text/html"}
+    client.get("/api/proxy-image?url=https://cdn.example/x.png")
+
+    data_path, type_path = api_media._image_cache_paths("https://cdn.example/x.png")
+    assert not data_path.exists() and not type_path.exists()
+
+
+def test_proxy_image_ignores_a_cached_file_with_an_unexpected_type(
+    client, monkeypatch, image_fetch
+):
+    _resolve_to(monkeypatch, "93.184.216.34")
+    factory, _, _ = image_fetch
+    data_path, type_path = api_media._image_cache_paths("https://cdn.example/p.png")
+    data_path.parent.mkdir(parents=True)
+    data_path.write_bytes(b"<svg/>")
+    type_path.write_text("image/svg+xml")
+
+    response = client.get("/api/proxy-image?url=https://cdn.example/p.png")
+
+    assert response.data == b"img"
+    assert factory.call_count == 1

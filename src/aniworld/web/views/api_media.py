@@ -1,6 +1,8 @@
 """Search, browse and the series/season/episode endpoints."""
 
+import hashlib
 import ipaddress
+import os
 import re
 import socket
 import time
@@ -14,7 +16,12 @@ from niquests.packages.urllib3 import PoolManager, ResolverDescription
 from niquests.packages.urllib3.backend import HttpVersion
 from niquests.packages.urllib3.util import parse_url
 
-from ...config import CA_CERT_BUNDLE, DEFAULT_USER_AGENT, GLOBAL_SESSION
+from ...config import (
+    ANIWORLD_CONFIG_DIR,
+    CA_CERT_BUNDLE,
+    DEFAULT_USER_AGENT,
+    GLOBAL_SESSION,
+)
 from ...extractors.provider.hanime_tv import fetch_hanime_trending
 from ...logger import get_logger
 from ...models.common import clean_title
@@ -602,8 +609,79 @@ def _public_image_addresses(host):
     return addresses
 
 
+# Posters are fetched once and kept on disk: without this every page view pulled every
+# poster from the remote site again (40 posters on the home page took ~14 s).
+_IMAGE_CACHE_DIR = ANIWORLD_CONFIG_DIR / "cache" / "images"
+_IMAGE_CACHE_TTL = 7 * 24 * 3600
+_IMAGE_CACHE_PRUNE_AGE = 30 * 24 * 3600
+_IMAGE_CACHE_PRUNE_EVERY = 3600
+_image_cache_last_prune = 0.0
+_IMAGE_BROWSER_CACHE = "public, max-age=86400"
+
+
+def _image_cache_paths(target):
+    key = hashlib.sha256(target.encode("utf-8")).hexdigest()
+    folder = _IMAGE_CACHE_DIR / key[:2]
+    return folder / key, folder / f"{key}.type"
+
+
+def _read_cached_image(target):
+    data_path, type_path = _image_cache_paths(target)
+    try:
+        if time.time() - data_path.stat().st_mtime > _IMAGE_CACHE_TTL:
+            return None
+        content_type = type_path.read_text(encoding="ascii").strip()
+        if content_type not in _PROXY_IMAGE_TYPES:
+            return None
+        return data_path.read_bytes(), content_type
+    except (OSError, ValueError):
+        return None
+
+
+def _store_cached_image(target, body, content_type):
+    data_path, type_path = _image_cache_paths(target)
+    try:
+        data_path.parent.mkdir(parents=True, exist_ok=True)
+        for path, payload in (
+            (type_path, content_type.encode("ascii")),
+            (data_path, body),
+        ):
+            tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+            tmp.write_bytes(payload)
+            os.replace(tmp, path)
+    except OSError as exc:
+        logger.debug("Image cache write failed: %s", exc)
+    _prune_image_cache()
+
+
+def _prune_image_cache():
+    """Removes cached posters unused for a month, at most once an hour."""
+    global _image_cache_last_prune
+    now = time.time()
+    if now - _image_cache_last_prune < _IMAGE_CACHE_PRUNE_EVERY:
+        return
+    _image_cache_last_prune = now
+    try:
+        for path in _IMAGE_CACHE_DIR.glob("*/*"):
+            try:
+                if now - path.stat().st_mtime > _IMAGE_CACHE_PRUNE_AGE:
+                    path.unlink()
+            except OSError:
+                pass
+    except OSError:
+        pass
+
+
 def proxy_image():
     target = request.args.get("url", "").strip()
+    cached = _read_cached_image(target) if target else None
+    if cached is not None:
+        body, content_type = cached
+        return Response(
+            body,
+            content_type=content_type,
+            headers={"Cache-Control": _IMAGE_BROWSER_CACHE},
+        )
     try:
         parsed = parse_url(target)
         if parsed.scheme not in ("http", "https") or not parsed.host or parsed.auth:
@@ -664,10 +742,11 @@ def proxy_image():
                 if len(body) + len(chunk) > _MAX_PROXY_IMAGE_BYTES:
                     return "", 502
                 body.extend(chunk)
+        _store_cached_image(target, bytes(body), content_type)
         return Response(
             bytes(body),
             content_type=content_type,
-            headers={"Cache-Control": "public, max-age=3600"},
+            headers={"Cache-Control": _IMAGE_BROWSER_CACHE},
         )
     except Exception as exc:
         logger.warning("Image proxy failed for %s: %s", host, exc)
