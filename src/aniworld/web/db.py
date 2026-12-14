@@ -1002,9 +1002,26 @@ def completeness_cached_match(folder_key):
         return _row(
             conn,
             "SELECT series_url, matched_title FROM completeness_match_cache "
-            "WHERE folder_key = ?",
+            "WHERE folder_key = ? AND series_url != ''",
             (folder_key,),
         )
+
+
+def completeness_recent_miss(folder_key, max_age_seconds):
+    """True when a search for this folder found nothing less than max_age ago.
+
+    A miss is stored as a match row with an empty series_url, so a folder no
+    search finds is not searched again on every run.
+    """
+    with session() as conn:
+        row = _row(
+            conn,
+            "SELECT 1 AS hit FROM completeness_match_cache "
+            "WHERE folder_key = ? AND series_url = '' "
+            "AND matched_at >= datetime('now', ?)",
+            (folder_key, f"-{int(max_age_seconds)} seconds"),
+        )
+    return bool(row)
 
 
 def completeness_store_match(folder_key, series_url, matched_title):

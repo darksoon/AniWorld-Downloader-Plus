@@ -76,15 +76,79 @@ def test_refresh_bypasses_the_match_cache(monkeypatch):
     )
 
 
-def test_no_match_is_not_cached(monkeypatch):
-    monkeypatch.setattr(
-        completeness, "search_query", lambda kw: [{"title": "Other", "url": "u"}]
-    )
+def test_a_miss_is_remembered_but_never_returned_as_a_match(monkeypatch):
+    calls = []
+
+    def fake_search(keyword):
+        calls.append(keyword)
+        return [{"title": "Other", "url": "u"}]
+
+    monkeypatch.setattr(completeness, "search_query", fake_search)
     monkeypatch.setattr(completeness, "normalize_url", lambda u: u)
 
     url, _t, reason = completeness._match_series_url("Bunny Girl Senpai")
-    assert url is None and reason == "no-match"
+    searched = len(calls)
+    again, _t2, reason2 = completeness._match_series_url("Bunny Girl Senpai")
+
+    assert url is None and again is None
+    assert reason == reason2 == "no-match"
+    assert len(calls) == searched  # second run did not search again
     assert db.completeness_cached_match("Bunny Girl Senpai") is None
+
+
+def test_a_miss_is_searched_again_on_refresh(monkeypatch):
+    db.completeness_store_match("Folder", "", "")
+    monkeypatch.setattr(completeness, "normalize_url", lambda u: u)
+    monkeypatch.setattr(
+        completeness,
+        "search_query",
+        lambda kw: _results("https://aniworld.to/x", "Folder"),
+    )
+    url, _t, _r = completeness._match_series_url("Folder", refresh=True)
+    assert url == "https://aniworld.to/x"
+
+
+def test_a_failed_search_is_not_remembered_as_a_miss(monkeypatch):
+    def broken(keyword):
+        raise OSError("down")
+
+    monkeypatch.setattr(completeness, "search_query", broken)
+    _url, _t, reason = completeness._match_series_url("Folder")
+    assert reason == "search-failed"
+    assert not db.completeness_recent_miss("Folder", 3600)
+
+
+def test_the_last_report_survives_a_restart(monkeypatch, tmp_path):
+    monkeypatch.setattr(completeness, "_report_path", lambda: tmp_path / "r.json")
+    report = {"checked": 1, "results": [{"folder": "A", "status": "complete"}]}
+    completeness._save_report(report)
+    monkeypatch.setitem(completeness._state, "report", None)
+    monkeypatch.setitem(completeness._state, "running", False)
+
+    assert completeness.state()["report"] == report
+
+
+def test_only_anime_paths_are_checked_when_one_is_marked(monkeypatch, tmp_path):
+    roots = [
+        ("Default", None, tmp_path / "d"),
+        ("Anime", 1, tmp_path / "a"),
+        ("Filme", 2, tmp_path / "f"),
+    ]
+    monkeypatch.setattr(completeness.paths, "download_roots", lambda: roots)
+    monkeypatch.setattr(
+        completeness.db,
+        "get_custom_paths",
+        lambda: [
+            {"id": 1, "default_sites": "aniworld"},
+            {"id": 2, "default_sites": ""},
+        ],
+    )
+    assert [r[0] for r in completeness._check_roots()] == ["Anime"]
+
+    monkeypatch.setattr(
+        completeness.db, "get_custom_paths", lambda: [{"id": 2, "default_sites": ""}]
+    )
+    assert [r[0] for r in completeness._check_roots()] == ["Default", "Anime", "Filme"]
 
 
 # --- coverage cache ---------------------------------------------------------

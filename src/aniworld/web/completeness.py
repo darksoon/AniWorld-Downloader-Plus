@@ -13,11 +13,13 @@ final report.
 """
 
 import hashlib
+import json
 import os
 import re
 import threading
 import time
 import unicodedata
+from pathlib import Path
 
 from ..logger import get_logger
 from ..models.common.numbering import downloaded_episode_owners
@@ -31,7 +33,7 @@ logger = get_logger(__name__)
 # Default time-to-live for the per-series coverage cache (6 hours). The
 # folder->URL match is cached without expiry; only the episode coverage ages,
 # so a scheduled re-run still finds newly aired episodes.
-_DEFAULT_CACHE_TTL = 6 * 60 * 60
+_DEFAULT_CACHE_TTL = 24 * 60 * 60
 
 
 def _cache_ttl():
@@ -71,6 +73,34 @@ _last_request = 0.0
 _run_lock = threading.Lock()
 _state_lock = threading.Lock()
 _state = {"running": False, "report": None, "progress": None}
+# A folder no search found is searched again after this long, not on every run
+_MISS_TTL = 24 * 60 * 60
+# The last report survives a restart of the web UI
+_REPORT_FILE = "completeness-report.json"
+
+
+def _report_path():
+    from ..config import ANIWORLD_CONFIG_DIR
+
+    return Path(ANIWORLD_CONFIG_DIR) / _REPORT_FILE
+
+
+def _save_report(report):
+    try:
+        path = _report_path()
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(report), encoding="utf-8")
+        os.replace(tmp, path)
+    except Exception as exc:  # pragma: no cover - best-effort write
+        logger.debug("completeness: could not save the report: %s", exc)
+
+
+def _load_report():
+    try:
+        report = json.loads(_report_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return report if isinstance(report, dict) else None
 
 
 # ---------------------------------------------------------------------------
@@ -182,6 +212,11 @@ def _match_series_url(folder_name, refresh=False):
             cached = None
         if cached:
             return cached["series_url"], cached["matched_title"], None
+        try:
+            if db.completeness_recent_miss(folder_name, _MISS_TTL):
+                return None, None, "no-match"
+        except Exception:  # pragma: no cover - cache read is best-effort
+            pass
 
     failed = False
     for keyword in _search_keywords(folder_name):
@@ -199,7 +234,13 @@ def _match_series_url(folder_name, refresh=False):
             except Exception:  # pragma: no cover - cache write is best-effort
                 logger.debug("completeness: could not cache match for %r", folder_name)
             return series_url, title, None
-    return None, None, "search-failed" if failed else "no-match"
+    if failed:
+        return None, None, "search-failed"
+    try:  # remember the miss so the next runs do not search again
+        db.completeness_store_match(folder_name, "", "")
+    except Exception:  # pragma: no cover - cache write is best-effort
+        pass
+    return None, None, "no-match"
 
 
 # ---------------------------------------------------------------------------
@@ -301,11 +342,31 @@ def _folder_languages(folder):
     return found or {default_language()}
 
 
+def _check_roots():
+    """Roots worth checking against aniworld.to.
+
+    When some custom path names aniworld as its default site, only those hold
+    anime, so movie and s.to libraries are left out. Otherwise every root.
+    """
+    roots = paths.download_roots()
+    try:
+        anime_ids = {
+            entry["id"]
+            for entry in db.get_custom_paths()
+            if "aniworld" in (entry.get("default_sites") or "").split(",")
+        }
+    except Exception:  # pragma: no cover - best-effort read
+        anime_ids = set()
+    if not anime_ids:
+        return roots
+    return [root for root in roots if root[1] in anime_ids]
+
+
 def _title_folders():
     """Every title folder on disk with a human label for where it sits."""
     separated = paths.lang_separation_enabled()
     found = []
-    for root_name, _path_id, root in paths.download_roots():
+    for root_name, _path_id, root in _check_roots():
         bases = (
             [(root / name, f"{root_name} / {name}") for name in paths.ALL_LANG_FOLDERS]
             if separated
@@ -419,6 +480,7 @@ def run_check(limit=None, refresh=False):
         with _state_lock:
             _state["report"] = report
             _state["running"] = False
+        _save_report(report)
         logger.info(
             "Completeness check: %d checked, %d incomplete, %d missing episode(s)",
             report["checked"],
@@ -448,6 +510,8 @@ def is_running():
 def state():
     """Current running flag, progress and the last finished report."""
     with _state_lock:
+        if _state["report"] is None and not _state["running"]:
+            _state["report"] = _load_report()
         return {
             "running": _state["running"],
             "progress": _state["progress"],
@@ -489,6 +553,8 @@ def set_autosync(series_url, enabled, title=""):
 def _refresh_row(folder_name):
     """Re-check one folder so the report shows a new match straight away."""
     with _state_lock:
+        if _state["report"] is None and not _state["running"]:
+            _state["report"] = _load_report()
         report = _state.get("report")
         rows = (report or {}).get("results") or []
         index = next(
@@ -503,9 +569,11 @@ def _refresh_row(folder_name):
     else:
         return
     with _state_lock:
-        if _state.get("report") is report and row is not None:
-            report["results"][index] = row
-            _recount(report)
+        if _state.get("report") is not report or row is None:
+            return
+        report["results"][index] = row
+        _recount(report)
+    _save_report(report)
 
 
 def _recount(report):
