@@ -189,10 +189,29 @@ def test_one_bad_episode_does_not_stop_the_rest(queue_item, run_worker):
         behaviour=lambda url: RuntimeError("boom") if url.endswith("ep2") else None,
     )
 
-    assert len(calls) == 3, "the third episode still gets its turn"
+    # ep3 still gets its turn; ep2 gets a second try at the end
+    assert [c["url"].rsplit("/", 1)[-1] for c in calls] == ["ep1", "ep2", "ep3", "ep2"]
     item = db.get_queue_item(queue_id)
     assert item["status"] == "completed", "a partial success is not a failure"
     assert len(json.loads(item["errors"])) == 1
+
+
+def test_a_passing_hiccup_is_retried_at_the_end(queue_item, run_worker):
+    queue_id = queue_item(episodes=["https://x/ep1", "https://x/ep2", "https://x/ep3"])
+    db.set_queue_status(queue_id, "running")
+    tries = {}
+
+    def flaky(url):
+        tries[url] = tries.get(url, 0) + 1
+        if url.endswith("ep2") and tries[url] == 1:
+            return RuntimeError("Remote end closed connection without response")
+        return None
+
+    calls = run_worker(queue_id, behaviour=flaky)
+    assert [c["url"].rsplit("/", 1)[-1] for c in calls] == ["ep1", "ep2", "ep3", "ep2"]
+    item = db.get_queue_item(queue_id)
+    assert item["status"] == "completed"
+    assert json.loads(item["errors"] or "[]") == []
 
 
 def test_only_an_all_round_failure_marks_the_item_failed(queue_item, run_worker):

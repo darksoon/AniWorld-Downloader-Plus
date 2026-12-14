@@ -249,3 +249,11 @@ def _empty_catalogue(request, monkeypatch):
     from aniworld.web import catalog
 
     monkeypatch.setattr(catalog, "entries", list)
+
+
+@pytest.fixture(autouse=True)
+def _no_retry_pause(monkeypatch):
+    """Failed episodes get a second try after a pause; tests do not wait for it."""
+    from aniworld.web import worker
+
+    monkeypatch.setattr(worker, "_RETRY_PAUSE", 0)

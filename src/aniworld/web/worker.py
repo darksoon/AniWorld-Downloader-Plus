@@ -15,6 +15,9 @@ from .media import mangafire_format
 
 logger = get_logger(__name__)
 
+# Pause before the second try of failed episodes in a queue item (seconds)
+_RETRY_PAUSE = 30
+
 _started = False
 _start_lock = threading.Lock()
 
@@ -161,8 +164,10 @@ def _process(item):
     entries = json.loads(item["episodes"])
     selected_path = paths.target_path(item["language"], item.get("custom_path_id"))
     errors = []
+    failed = []  # (index, entry) of episodes that failed on the first pass
 
-    for index, entry in enumerate(entries):
+    def attempt(index, entry, *, last_try):
+        """Download one episode. True on success; records the failure if final."""
         url, extra = _episode_request(entry)
         provider = None
         try:
@@ -174,38 +179,69 @@ def _process(item):
                 episode.download()
             finally:
                 captcha._local.queue_id = None
+            return True
         except Exception as exc:
             captcha._local.queue_id = None
             # A force cancel kills the download on purpose. Whatever it raised
             # on the way down is the cancel, not a failure worth showing.
             if db.cancel_flags(queue_id)[1]:
                 logger.info("Download of %s stopped by force cancel", url)
-            else:
-                logger.error("Download failed for %s: %s", url, exc)
-                failure = {"url": url, "error": str(exc)}
-                page_url = _captcha_hint(provider, exc)
-                if page_url:
-                    failure["captcha_url"] = page_url(url)
-                errors.append(failure)
-                db.update_queue_errors(queue_id, errors)
+                return False
+            if not last_try and not db.cancel_flags(queue_id)[0]:
+                logger.warning(
+                    "Download failed for %s: %s (will retry at the end)", url, exc
+                )
+                return False
+            logger.error("Download failed for %s: %s", url, exc)
+            failure = {"url": url, "error": str(exc)}
+            page_url = _captcha_hint(provider, exc)
+            if page_url:
+                failure["captcha_url"] = page_url(url)
+            errors.append(failure)
+            db.update_queue_errors(queue_id, errors)
+            return False
 
+    def stop_if_cancelled(index):
         cancelled, forced = db.cancel_flags(queue_id)
-        if cancelled:
-            logger.info(
-                "Download %s for queue item %s",
-                "force cancelled" if forced else "cancelled",
-                queue_id,
-            )
-            # a forced stop killed this episode part way, it does not count
-            done = index if forced else index + 1
-            db.update_queue_progress(queue_id, done, "")
-            # asking to stop after the last episode still leaves everything on disk
-            everything_done = not forced and done >= len(entries) and not errors
-            status = "completed" if everything_done else "cancelled"
-            db.set_queue_status(queue_id, status)
-            if everything_done and item.get("source") == "discord":
-                _notify_discord(item)
+        if not cancelled:
+            return None
+        logger.info(
+            "Download %s for queue item %s",
+            "force cancelled" if forced else "cancelled",
+            queue_id,
+        )
+        # a forced stop killed this episode part way, it does not count
+        done = index if forced else index + 1
+        db.update_queue_progress(queue_id, done, "")
+        # asking to stop after the last episode still leaves everything on disk
+        everything_done = (
+            not forced and done >= len(entries) and not errors and not failed
+        )
+        status = "completed" if everything_done else "cancelled"
+        db.set_queue_status(queue_id, status)
+        if everything_done and item.get("source") == "discord":
+            _notify_discord(item)
+        return status
+
+    # A dropped connection or a hoster hiccup usually passes, so an episode
+    # that fails gets one more try once the rest is done instead of being lost
+    # in a queue item that still reads "completed".
+    retry = True
+    for index, entry in enumerate(entries):
+        ok = attempt(index, entry, last_try=not retry)
+        if not ok and retry and not db.cancel_flags(queue_id)[0]:
+            failed.append((index, entry))
+        status = stop_if_cancelled(index)
+        if status:
             return status
+
+    if failed:
+        time.sleep(_RETRY_PAUSE)
+        for index, entry in failed:
+            attempt(index, entry, last_try=True)
+            status = stop_if_cancelled(len(entries) - 1)
+            if status:
+                return status
 
     db.update_queue_progress(queue_id, len(entries), "")
     status = "failed" if errors and len(errors) == len(entries) else "completed"
