@@ -1333,6 +1333,50 @@ def _hls_rendition_download(stream_url, temp_prefix, headers, audio_code, ep_lab
     return video, audio
 
 
+def _download_full_stream_parallel(
+    stream_url, temp_full, headers, stream_metadata, video_codec, ep_label, audio_code
+):
+    """Fetch a plain HLS stream with several segment downloads at once.
+
+    FFmpeg reads an HLS playlist one segment after the other over a single
+    connection, which leaves most of the line idle on hosters that cap the
+    speed per connection (VOE: ~35 Mbit/s with one, ~110 with 16). True when
+    ``temp_full`` was written, False to let FFmpeg take over: for playlists the
+    parallel fetcher does not support and after any failure of its own, so a
+    hiccup here never costs the download.
+    """
+    from .hls import HLSUnsupported, cleanup_temp_files, download_hls_parallel
+
+    temp_prefix = temp_full.with_suffix(".hlspar")
+    try:
+        written = download_hls_parallel(
+            stream_url,
+            temp_prefix,
+            headers=headers,
+            preferred_audio_lang=audio_code,
+            label=ep_label,
+        )
+        _assemble_local_hls(
+            written[0],
+            written[1] if len(written) > 1 else None,
+            temp_full,
+            video_codec,
+            stream_metadata,
+            ep_label,
+        )
+        return True
+    except DownloadCancelled:
+        raise
+    except HLSUnsupported as exc:
+        logger.debug(f"[HLS] parallel fetch not used ({exc}); using FFmpeg")
+    except Exception as exc:
+        logger.warning(f"[HLS] parallel fetch failed ({exc}); using FFmpeg")
+        temp_full.unlink(missing_ok=True)
+    finally:
+        cleanup_temp_files(temp_prefix)
+    return False
+
+
 def _download_full_stream(
     stream_url,
     temp_full,
@@ -1358,7 +1402,17 @@ def _download_full_stream(
                 stream_url, headers, temp_ts, ep_label, preferred_audio_lang=audio_code
             )
         except _HLSManualUnsupported as exc:
-            logger.debug(f"[HLS] manual fetch not used ({exc}); using FFmpeg")
+            logger.debug(f"[HLS] manual fetch not used ({exc}); trying parallel")
+            if _download_full_stream_parallel(
+                stream_url,
+                temp_full,
+                headers,
+                stream_metadata,
+                video_codec,
+                ep_label,
+                audio_code,
+            ):
+                return
         else:
             try:
                 _assemble_local_hls(

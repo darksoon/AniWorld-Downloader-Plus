@@ -64,6 +64,9 @@ def test_manual_hls_leaves_standard_byte_range_segments_to_ffmpeg(
     commands = []
     monkeypatch.setattr(common.niquests, "Session", lambda: SimpleNamespace(get=get))
     monkeypatch.setattr(
+        common, "_download_full_stream_parallel", lambda *args, **kwargs: False
+    )
+    monkeypatch.setattr(
         common,
         "_run_ffmpeg_with_progress",
         lambda node, **kwargs: commands.append(node),
@@ -143,3 +146,90 @@ def test_manual_hls_fetches_exact_ranges_of_disguised_segments(
         assert requests == ["bytes=2-5", "bytes=2-5"]
         assert not target.exists()
     assert closed == ["https://cdn.example/asset.jpg"] * 2
+
+
+def _standard_playlist(monkeypatch, stream_url):
+    playlist = (
+        "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n"
+        "#EXTINF:2,\nseg1.ts\n#EXTINF:2,\nseg2.ts\n#EXT-X-ENDLIST\n"
+    )
+
+    def get(url, **kwargs):
+        return SimpleNamespace(text=playlist, raise_for_status=lambda: None)
+
+    monkeypatch.setattr(common.niquests, "Session", lambda: SimpleNamespace(get=get))
+
+
+def test_standard_hls_is_fetched_in_parallel(tmp_path, monkeypatch):
+    from aniworld.models.common import hls
+
+    stream_url = "https://cdn.example/master.m3u8"
+    _standard_playlist(monkeypatch, stream_url)
+    output = tmp_path / "episode.mkv"
+    fetched = []
+
+    def parallel(url, prefix, headers=None, preferred_audio_lang=None, label=""):
+        fetched.append((url, preferred_audio_lang))
+        video = prefix.with_suffix(".hls_video.ts")
+        video.write_bytes(b"ts")
+        return [video]
+
+    assembled = []
+    monkeypatch.setattr(hls, "download_hls_parallel", parallel)
+    monkeypatch.setattr(
+        common,
+        "_assemble_local_hls",
+        lambda video, audio, out, *args: (
+            assembled.append(video) or out.write_bytes(b"m")
+        ),
+    )
+    monkeypatch.setattr(
+        common,
+        "_run_ffmpeg_with_progress",
+        lambda *a, **k: pytest.fail("FFmpeg must not read the stream itself"),
+    )
+    common._download_full_stream(stream_url, output, {}, {}, {}, "copy", "", "deu")
+    assert fetched == [(stream_url, "deu")]
+    assert output.read_bytes() == b"m"
+    assert not list(tmp_path.glob("*.hls_video.ts"))  # temp segments cleaned up
+
+
+@pytest.mark.parametrize("failure", ["unsupported", "network"])
+def test_parallel_failure_falls_back_to_ffmpeg(tmp_path, monkeypatch, failure):
+    from aniworld.models.common import hls
+
+    stream_url = "https://cdn.example/master.m3u8"
+    _standard_playlist(monkeypatch, stream_url)
+
+    def parallel(*args, **kwargs):
+        if failure == "unsupported":
+            raise hls.HLSUnsupported("encryption method SAMPLE-AES")
+        raise ConnectionError("segment 12 timed out")
+
+    commands = []
+    monkeypatch.setattr(hls, "download_hls_parallel", parallel)
+    monkeypatch.setattr(
+        common, "_run_ffmpeg_with_progress", lambda node, **kw: commands.append(node)
+    )
+    common._download_full_stream(
+        stream_url, tmp_path / "e.mkv", {}, {}, {}, "copy", "", "deu"
+    )
+    [node] = commands
+    args = ffmpeg.get_args(node)
+    assert args[args.index("-i") + 1] == stream_url
+
+
+def test_cancel_during_parallel_fetch_is_not_swallowed(tmp_path, monkeypatch):
+    from aniworld.models.common import hls
+
+    stream_url = "https://cdn.example/master.m3u8"
+    _standard_playlist(monkeypatch, stream_url)
+
+    def parallel(*args, **kwargs):
+        raise common.DownloadCancelled("Download cancelled")
+
+    monkeypatch.setattr(hls, "download_hls_parallel", parallel)
+    with pytest.raises(common.DownloadCancelled):
+        common._download_full_stream(
+            stream_url, tmp_path / "e.mkv", {}, {}, {}, "copy", "", "deu"
+        )
