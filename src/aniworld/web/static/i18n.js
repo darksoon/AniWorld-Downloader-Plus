@@ -149,6 +149,7 @@
       "library.match_saved": "Zugeordnet",
       "library.matched_manual": "Von Hand zugeordnet",
       "library.unmatch": "aufheben",
+      "library.check_as_of": "Stand {when}",
       "library.show_complete": "Vollständige Titel anzeigen ({n})",
       "library.hide_complete": "Vollständige Titel ausblenden",
       "library.episodes": "Ep.",

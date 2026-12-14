@@ -2,6 +2,7 @@
 
 import os
 import socket
+import time
 from unittest.mock import MagicMock, Mock
 from urllib.parse import parse_qs, urlsplit
 
@@ -771,3 +772,26 @@ def test_proxy_image_ignores_a_cached_file_with_an_unexpected_type(
 
     assert response.data == b"img"
     assert factory.call_count == 1
+
+
+def test_proxy_image_cache_drops_the_oldest_posters_when_too_big(monkeypatch):
+    monkeypatch.setattr(api_media, "_IMAGE_CACHE_MAX_BYTES", 5)
+    for index, name in enumerate(("a", "b", "c")):
+        api_media._store_cached_image(
+            f"https://cdn.example/{name}.png", b"123", "image/png"
+        )
+        data_path, _ = api_media._image_cache_paths(f"https://cdn.example/{name}.png")
+        os.utime(data_path, (1_000_000 + index, time.time() - 100 + index))
+    api_media._prune_image_cache()
+
+    left = [
+        name
+        for name in ("a", "b", "c")
+        if api_media._image_cache_paths(f"https://cdn.example/{name}.png")[0].exists()
+    ]
+    assert left == ["c"]
+
+
+def test_proxy_image_never_caches_an_empty_body():
+    api_media._store_cached_image("https://cdn.example/e.png", b"", "image/png")
+    assert not api_media._image_cache_paths("https://cdn.example/e.png")[0].exists()

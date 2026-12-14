@@ -121,6 +121,7 @@ def test_a_failed_search_is_not_remembered_as_a_miss(monkeypatch):
 def test_the_last_report_survives_a_restart(monkeypatch, tmp_path):
     monkeypatch.setattr(completeness, "_report_path", lambda: tmp_path / "r.json")
     report = {"checked": 1, "results": [{"folder": "A", "status": "complete"}]}
+    monkeypatch.setitem(completeness._state, "report", report)
     completeness._save_report(report)
     monkeypatch.setitem(completeness._state, "report", None)
     monkeypatch.setitem(completeness._state, "running", False)
@@ -128,7 +129,9 @@ def test_the_last_report_survives_a_restart(monkeypatch, tmp_path):
     assert completeness.state()["report"] == report
 
 
-def test_only_anime_paths_are_checked_when_one_is_marked(monkeypatch, tmp_path):
+def test_only_the_default_and_anime_paths_are_checked_when_one_is_marked(
+    monkeypatch, tmp_path
+):
     roots = [
         ("Default", None, tmp_path / "d"),
         ("Anime", 1, tmp_path / "a"),
@@ -143,7 +146,7 @@ def test_only_anime_paths_are_checked_when_one_is_marked(monkeypatch, tmp_path):
             {"id": 2, "default_sites": ""},
         ],
     )
-    assert [r[0] for r in completeness._check_roots()] == ["Anime"]
+    assert [r[0] for r in completeness._check_roots()] == ["Default", "Anime"]
 
     monkeypatch.setattr(
         completeness.db, "get_custom_paths", lambda: [{"id": 2, "default_sites": ""}]
@@ -293,3 +296,81 @@ def test_refresh_is_only_read_from_the_body(client, monkeypatch):
     post_and_wait("/api/library/check?refresh=1", json={})
     post_and_wait("/api/library/check", json={"refresh": True})
     assert [kw["refresh"] for kw in seen] == [False, True]
+
+
+# --- audit fixes ------------------------------------------------------------
+def test_a_refresh_that_finds_nothing_keeps_the_old_match(monkeypatch):
+    db.completeness_store_match("Folder", "https://aniworld.to/good", "Good")
+    monkeypatch.setattr(completeness, "normalize_url", lambda u: u)
+    monkeypatch.setattr(completeness, "search_query", lambda kw: [])
+
+    url, _t, reason = completeness._match_series_url("Folder", refresh=True)
+
+    assert url is None and reason == "no-match"
+    assert (
+        db.completeness_cached_match("Folder")["series_url"]
+        == "https://aniworld.to/good"
+    )
+
+
+def test_hand_matched_folders_outside_the_anime_paths_are_checked(
+    monkeypatch, tmp_path
+):
+    anime, films = tmp_path / "a", tmp_path / "f"
+    (anime / "Naruto").mkdir(parents=True)
+    (films / "Matched Show").mkdir(parents=True)
+    (films / "Some Film (2020)").mkdir(parents=True)
+    roots = [("Anime", 1, anime), ("Filme", 2, films)]
+    monkeypatch.setattr(completeness.paths, "download_roots", lambda: roots)
+    monkeypatch.setattr(completeness.paths, "lang_separation_enabled", lambda: False)
+    monkeypatch.setattr(
+        completeness.db,
+        "get_custom_paths",
+        lambda: [
+            {"id": 1, "default_sites": "aniworld"},
+            {"id": 2, "default_sites": ""},
+        ],
+    )
+    monkeypatch.setattr(
+        completeness.db, "all_folder_matches", lambda: {"Matched Show": {}}
+    )
+
+    names = [folder.name for folder, _ in completeness._title_folders()]
+    assert names == ["Naruto", "Matched Show"]
+
+
+def test_refresh_row_drops_a_folder_that_is_gone(monkeypatch, tmp_path):
+    monkeypatch.setattr(completeness, "_report_path", lambda: tmp_path / "r.json")
+    monkeypatch.setattr(completeness.paths, "download_roots", list)
+    report = {
+        "checked": 2,
+        "results": [
+            {"folder": "Gone", "status": "no-match"},
+            {"folder": "Kept", "status": "complete"},
+        ],
+    }
+    monkeypatch.setitem(completeness._state, "report", report)
+    monkeypatch.setitem(completeness._state, "running", False)
+
+    completeness._refresh_row("Gone")
+
+    assert [r["folder"] for r in report["results"]] == ["Kept"]
+    assert report["checked"] == 1 and report["unmatched"] == 0
+    assert completeness._load_report()["checked"] == 1
+
+
+def test_a_replaced_report_is_not_written_over_the_new_one(monkeypatch, tmp_path):
+    monkeypatch.setattr(completeness, "_report_path", lambda: tmp_path / "r.json")
+    new = {"checked": 5, "results": []}
+    monkeypatch.setitem(completeness._state, "report", new)
+    completeness._save_report(new)
+    completeness._save_report({"checked": 1, "results": []})  # stale, ignored
+
+    assert completeness._load_report()["checked"] == 5
+
+
+def test_a_broken_report_file_is_ignored(monkeypatch, tmp_path):
+    path = tmp_path / "r.json"
+    path.write_text('{"results": "nope"}')
+    monkeypatch.setattr(completeness, "_report_path", lambda: path)
+    assert completeness._load_report() is None

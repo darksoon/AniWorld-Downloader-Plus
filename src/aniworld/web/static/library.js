@@ -417,6 +417,18 @@
       </div>`;
   }
 
+  function checkAge(report) {
+    const when = report.finished_at ? new Date(report.finished_at) : null;
+    if (!when || Number.isNaN(when.getTime())) return "";
+    const stamp = when.toLocaleString(undefined, {
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    return " · " + t("library.check_as_of", "as of {when}").replace("{when}", stamp);
+  }
+
   function renderCheckReport(state) {
     lastCheckState = state;
     const report = state.report;
@@ -435,6 +447,7 @@
         .replace("{incomplete}", report.incomplete)
         .replace("{missing}", report.missing_episodes)
         .replace("{unmatched}", report.unmatched) +
+        checkAge(report) +
         (report.waiting_episodes
           ? " · " +
             t("library.check_summary_waiting", "{n} waiting for their language").replace(

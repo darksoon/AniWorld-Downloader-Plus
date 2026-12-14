@@ -1,10 +1,13 @@
 """Search, browse and the series/season/episode endpoints."""
 
+import contextlib
 import hashlib
 import ipaddress
 import os
 import re
 import socket
+import tempfile
+import threading
 import time
 from types import SimpleNamespace
 
@@ -613,9 +616,10 @@ def _public_image_addresses(host):
 # poster from the remote site again (40 posters on the home page took ~14 s).
 _IMAGE_CACHE_DIR = ANIWORLD_CONFIG_DIR / "cache" / "images"
 _IMAGE_CACHE_TTL = 7 * 24 * 3600
-_IMAGE_CACHE_PRUNE_AGE = 30 * 24 * 3600
+_IMAGE_CACHE_MAX_BYTES = 500 * 1024 * 1024
 _IMAGE_CACHE_PRUNE_EVERY = 3600
 _image_cache_last_prune = 0.0
+_image_cache_prune_lock = threading.Lock()
 _IMAGE_BROWSER_CACHE = "public, max-age=86400"
 
 
@@ -633,43 +637,81 @@ def _read_cached_image(target):
         content_type = type_path.read_text(encoding="ascii").strip()
         if content_type not in _PROXY_IMAGE_TYPES:
             return None
-        return data_path.read_bytes(), content_type
+        body = data_path.read_bytes()
+        return (body, content_type) if body else None
     except (OSError, ValueError):
         return None
 
 
+def _write_atomically(path, payload):
+    # A unique temp file per write: 16 threads share one PID, so a PID-named
+    # temp file could be truncated by a second writer before it is renamed.
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(payload)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
 def _store_cached_image(target, body, content_type):
+    if not body:
+        return
     data_path, type_path = _image_cache_paths(target)
     try:
         data_path.parent.mkdir(parents=True, exist_ok=True)
-        for path, payload in (
-            (type_path, content_type.encode("ascii")),
-            (data_path, body),
-        ):
-            tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-            tmp.write_bytes(payload)
-            os.replace(tmp, path)
+        _write_atomically(type_path, content_type.encode("ascii"))
+        _write_atomically(data_path, body)
     except OSError as exc:
         logger.debug("Image cache write failed: %s", exc)
-    _prune_image_cache()
+    _schedule_image_cache_prune()
 
 
-def _prune_image_cache():
-    """Removes cached posters unused for a month, at most once an hour."""
+def _schedule_image_cache_prune():
+    """Prunes in the background, at most once an hour, never in the request."""
     global _image_cache_last_prune
     now = time.time()
     if now - _image_cache_last_prune < _IMAGE_CACHE_PRUNE_EVERY:
         return
     _image_cache_last_prune = now
+    threading.Thread(target=_prune_image_cache, daemon=True).start()
+
+
+def _prune_image_cache():
+    """Drops expired posters, then the oldest ones while the cache is too big."""
+    if not _image_cache_prune_lock.acquire(blocking=False):
+        return
     try:
+        now = time.time()
+        entries = []
         for path in _IMAGE_CACHE_DIR.glob("*/*"):
             try:
-                if now - path.stat().st_mtime > _IMAGE_CACHE_PRUNE_AGE:
-                    path.unlink()
+                info = path.stat()
             except OSError:
-                pass
+                continue
+            if path.name.endswith(".type"):
+                continue
+            if path.name.endswith(".tmp") and now - info.st_mtime > 3600:
+                with contextlib.suppress(OSError):
+                    path.unlink()
+                continue
+            entries.append((info.st_mtime, info.st_size, path))
+        total = sum(size for _, size, _ in entries)
+        for mtime, size, path in sorted(entries):
+            if now - mtime <= _IMAGE_CACHE_TTL and total <= _IMAGE_CACHE_MAX_BYTES:
+                break
+            with contextlib.suppress(OSError):
+                path.unlink()
+            with contextlib.suppress(OSError):
+                path.with_name(f"{path.name}.type").unlink()
+            total -= size
     except OSError:
         pass
+    finally:
+        _image_cache_prune_lock.release()
 
 
 def proxy_image():

@@ -1038,6 +1038,23 @@ def completeness_store_match(folder_key, series_url, matched_title):
         )
 
 
+def completeness_store_miss(folder_key):
+    """Remember that no search found this folder, without ever replacing a hit.
+
+    A refreshing run whose search comes back empty (a throttled site answering
+    with an empty page) must not wipe a match that was right before.
+    """
+    with session() as conn:
+        conn.execute(
+            "INSERT INTO completeness_match_cache "
+            "(folder_key, series_url, matched_title, matched_at) "
+            "VALUES (?, '', '', datetime('now')) "
+            "ON CONFLICT(folder_key) DO UPDATE SET matched_at = excluded.matched_at "
+            "WHERE completeness_match_cache.series_url = ''",
+            (folder_key,),
+        )
+
+
 def completeness_cached_coverage(series_url, have_sig, max_age_seconds):
     """Stored (online_total, missing list) for a series and local-file signature.
 

@@ -12,13 +12,16 @@ The run happens on a background thread; poll ``state()`` for progress and the
 final report.
 """
 
+import contextlib
 import hashlib
 import json
 import os
 import re
+import tempfile
 import threading
 import time
 import unicodedata
+from datetime import UTC, datetime
 from pathlib import Path
 
 from ..logger import get_logger
@@ -30,7 +33,7 @@ from .media import episode_files_in_folder, folder_matches_title
 
 logger = get_logger(__name__)
 
-# Default time-to-live for the per-series coverage cache (6 hours). The
+# Default time-to-live for the per-series coverage cache (24 hours). The
 # folder->URL match is cached without expiry; only the episode coverage ages,
 # so a scheduled re-run still finds newly aired episodes.
 _DEFAULT_CACHE_TTL = 24 * 60 * 60
@@ -85,14 +88,31 @@ def _report_path():
     return Path(ANIWORLD_CONFIG_DIR) / _REPORT_FILE
 
 
+_save_lock = threading.Lock()
+
+
 def _save_report(report):
-    try:
-        path = _report_path()
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(report), encoding="utf-8")
-        os.replace(tmp, path)
-    except Exception as exc:  # pragma: no cover - best-effort write
-        logger.debug("completeness: could not save the report: %s", exc)
+    """Write the report, unless a newer one has replaced it in the meantime."""
+    with _save_lock:
+        with _state_lock:
+            if _state.get("report") is not report:
+                return
+            payload = json.dumps(report)
+        try:
+            path = _report_path()
+            fd, tmp = tempfile.mkstemp(
+                dir=path.parent, prefix=".report.", suffix=".tmp"
+            )
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                    handle.write(payload)
+                os.replace(tmp, path)
+            except BaseException:
+                with contextlib.suppress(OSError):
+                    os.unlink(tmp)
+                raise
+        except Exception as exc:  # pragma: no cover - best-effort write
+            logger.debug("completeness: could not save the report: %s", exc)
 
 
 def _load_report():
@@ -100,7 +120,12 @@ def _load_report():
         report = json.loads(_report_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    return report if isinstance(report, dict) else None
+    if not isinstance(report, dict):
+        return None
+    results = report.get("results")
+    if not isinstance(results, list) or not all(isinstance(r, dict) for r in results):
+        return None
+    return report
 
 
 # ---------------------------------------------------------------------------
@@ -237,7 +262,7 @@ def _match_series_url(folder_name, refresh=False):
     if failed:
         return None, None, "search-failed"
     try:  # remember the miss so the next runs do not search again
-        db.completeness_store_match(folder_name, "", "")
+        db.completeness_store_miss(folder_name)
     except Exception:  # pragma: no cover - cache write is best-effort
         pass
     return None, None, "no-match"
@@ -359,14 +384,34 @@ def _check_roots():
         anime_ids = set()
     if not anime_ids:
         return roots
-    return [root for root in roots if root[1] in anime_ids]
+    return [root for root in roots if root[1] is None or root[1] in anime_ids]
 
 
-def _title_folders():
-    """Every title folder on disk with a human label for where it sits."""
+def _title_folders(roots=None):
+    """Every title folder on disk with a human label for where it sits.
+
+    Without ``roots``: the roots worth checking, plus folders elsewhere that the
+    user tied to a series by hand (an s.to series in another library).
+    """
+    if roots is not None:
+        return _folders_in(roots)
+    checked = _check_roots()
+    found = _folders_in(checked)
+    others = [root for root in paths.download_roots() if root not in checked]
+    if others:
+        try:
+            manual = set(db.all_folder_matches())
+        except Exception:  # pragma: no cover - best-effort read
+            manual = set()
+        if manual:
+            found += [item for item in _folders_in(others) if item[0].name in manual]
+    return found
+
+
+def _folders_in(roots):
     separated = paths.lang_separation_enabled()
     found = []
-    for root_name, _path_id, root in _check_roots():
+    for root_name, _path_id, root in roots:
         bases = (
             [(root / name, f"{root_name} / {name}") for name in paths.ALL_LANG_FOLDERS]
             if separated
@@ -467,6 +512,7 @@ def run_check(limit=None, refresh=False):
                 _state["progress"] = {"done": index, "total": len(folders)}
 
         report = {
+            "finished_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "checked": len(rows),
             "complete": sum(1 for r in rows if r["status"] == "complete"),
             "incomplete": sum(1 for r in rows if r["status"] == "incomplete"),
@@ -548,6 +594,8 @@ def set_autosync(series_url, enabled, title=""):
         for row in report.get("results") or []:
             if row.get("series_url") == series_url:
                 row["autosync"] = bool(enabled)
+    if report:
+        _save_report(report)
 
 
 def _refresh_row(folder_name):
@@ -562,16 +610,25 @@ def _refresh_row(folder_name):
         )
     if index is None:
         return
-    for folder, where in _title_folders():
+    # Every root, not only the checked ones: the row may come from a report
+    # saved before a path was left out, or point at a hand-matched folder.
+    for folder, where in _title_folders(paths.download_roots()):
         if folder.name == folder_name:
             row = _check_folder(folder, where)
             break
     else:
-        return
+        row = None  # the folder is gone: drop its row
     with _state_lock:
-        if _state.get("report") is not report or row is None:
+        if _state.get("report") is not report:
             return
-        report["results"][index] = row
+        rows = report["results"]
+        if index >= len(rows) or rows[index].get("folder") != folder_name:
+            return
+        if row is None:
+            del rows[index]
+        else:
+            rows[index] = row
+        report["checked"] = len(rows)
         _recount(report)
     _save_report(report)
 
