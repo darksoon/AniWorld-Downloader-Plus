@@ -3,7 +3,8 @@
 function esc(value) {
   const node = document.createElement("div");
   node.textContent = value == null ? "" : String(value);
-  return node.innerHTML;
+  // innerHTML leaves quotes alone; escape them so values are safe in attributes
+  return node.innerHTML.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
 // Search results arrive HTML-escaped from the sites, decode before re-escaping

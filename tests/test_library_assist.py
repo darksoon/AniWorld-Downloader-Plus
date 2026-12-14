@@ -202,3 +202,91 @@ def test_no_tied_folder_without_a_match(tmp_path):
     (tmp_path / "Kono Suba").mkdir()
     episode = SimpleNamespace(series=SimpleNamespace(url=KONOSUBA))
     assert naming._tied_folder(tmp_path, episode) is None
+
+
+# --- audit follow-ups --------------------------------------------------------
+
+
+def test_backfill_skips_a_loose_match_it_would_not_write_into(downloads):
+    url = "https://aniworld.to/anime/stream/rascal-does-not-dream-of-bunny-girl-senpai"
+    (downloads / "Bunny Girl Senpai").mkdir()
+    db.completeness_store_match(
+        "Bunny Girl Senpai", url, "Rascal Does Not Dream of Bunny Girl Senpai"
+    )
+    db.completeness_store_coverage(url, "sig", 13, ["e13"])
+    assert autosync.backfill_candidates() == []
+    # Tied by hand it is fine: the download goes there
+    db.set_folder_match("Bunny Girl Senpai", url, "Rascal")
+    assert [c["folder"].name for c in autosync.backfill_candidates()] == [
+        "Bunny Girl Senpai"
+    ]
+
+
+def test_backfill_is_capped_and_leaves_recent_attempts_alone(downloads):
+    for n in range(5):
+        url = f"https://aniworld.to/anime/stream/show-{n}"
+        (downloads / f"Show {n}").mkdir()
+        db.set_folder_match(f"Show {n}", url, f"Show {n}")
+        db.completeness_store_coverage(url, "sig", 10, ["e1"])
+    first = autosync.backfill_candidates(limit=3)
+    assert len(first) == 3
+    for c in first:
+        db.mark_backfill_attempt(c["series_url"], str(c["folder"]))
+    rest = autosync.backfill_candidates(limit=3)
+    assert len(rest) == 2
+    assert not {c["folder"].name for c in rest} & {c["folder"].name for c in first}
+
+
+def test_filling_gaps_leaves_out_movies_and_specials():
+    def season(number, urls, movies=False):
+        return SimpleNamespace(
+            season_number=number,
+            are_movies=movies,
+            episodes=[SimpleNamespace(url=u, season_number=number) for u in urls],
+        )
+
+    series = SimpleNamespace(
+        seasons=[season(0, ["s0e1"]), season(1, ["s1e1"]), season(1, ["m1"], True)]
+    )
+    autosync_missing = autosync._missing_episodes
+    import aniworld.web.autosync as mod
+
+    orig = mod.downloaded_episode_owners
+    mod.downloaded_episode_owners = lambda *a, **k: {}
+    try:
+        assert autosync_missing(series, set(), skip_extras=True) == ["s1e1"]
+        assert autosync_missing(series, set()) == ["s0e1", "s1e1", "m1"]
+    finally:
+        mod.downloaded_episode_owners = orig
+
+
+def test_a_hand_tied_folder_wins_without_reuse_and_blocks_name_matches(tmp_path):
+    (tmp_path / "Naruto").mkdir()
+    db.set_folder_match("Naruto", "https://aniworld.to/anime/stream/naruto-shippuden")
+    naruto = SimpleNamespace(
+        series=SimpleNamespace(url="https://aniworld.to/anime/stream/naruto")
+    )
+    shippuden = SimpleNamespace(
+        series=SimpleNamespace(url="https://aniworld.to/anime/stream/naruto-shippuden")
+    )
+    assert naming._tied_elsewhere("Naruto", naruto) is True
+    assert naming._tied_elsewhere("Naruto", shippuden) is False
+    assert naming._tied_folder(tmp_path, shippuden) == tmp_path / "Naruto"
+
+
+def test_match_endpoint_refuses_an_episode_url(client):
+    response = client.post(
+        "/api/library/match",
+        json={"folder": "Kono Suba", "series_url": KONOSUBA + "/staffel-1/episode-1"},
+    )
+    assert response.status_code == 400
+
+
+def test_queue_missing_reports_site_trouble_as_502(client, monkeypatch):
+    def boom(folder, where=None):
+        raise RuntimeError("timeout")
+
+    monkeypatch.setattr(autosync, "queue_missing", boom)
+    response = client.post("/api/library/queue-missing", json={"folder": "X"})
+    assert response.status_code == 502
+    assert "timeout" in response.get_json()["error"]

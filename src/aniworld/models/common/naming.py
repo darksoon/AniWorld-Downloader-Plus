@@ -67,18 +67,24 @@ def numbered_episode_path(episode, number, *, padding=3, legacy_folders=False):
     # keeps its own layout, and never for the legacy-folder lookup.
     reuse = reuse_existing_folder_enabled() and not legacy_folders
     base = root
+    tied = None
     if parts:
         base = root / parts[0].format(**values)
-        if reuse and not base.is_dir():
+        # A folder tied to this series by hand always wins, reuse or not: the
+        # library said where this series lives.
+        tied = None if legacy_folders else _tied_folder(root, episode)
+        if tied is not None:
+            base = tied
+        elif reuse and not base.is_dir():
             match = existing_series_folder(root, values["title"])
-            if match is None:
-                match = _tied_folder(root, episode)
-            if match is not None:
+            # Never a folder tied by hand to another series ("Naruto" holding
+            # Shippuden): the name fits, the content does not.
+            if match is not None and not _tied_elsewhere(match.name, episode):
                 base = match
     folder = base
     if len(parts) > 1:
         folder = base / parts[1].format(**values)
-        if reuse and not folder.is_dir():
+        if (reuse or tied is not None) and not folder.is_dir():
             match = existing_season_folder(base, episode.season.season_number)
             if match is not None:
                 folder = match
@@ -110,6 +116,23 @@ def _tied_folder(root, episode):
         return None
     found = [root / name for name in names if (root / name).is_dir()]
     return found[0] if len(found) == 1 else None
+
+
+def _tied_elsewhere(folder_name, episode):
+    """True when ``folder_name`` is tied by hand to a different series."""
+    series_url = getattr(getattr(episode, "series", None), "url", None)
+    try:
+        from ...providers import normalize_url
+        from ...web import db
+
+        row = db.get_folder_match(folder_name)
+        if not row:
+            return False
+        return not series_url or normalize_url(row["series_url"]) != normalize_url(
+            series_url
+        )
+    except Exception:
+        return False
 
 
 def legacy_numbered_episode_paths(episode):

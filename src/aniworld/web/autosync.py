@@ -308,10 +308,20 @@ def episodes_in_folder(folder):
     return set(episode_files_in_folder(folder))
 
 
-def _missing_episodes(series, have, *, ambiguous_urls=None):
-    """Episode URLs of a series that are not in this copy yet."""
+def _missing_episodes(series, have, *, ambiguous_urls=None, skip_extras=False):
+    """Episode URLs of a series that are not in this copy yet.
+
+    ``skip_extras`` leaves out the movie collection and season 0: filling old
+    gaps should not drop films into a series folder (they belong with the
+    movies) nor specials a library numbers its own way.
+    """
     missing = []
     for season in series.seasons:
+        if skip_extras and (
+            getattr(season, "are_movies", False)
+            or getattr(season, "season_number", None) == 0
+        ):
+            continue
         episodes = season.episodes
         ambiguous = set()
         downloaded_urls = set(
@@ -400,10 +410,17 @@ def _handle(candidate, provider_name):
         }
 
     have = episode_files_in_folder(candidate["folder"])
+    if candidate.get("backfill"):
+        # Same budget as the completeness check: the site blocks bursts
+        from .completeness import _pace
+
+        _pace()
     series = resolve_provider(series_url).series_cls(url=series_url)
     ambiguous = set()
     if candidate.get("backfill"):
-        missing = _missing_episodes(series, have, ambiguous_urls=ambiguous)
+        missing = _missing_episodes(
+            series, have, ambiguous_urls=ambiguous, skip_extras=True
+        )
     elif autosync_new_only():
         valid_urls = [
             url
@@ -473,25 +490,55 @@ def _backfill_candidate(folder, path_id, lang_folder, root_name, series_url, tit
     }
 
 
-def backfill_candidates(skip_folders=()):
+# Old gaps are filled a few series at a time, and a copy that was just tried is
+# left alone for a while: if its episodes keep failing it would otherwise be
+# queued again on every cycle.
+BACKFILL_MAX_SERIES = 3
+BACKFILL_RETRY_DAYS = 7
+
+
+def _writes_into(folder, series_url, title):
+    """True when a download of this series would land in ``folder``.
+
+    The check's own match may be loose ("Bunny Girl Senpai" for "Rascal Does
+    Not Dream of Bunny Girl Senpai"); the downloader only writes into a folder
+    tied by hand or one whose name matches strictly. Filling a gap anywhere
+    else would start a second folder and leave this one as it is.
+    """
+    manual = db.get_folder_match(folder.name)
+    if manual:
+        return normalize_url(manual["series_url"]) == series_url
+    from ..models.common.titles import existing_series_folder
+
+    return existing_series_folder(folder.parent, title or "") == folder
+
+
+def backfill_candidates(skip_folders=(), limit=BACKFILL_MAX_SERIES):
     """Copies with gaps the completeness check found, minus switched-off series."""
     gaps = {normalize_url(url) for url in db.completeness_series_with_gaps()}
     excluded = {normalize_url(url) for url in db.excluded_series_urls()}
     skip = set(skip_folders)
     candidates = []
     for folder, path_id, lang_folder, root_name in _library_folders():
+        if len(candidates) >= limit:
+            break
         if folder in skip:
             continue
         series_url, title = _folder_series_url(folder.name)
         if not series_url:
             continue
         series_url = normalize_url(series_url)
-        if series_url in gaps and series_url not in excluded:
-            candidates.append(
-                _backfill_candidate(
-                    folder, path_id, lang_folder, root_name, series_url, title
-                )
+        if series_url not in gaps or series_url in excluded:
+            continue
+        if db.backfill_attempted_recently(series_url, str(folder), BACKFILL_RETRY_DAYS):
+            continue
+        if not _writes_into(folder, series_url, title):
+            continue
+        candidates.append(
+            _backfill_candidate(
+                folder, path_id, lang_folder, root_name, series_url, title
             )
+        )
     return candidates
 
 
@@ -510,6 +557,10 @@ def queue_missing(folder_name, where=None):
         series_url, title = _folder_series_url(folder_name)
         if not series_url:
             raise LookupError("This folder is not matched to a series yet")
+        if not db.get_folder_match(folder_name):
+            # Pressing the button confirms the check's match. Tie the folder
+            # to it so the download lands here, not in a new folder.
+            db.set_folder_match(folder_name, normalize_url(series_url), title or "")
         row = _handle(
             _backfill_candidate(
                 folder, path_id, lang_folder, root_name, series_url, title
@@ -558,6 +609,10 @@ def run_cycle():
                 logger.error("AutoSync: could not collect gaps: %s", exc)
 
         for candidate in candidates:
+            if candidate.get("backfill"):
+                db.mark_backfill_attempt(
+                    candidate["series_url"], str(candidate["folder"])
+                )
             try:
                 rows.append(_handle(candidate, provider_name))
             except Exception as exc:

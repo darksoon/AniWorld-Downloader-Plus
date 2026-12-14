@@ -194,6 +194,16 @@ _TABLES = (
     """,
     # Folders the user tied to a series by hand, for names no search finds
     # ("Kono Suba", a German title). Not a cache: clearing the cache keeps them.
+    # When AutoSync last filled the gaps of one copy, so a copy whose episodes
+    # keep failing is not queued again on every cycle.
+    """
+    CREATE TABLE IF NOT EXISTS autosync_backfill_attempts (
+        series_url TEXT NOT NULL,
+        folder TEXT NOT NULL,
+        attempted_at TEXT NOT NULL DEFAULT (datetime('now')),
+        PRIMARY KEY (series_url, folder)
+    )
+    """,
     """
     CREATE TABLE IF NOT EXISTS library_folder_matches (
         folder_key TEXT PRIMARY KEY,
@@ -1128,3 +1138,23 @@ def completeness_series_with_gaps():
             "completeness_coverage_cache d WHERE d.series_url = c.series_url)"
         ).fetchall()
         return {row["series_url"] for row in rows if row["missing"] not in ("", "[]")}
+
+
+def backfill_attempted_recently(series_url, folder, days):
+    with session() as conn:
+        row = conn.execute(
+            "SELECT 1 FROM autosync_backfill_attempts WHERE series_url = ? "
+            "AND folder = ? AND attempted_at > datetime('now', ?)",
+            (series_url, folder, f"-{int(days)} days"),
+        ).fetchone()
+    return row is not None
+
+
+def mark_backfill_attempt(series_url, folder):
+    with session() as conn:
+        conn.execute(
+            "INSERT INTO autosync_backfill_attempts (series_url, folder) "
+            "VALUES (?, ?) ON CONFLICT(series_url, folder) DO UPDATE SET "
+            "attempted_at = datetime('now')",
+            (series_url, folder),
+        )

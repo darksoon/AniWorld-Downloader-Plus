@@ -176,8 +176,16 @@ def library_match():
     try:
         from ...providers import resolve_provider
 
-        resolve_provider(url)
+        provider = resolve_provider(url)
     except Exception:
+        provider = None
+    pattern = getattr(provider, "series_pattern", None)
+    if (
+        provider is None
+        or provider.series_cls is None
+        or pattern is None
+        or not pattern.fullmatch(url.rstrip("/"))
+    ):
         return jsonify({"error": "Not a series URL this app supports"}), 400
     series_url = completeness.set_match(folder, url, _text(data, "title"))
     return jsonify({"ok": True, "series_url": series_url})
@@ -199,6 +207,13 @@ def library_autosync_toggle():
     url = _text(data, "series_url")
     if not url:
         return jsonify({"error": "series_url is required"}), 400
+    try:
+        from ...providers import normalize_url, resolve_provider
+
+        resolve_provider(url)
+        url = normalize_url(url)
+    except Exception:
+        return jsonify({"error": "Not a series URL this app supports"}), 400
     enabled = data.get("enabled") is True
     completeness.set_autosync(url, enabled, _text(data, "title"))
     return jsonify({"ok": True, "enabled": enabled})
@@ -217,6 +232,8 @@ def library_queue_missing():
         row = autosync.queue_missing(folder, _text(data, "where") or None)
     except LookupError as exc:
         return jsonify({"error": str(exc)}), 404
+    except Exception as exc:  # network or parser trouble on the series page
+        return jsonify({"error": f"Could not load the series: {exc}"}), 502
     return jsonify(
         {
             "ok": True,
