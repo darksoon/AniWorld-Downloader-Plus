@@ -346,6 +346,14 @@ def _coverage(series_url, have, refresh=False):
     return total, missing
 
 
+_EXTRA_URL = re.compile(r"/(?:filme/|staffel-0/)")
+
+
+def is_extra_url(url):
+    """True for a film or a season-0 special rather than a regular episode."""
+    return bool(_EXTRA_URL.search(url or ""))
+
+
 def split_by_language(missing, languages):
     """Sort missing episodes by whether this copy's language is out yet.
 
@@ -486,7 +494,11 @@ def _check_folder(folder, where, refresh=False):
         return {**row, "status": "error", "reason": str(exc)[:200]}
 
     languages = _folder_languages(folder) if by_url else set()
-    missing, waiting, unreleased = split_by_language(by_url, languages)
+    loadable, waiting, unreleased = split_by_language(by_url, languages)
+    # Films and season 0 are listed apart: a series is complete without them,
+    # and they often belong with the movies or are numbered differently.
+    missing = [url for url in loadable if not is_extra_url(url)]
+    extras = [url for url in loadable if is_extra_url(url)]
     return {
         **row,
         "series_url": series_url,
@@ -497,6 +509,7 @@ def _check_folder(folder, where, refresh=False):
         "missing_episodes": missing,
         "waiting": len(waiting),
         "unreleased": len(unreleased),
+        "extras": extras,
         "status": "complete" if not missing else "incomplete",
     }
 

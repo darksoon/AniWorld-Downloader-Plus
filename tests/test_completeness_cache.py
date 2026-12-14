@@ -374,3 +374,14 @@ def test_a_broken_report_file_is_ignored(monkeypatch, tmp_path):
     path.write_text('{"results": "nope"}')
     monkeypatch.setattr(completeness, "_report_path", lambda: path)
     assert completeness._load_report() is None
+
+
+def test_films_and_specials_are_extras_not_gaps():
+    from aniworld.web.completeness import is_extra_url
+
+    base = "https://aniworld.to/anime/stream/blood-lad"
+    assert is_extra_url(f"{base}/filme/film-1")
+    assert is_extra_url(f"{base}/staffel-0/episode-2")
+    assert not is_extra_url(f"{base}/staffel-1/episode-10")
+    assert not is_extra_url(f"{base}/staffel-10/episode-1")
+    assert not is_extra_url(None)

@@ -365,3 +365,39 @@ def test_check_endpoint_starts_a_run_and_reports_running(client, monkeypatch):
     finally:
         gate.set()
         completeness._state["running"] = False
+
+
+def test_a_missing_film_alone_leaves_the_series_complete(monkeypatch, tmp_path):
+    folder = tmp_path / "Blood Lad"
+    folder.mkdir()
+    base = "https://aniworld.to/anime/stream/blood-lad"
+    monkeypatch.setattr(completeness, "episode_files_in_folder", lambda f: {(1, 1)})
+    monkeypatch.setattr(
+        completeness,
+        "_match_series_url",
+        lambda name, refresh=False: (base, name, None),
+    )
+    monkeypatch.setattr(
+        completeness,
+        "_coverage",
+        lambda url, have, refresh=False: (
+            12,
+            {f"{base}/filme/film-1": None, f"{base}/staffel-1/episode-10": None},
+        ),
+    )
+    monkeypatch.setattr(
+        completeness, "_folder_languages", lambda folder: {"German Dub"}
+    )
+    row = completeness._check_folder(folder, "Default")
+    assert row["missing_episodes"] == [f"{base}/staffel-1/episode-10"]
+    assert row["extras"] == [f"{base}/filme/film-1"]
+    assert row["missing"] == 1
+
+    monkeypatch.setattr(
+        completeness,
+        "_coverage",
+        lambda url, have, refresh=False: (12, {f"{base}/filme/film-1": None}),
+    )
+    row = completeness._check_folder(folder, "Default")
+    assert row["status"] == "complete"
+    assert row["extras"] == [f"{base}/filme/film-1"]

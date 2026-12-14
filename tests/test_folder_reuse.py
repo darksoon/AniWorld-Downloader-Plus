@@ -168,3 +168,88 @@ def test_season_zero_uses_a_specials_folder(tmp_path):
     (tmp_path / "Season 1").mkdir()
     assert existing_season_folder(tmp_path, 0) == tmp_path / "Specials"
     assert existing_season_folder(tmp_path, 1) == tmp_path / "Season 1"
+
+
+# --- number padding and season folder style ---------------------------------
+
+
+def _reuse(monkeypatch, **env):
+    monkeypatch.setenv("ANIWORLD_NAMING_TEMPLATE", TEMPLATE)
+    monkeypatch.setenv("ANIWORLD_REUSE_EXISTING_FOLDER", "1")
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+
+
+def test_episode_padding_defaults_to_three_digits(tmp_path, monkeypatch):
+    _reuse(monkeypatch)
+    monkeypatch.delenv("ANIWORLD_EPISODE_PADDING", raising=False)
+    _, path = naming.numbered_episode_path(_fake_episode(tmp_path), 5)
+    assert path.name == "A Wild Last Boss Appeared! S01E005.mkv"
+
+
+def test_episode_padding_two_digits(tmp_path, monkeypatch):
+    _reuse(monkeypatch, ANIWORLD_EPISODE_PADDING="2")
+    _, path = naming.numbered_episode_path(_fake_episode(tmp_path), 5)
+    assert path.name == "A Wild Last Boss Appeared! S01E05.mkv"
+
+
+def test_episode_padding_explicit_argument_wins(tmp_path, monkeypatch):
+    _reuse(monkeypatch, ANIWORLD_EPISODE_PADDING="2")
+    _, path = naming.numbered_episode_path(_fake_episode(tmp_path), 5, padding=3)
+    assert path.name.endswith("S01E005.mkv")
+
+
+def test_episode_padding_bad_value_falls_back(tmp_path, monkeypatch):
+    _reuse(monkeypatch, ANIWORLD_EPISODE_PADDING="lots")
+    _, path = naming.numbered_episode_path(_fake_episode(tmp_path), 5)
+    assert path.name.endswith("S01E005.mkv")
+
+
+def test_new_season_folder_follows_unpadded_siblings(tmp_path, monkeypatch):
+    _reuse(monkeypatch)
+    series = tmp_path / "Clevatess"
+    (series / "Season 1").mkdir(parents=True)
+    _, path = naming.numbered_episode_path(
+        _fake_episode(tmp_path, title="Clevatess", season=2), 1
+    )
+    assert path.parent == series / "Season 2"
+    assert path.name.startswith("Clevatess S02E")
+
+
+def test_new_season_folder_follows_padded_siblings(tmp_path, monkeypatch):
+    _reuse(monkeypatch, ANIWORLD_SEASON_FOLDER_PADDING="1")
+    series = tmp_path / "Clevatess"
+    (series / "Season 01").mkdir(parents=True)
+    _, path = naming.numbered_episode_path(
+        _fake_episode(tmp_path, title="Clevatess", season=2), 1
+    )
+    assert path.parent == series / "Season 02"
+
+
+def test_specials_folder_does_not_decide_the_style(tmp_path, monkeypatch):
+    _reuse(monkeypatch)
+    series = tmp_path / "Clevatess"
+    (series / "Season 00").mkdir(parents=True)
+    (series / "Season 1").mkdir()
+    _, path = naming.numbered_episode_path(
+        _fake_episode(tmp_path, title="Clevatess", season=2), 1
+    )
+    assert path.parent == series / "Season 2"
+
+
+def test_new_series_uses_configured_season_padding(tmp_path, monkeypatch):
+    _reuse(monkeypatch, ANIWORLD_SEASON_FOLDER_PADDING="1")
+    _, path = naming.numbered_episode_path(_fake_episode(tmp_path, season=3), 1)
+    assert path.parent.name == "Season 3"
+    assert path.name.endswith("S03E001.mkv")
+
+
+def test_season_padding_default_keeps_template(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANIWORLD_NAMING_TEMPLATE", TEMPLATE)
+    monkeypatch.setenv("ANIWORLD_REUSE_EXISTING_FOLDER", "0")
+    monkeypatch.delenv("ANIWORLD_SEASON_FOLDER_PADDING", raising=False)
+    series = tmp_path / "A Wild Last Boss Appeared! (2025) [imdbid-tt33258199]"
+    (series / "Season 1").mkdir(parents=True)
+    _, path = naming.numbered_episode_path(_fake_episode(tmp_path, season=2), 1)
+    # Without reuse the siblings do not count: upstream behaviour.
+    assert path.parent == series / "Season 02"

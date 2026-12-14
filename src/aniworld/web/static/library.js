@@ -355,8 +355,12 @@
         (waiting ? ` · ${waiting}` : "")
       );
     }
-    if (row.status === "complete" && waiting) {
-      return `${row.have}/${row.online_total} ${t("library.episodes", "ep")} · ${waiting}`;
+    if (row.status === "complete" && ((row.extras || []).length || waiting)) {
+      return (
+        `${row.have}/${row.online_total} ${t("library.episodes", "ep")}` +
+        ((row.extras || []).length ? ` · ${missingToggle(row)}` : "") +
+        (waiting ? ` · ${waiting}` : "")
+      );
     }
     if (row.status === "no-match" || row.status === "search-failed") {
       return `${row.have} ${t("library.episodes", "ep")} ${t("library.check_local_only", "on disk")}`;
@@ -380,20 +384,33 @@
     return url.split("/").filter(Boolean).pop() || url;
   }
 
+  function pickableEpisodes(row) {
+    return [...(row.missing_episodes || []), ...(row.extras || [])];
+  }
+
   function missingToggle(row) {
-    const text = t("library.check_missing_n", "{n} missing").replace("{n}", row.missing);
-    if (!(row.missing_episodes || []).length) return text;
+    const parts = [];
+    if (row.missing) {
+      parts.push(t("library.check_missing_n", "{n} missing").replace("{n}", row.missing));
+    }
+    const extras = (row.extras || []).length;
+    if (extras) {
+      parts.push(t("library.check_extras_n", "+{n} films/specials").replace("{n}", extras));
+    }
+    const text = parts.join(" · ");
+    if (!pickableEpisodes(row).length) return text;
     const open = openEpisodes.has(row.folder);
     return `<a href="#" class="check-missing-toggle" data-action="episodes-toggle"
       data-folder="${esc(row.folder)}" aria-expanded="${open}">${text} ${open ? "▴" : "▾"}</a>`;
   }
 
   function episodePicker(row) {
-    const urls = row.missing_episodes || [];
+    const urls = pickableEpisodes(row);
     if (!openEpisodes.has(row.folder) || !urls.length) return "";
     let picked = pickedEpisodes.get(row.folder);
     if (!picked) {
-      picked = new Set(urls);
+      // Regular episodes start ticked, films and specials are opt-in.
+      picked = new Set(row.missing_episodes || []);
       pickedEpisodes.set(row.folder, picked);
     }
     const boxes = urls
@@ -650,7 +667,7 @@
       );
       pickedEpisodes.set(
         el.dataset.folder,
-        new Set(action === "episodes-all" ? row?.missing_episodes || [] : [])
+        new Set(action === "episodes-all" && row ? pickableEpisodes(row) : [])
       );
       renderCheckReport(lastCheckState);
       return;

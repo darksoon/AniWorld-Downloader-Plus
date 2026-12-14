@@ -545,11 +545,19 @@ def backfill_candidates(skip_folders=(), limit=BACKFILL_MAX_SERIES):
     gaps = {normalize_url(url) for url in db.completeness_series_with_gaps()}
     excluded = {normalize_url(url) for url in db.excluded_series_urls()}
     skip = set(skip_folders)
+    # Only folders the check looked at: its gaps are about those, and a film
+    # library holding a folder of the same name must not get episodes.
+    from .completeness import _title_folders
+
+    try:
+        checked = {folder for folder, _where in _title_folders()}
+    except Exception:  # pragma: no cover - disk read guard
+        checked = set()
     candidates = []
     for folder, path_id, lang_folder, root_name in _library_folders():
         if len(candidates) >= limit:
             break
-        if folder in skip:
+        if folder in skip or folder not in checked:
             continue
         series_url, title = _folder_series_url(folder.name)
         if not series_url:

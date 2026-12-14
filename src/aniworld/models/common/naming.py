@@ -13,9 +13,12 @@ from .numbering import (
     season_episode_numbers_enabled,
 )
 from .titles import (
+    episode_number_padding,
     existing_season_folder,
     existing_series_folder,
     reuse_existing_folder_enabled,
+    season_folder_padding,
+    season_folder_style,
 )
 
 
@@ -40,8 +43,10 @@ def naming_extension():
     return split_template_extension(naming_template())[1] or "mkv"
 
 
-def numbered_episode_path(episode, number, *, padding=3, legacy_folders=False):
+def numbered_episode_path(episode, number, *, padding=None, legacy_folders=False):
     """Render the existing AniWorld/SerienStream template with one episode number."""
+    if padding is None:
+        padding = episode_number_padding()
     template = naming_template()
     values = {
         "title": episode.series.title_cleaned,
@@ -83,13 +88,37 @@ def numbered_episode_path(episode, number, *, padding=3, legacy_folders=False):
                 base = match
     folder = base
     if len(parts) > 1:
-        folder = base / parts[1].format(**values)
+        folder = base / parts[1].format(
+            **_season_folder_values(
+                values, episode, base, follow=reuse or tied is not None
+            )
+        )
         if (reuse or tied is not None) and not folder.is_dir():
             match = existing_season_folder(base, episode.season.season_number)
             if match is not None:
                 folder = match
     filename, _ = split_template_extension(filename)
     return base, folder / f"{filename.format(**values)}.{episode._file_extension}"
+
+
+def _season_folder_values(values, episode, base, *, follow):
+    """``values`` with the season spelled for the season folder.
+
+    The file name keeps "S01"; only the folder changes. With ``follow`` (the
+    series folder belongs to a library) the existing season folders decide,
+    otherwise ``ANIWORLD_SEASON_FOLDER_PADDING``.
+    """
+    number = episode.season.season_number
+    style = season_folder_style(base) if follow else None
+    if style == "unpadded":
+        digits = 1
+    elif style == "padded":
+        digits = 2
+    else:
+        digits = season_folder_padding()
+    if digits == 2 or number == 0:
+        return values
+    return {**values, "season": f"{number:0{digits}d}"}
 
 
 def _tied_folder(root, episode):

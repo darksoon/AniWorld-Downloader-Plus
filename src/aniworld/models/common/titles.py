@@ -156,6 +156,50 @@ def existing_season_folder(series_dir, season_number):
     return candidates[0]
 
 
+_UNPADDED_SEASON_RE = re.compile(r"^(?:season|staffel)\s+[1-9]\d*$", re.IGNORECASE)
+_PADDED_SEASON_RE = re.compile(r"^(?:season|staffel)\s+0\d+$", re.IGNORECASE)
+
+
+def season_folder_style(series_dir):
+    """How the season folders under ``series_dir`` are spelled.
+
+    ``"unpadded"`` for "Season 1" (Sonarr's default), ``"padded"`` for
+    "Season 01", None when there is no numbered season folder yet. A new
+    season folder follows its siblings so one series does not end up with
+    "Season 1" next to "Season 02". Season 0 does not count either way.
+    """
+    unpadded = padded = 0
+    for entry in _subdirs(series_dir):
+        name = entry.name.strip()
+        if _UNPADDED_SEASON_RE.match(name):
+            unpadded += 1
+        elif _PADDED_SEASON_RE.match(name) and not re.search(r"\s0+$", name):
+            padded += 1
+    if unpadded > padded:
+        return "unpadded"
+    if padded:
+        return "padded"
+    return None
+
+
+def _env_int(name, default, low, high):
+    try:
+        value = int(os.getenv(name, "").strip() or default)
+    except ValueError:
+        return default
+    return min(max(value, low), high)
+
+
+def episode_number_padding():
+    """Digits of the episode number in new file names (S01E05 vs S01E005)."""
+    return _env_int("ANIWORLD_EPISODE_PADDING", 3, 2, 3)
+
+
+def season_folder_padding():
+    """Digits of the season number in a new season folder name."""
+    return _env_int("ANIWORLD_SEASON_FOLDER_PADDING", 2, 1, 2)
+
+
 def reuse_existing_folder_enabled():
     """Opt-in: write into a matching library folder instead of a new one."""
     return os.getenv("ANIWORLD_REUSE_EXISTING_FOLDER", "0").strip().lower() in {

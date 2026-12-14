@@ -151,6 +151,7 @@
       "library.unmatch": "aufheben",
       "library.check_as_of": "Stand {when}",
       "library.film_n": "Film {n}",
+      "library.check_extras_n": "+{n} Filme/Specials",
       "library.pick_all": "alle",
       "library.pick_none": "keine",
       "library.queue_picked": "{n} ausgewählte laden",
