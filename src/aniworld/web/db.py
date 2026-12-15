@@ -540,6 +540,16 @@ _QUEUE_ORDER = (
 )
 
 
+# Homelab: the queue page groups by what needs doing, so failures sit right
+# under the waiting downloads instead of somewhere among the finished ones.
+_QUEUE_SMART = (
+    "ORDER BY CASE status WHEN 'running' THEN 0 WHEN 'queued' THEN 1 "
+    "WHEN 'failed' THEN 2 ELSE 3 END, "
+    "CASE WHEN status IN ('running', 'queued') THEN position END ASC, "
+    "completed_at DESC, id DESC"
+)
+
+
 def get_queue():
     with session() as conn:
         return _rows(
@@ -552,7 +562,7 @@ def get_queue():
 # used; the rest are plain and always tiebreak on id so paging cannot repeat or
 # drop a row when two rows share a timestamp.
 _QUEUE_SORTS = {
-    "smart": _QUEUE_ORDER,
+    "smart": _QUEUE_SMART,
     "newest": "ORDER BY created_at DESC, id DESC",
     "oldest": "ORDER BY created_at ASC, id ASC",
     "title": "ORDER BY title COLLATE NOCASE ASC, id ASC",

@@ -128,6 +128,45 @@
     true // toggle does not bubble
   );
 
+  /* Homelab: Ursache und nächster Schritt statt nur Rohtext (nach MediaForge,
+     GPL-3.0). Die Ursachen-IDs kommen vom Server (error_explain.py). */
+  const CAUSES = {
+    disk_full: ["Disk full", "Free up space on the target drive, then retry."],
+    path_missing: ["Target folder missing", "Check the download path in the settings."],
+    permission: ["No write permission", "The target folder is not writable for AniWorld."],
+    file_in_use: ["File in use", "Another program holds the file. Retry later."],
+    captcha: ["Captcha / bot check", "Retry and solve the captcha in the queue viewer."],
+    rate_limited: ["Too many requests", "The site is throttling. Wait a bit, then retry."],
+    blocked: ["Blocked by the site", "Access was refused. Retry later or switch hoster."],
+    security_blocked: ["Blocked by a safety check", "The address is not allowed."],
+    hoster_dead: ["Hoster has no video", "Retry with another hoster."],
+    hoster_maintenance: ["Hoster in maintenance", "Retry later."],
+    not_implemented: ["Hoster not supported", "Pick another hoster."],
+    episode_missing: ["Episode not online", "Nothing to do until the site adds it."],
+    language_missing: ["Language not available", "This episode is not out in that language yet."],
+    provider_layout: ["Site changed its layout", "Needs a fix in AniWorld itself."],
+    dns: ["Name lookup failed", "Check the network or VPN, then retry."],
+    tls: ["TLS / certificate error", "Check the network or VPN, then retry."],
+    timeout: ["Timed out", "Usually temporary. Retry."],
+    connection: ["Connection problem", "Usually temporary. Retry."],
+    watchdog_hang: ["Download hung", "Retry."],
+    stalled: ["Download stalled", "Retry."],
+    cancelled: ["Cancelled", "Retry if you still want it."],
+    ffmpeg_missing: ["ffmpeg problem", "Check the ffmpeg install."],
+    ffmpeg_failed: ["ffmpeg failed", "The stream was broken. Retry, maybe with another hoster."],
+    server_error: ["Server error at the site", "Usually temporary. Retry later."],
+    not_found: ["Not found", "The page or file is gone."],
+    unknown: ["Unknown error", "See the details below."]
+  };
+
+  function causeLine(cause) {
+    const fallback = CAUSES[cause.cause] || CAUSES.unknown;
+    const label = t(`queue.err.${cause.cause}`, fallback[0]);
+    const advice = t(`queue.fix.${cause.cause}`, fallback[1]);
+    const count = cause.count > 1 ? ` <span class="queue-cause-count">${cause.count}&times;</span>` : "";
+    return `<div class="queue-cause queue-cause-${esc(cause.severity)}"><strong>${esc(label)}</strong>${count}<span>${esc(advice)}</span></div>`;
+  }
+
   function renderErrors(item) {
     let errors = [];
     try {
@@ -143,7 +182,10 @@
       .map((entry) => `<li>${esc(entry.error || "")}</li>`)
       .join("");
 
-    let markup = `<details class="queue-errors" data-errors-for="${item.id}"${openErrors.has(item.id) ? " open" : ""}><summary>${t("queue.errors", "Errors")} (${errors.length})</summary><ul>${rows}</ul></details>`;
+    const summary = item.error_summary;
+    const causes = summary && summary.causes ? summary.causes.map(causeLine).join("") : "";
+    let markup = causes ? `<div class="queue-causes">${causes}</div>` : "";
+    markup += `<details class="queue-errors" data-errors-for="${item.id}"${openErrors.has(item.id) ? " open" : ""}><summary>${causes ? t("queue.error_details", "Details") : t("queue.errors", "Errors")} (${errors.length})</summary><ul>${rows}</ul></details>`;
     if (captcha) {
       markup += `<div class="action-row"><a class="btn btn-ghost" href="${esc(captcha.captcha_url)}" target="_blank" rel="noopener noreferrer">${t("queue.open_captcha", "Solve captcha in browser")}</a></div>`;
     }
@@ -203,8 +245,14 @@
       ? t("queue.status.stopping", "Stopping after this episode")
       : statusLabel(item.status);
 
+    const hero = item.status === "running";
+    const poster = hero
+      ? `<img class="queue-hero-poster" alt="" data-series="${esc(item.series_url || "")}" hidden />`
+      : "";
     return `
-      <div class="queue-item" data-item="${item.id}">
+      <div class="queue-item${hero ? " queue-hero" : ""}" data-item="${item.id}">
+        ${poster}
+        <div class="queue-item-body">
         <div class="queue-item-head">
           <div>
             <div class="queue-item-title">${esc(item.title)}</div>
@@ -222,7 +270,49 @@
         </div>
         ${captchaBtn ? `<div class="action-row">${captchaBtn}</div>` : ""}
         ${renderErrors(item)}
+        </div>
       </div>`;
+  }
+
+  /* Poster für die große Karte: einmal pro Serie geholt (Server cacht ohnehin). */
+  const posters = new Map();
+  async function fillPoster(node) {
+    const img = node.querySelector(".queue-hero-poster");
+    if (!img || !img.dataset.series) return;
+    const url = img.dataset.series;
+    if (!posters.has(url)) {
+      posters.set(
+        url,
+        apiFetch(`/api/series?url=${encodeURIComponent(url)}`, { timeoutMs: 15000 })
+          .then((data) => data.poster_url || "")
+          .catch(() => "")
+      );
+    }
+    const src = await posters.get(url);
+    if (src && img.isConnected) {
+      img.src = src;
+      img.hidden = false;
+    }
+  }
+
+  /* Gruppen in der normalen Ansicht: was läuft, was wartet, was Hilfe braucht. */
+  const GROUPS = {
+    running: ["queue.group.running", "Downloading now"],
+    queued: ["queue.group.queued", "Waiting"],
+    failed: ["queue.group.failed", "Needs attention"],
+    done: ["queue.group.done", "Finished"]
+  };
+
+  function groupOf(item) {
+    if (item.status === "running" || item.status === "queued" || item.status === "failed") {
+      return item.status;
+    }
+    return "done";
+  }
+
+  function groupHeader(key) {
+    const [k, fallback] = GROUPS[key];
+    return `<div class="queue-group-head" data-item="g-${key}">${esc(t(k, fallback))}</div>`;
   }
 
   /* ===== Painting =====
@@ -293,20 +383,38 @@
     if (list.querySelector(".empty-state, .queue-error")) list.innerHTML = "";
 
     const wanted = new Set();
-    items.forEach((item, index) => {
+    const grouped = state.sort === "smart" && !state.status && !state.q;
+    let index = 0;
+    let lastGroup = null;
+    items.forEach((item) => {
+      if (grouped && groupOf(item) !== lastGroup) {
+        lastGroup = groupOf(item);
+        const key = `g-${lastGroup}`;
+        wanted.add(key);
+        let head = list.querySelector(`[data-item="${key}"]`);
+        if (!head) {
+          list.insertAdjacentHTML("beforeend", groupHeader(lastGroup));
+          head = list.lastElementChild;
+        }
+        if (list.children[index] !== head) list.insertBefore(head, list.children[index] || null);
+        index += 1;
+      }
       wanted.add(String(item.id));
       let node = list.querySelector(`[data-item="${item.id}"]`);
+      const before = node;
       if (node) {
         node = paint(node, item, ffmpeg);
       } else {
         list.insertAdjacentHTML("beforeend", renderItem(item, ffmpeg).trim());
         node = list.lastElementChild;
       }
+      if (node !== before) fillPoster(node);
       node.dataset.structure = structure(item);
       // moving an existing node keeps it alive, so hover and focus survive
       if (list.children[index] !== node) {
         list.insertBefore(node, list.children[index] || null);
       }
+      index += 1;
     });
 
     Array.from(list.children).forEach((child) => {

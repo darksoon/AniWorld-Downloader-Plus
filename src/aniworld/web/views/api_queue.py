@@ -134,6 +134,8 @@ def list_queue():
         limit=limit,
         offset=offset,
     )
+    for item in items:
+        item["error_summary"] = _error_summary(item.get("errors"))
     return jsonify(
         {
             "items": items,
@@ -144,6 +146,21 @@ def list_queue():
             "ffmpeg_progress": get_ffmpeg_progress(),
         }
     )
+
+
+def _error_summary(raw):
+    """Cause and next step for a row's errors (homelab, from MediaForge)."""
+    import json
+
+    from .. import error_explain
+
+    try:
+        errors = json.loads(raw or "[]")
+    except (TypeError, ValueError):
+        return None
+    if not errors:
+        return None
+    return error_explain.summarize(errors)
 
 
 def queue_counts():
