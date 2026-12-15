@@ -13,6 +13,8 @@ action only removes files this module reported.
 
 import json
 import os
+import re
+import shutil
 import statistics
 import subprocess
 from pathlib import Path
@@ -29,6 +31,12 @@ SHORT_SHARE = 0.6
 MIN_TYPICAL_SECONDS = 300
 # Others needed in the season before "shorter than usual" is trusted
 MIN_PEERS = 3
+# Two files of one episode only count as a duplicate when their lengths match
+SAME_LENGTH_SHARE = 0.85
+# Names that mark parts or language versions, not a second copy
+_PART_RE = re.compile(r"(?i)\b(part|teil|cd|pt)[ ._-]?\d|\b(ger|eng|jap|dub|sub)\b")
+# Probe results that say nothing about the file itself
+_UNKNOWN = ("ffprobe missing", "probe timed out")
 
 
 def enabled():
@@ -64,7 +72,7 @@ def _run_probe(path):
     except subprocess.TimeoutExpired:
         return None, False, False, "probe timed out"
     if done.returncode != 0:
-        return None, False, False, (done.stderr or "unreadable").strip()[:200]
+        return None, False, False, (done.stderr or "").strip()[:200] or "unreadable"
     try:
         data = json.loads(done.stdout or "{}")
     except ValueError:
@@ -77,19 +85,32 @@ def _run_probe(path):
     return duration, "video" in kinds, "audio" in kinds, None
 
 
-def probe(path):
-    """Cached probe of one file: dict with duration, has_video, has_audio, error."""
+def available():
+    return shutil.which("ffprobe") is not None
+
+
+def probe(path, cached_only=False, fresh=False):
+    """Probe of one file: dict with duration, has_video, has_audio, error.
+
+    Only clean results are cached (by path, size and mtime): a read error may be
+    a passing storage hiccup and is probed again next time. ``cached_only``
+    returns None instead of running ffprobe; ``fresh`` skips the cache.
+    """
     path = Path(path)
     try:
         info = path.stat()
     except OSError as exc:
         return {"duration": None, "has_video": 0, "has_audio": 0, "error": str(exc)}
-    try:
-        cached = db.file_health_cached(path, info.st_size, info.st_mtime)
-    except Exception:  # pragma: no cover - the cache is only a shortcut
-        cached = None
+    cached = None
+    if not fresh:
+        try:
+            cached = db.file_health_cached(path, info.st_size, info.st_mtime)
+        except Exception:  # pragma: no cover - the cache is only a shortcut
+            cached = None
     if cached is not None:
         return cached
+    if cached_only:
+        return None
     duration, has_video, has_audio, error = _run_probe(path)
     result = {
         "duration": duration,
@@ -97,7 +118,7 @@ def probe(path):
         "has_audio": int(has_audio),
         "error": error,
     }
-    if error not in ("ffprobe missing", "probe timed out"):  # worth another try
+    if error is None:
         try:
             db.file_health_store(
                 path, info.st_size, info.st_mtime, duration, has_video, has_audio, error
@@ -112,14 +133,9 @@ def _label(key):
     return f"S{season:02d}E{episode:02d}"
 
 
-def _size(path):
-    try:
-        return path.stat().st_size
-    except OSError:
-        return 0
-
-
 def _reason(result):
+    if result.get("error") in _UNKNOWN:
+        return None  # nothing known about the file: never call it broken
     if result.get("error"):
         return "unreadable"
     if not result.get("has_video"):
@@ -129,7 +145,21 @@ def _reason(result):
     return None
 
 
-def folder_problems(folder, files_by_key):
+def _stamp(path):
+    try:
+        info = path.stat()
+        return info.st_size, info.st_mtime
+    except OSError:
+        return 0, 0
+
+
+def _same_length(a, b):
+    if not a or not b:
+        return True  # unknown length: the names decide
+    return min(a, b) / max(a, b) >= SAME_LENGTH_SHARE
+
+
+def folder_problems(folder, files_by_key, cached_only=False):
     """Broken files and duplicates among ``files_by_key`` ({(s, e): [paths]}).
 
     Returns a list of dicts, each naming files relative to ``folder``:
@@ -137,10 +167,18 @@ def folder_problems(folder, files_by_key):
     ``{"kind": "duplicate", "episode", "files": [{"file", "size", "duration"}]}``.
     """
     folder = Path(folder)
+    if not cached_only and not available():
+        return []
     probes = {}
     for files in files_by_key.values():
         for path in files:
-            probes[path] = probe(path)
+            result = probe(path, cached_only=cached_only)
+            if result is not None:
+                probes[path] = result
+    files_by_key = {
+        key: [path for path in files if path in probes]
+        for key, files in files_by_key.items()
+    }
 
     def rel(path):
         try:
@@ -164,8 +202,8 @@ def folder_problems(folder, files_by_key):
             reason = _reason(result)
             if reason is None and key[0] != 0:
                 peers = [d for p, d in by_season.get(key[0], []) if p != path]
-                duration = result.get("duration") or 0
-                if len(peers) >= MIN_PEERS:
+                duration = result.get("duration")
+                if duration and len(peers) >= MIN_PEERS:
                     typical = statistics.median(peers)
                     if (
                         typical >= MIN_TYPICAL_SECONDS
@@ -173,17 +211,24 @@ def folder_problems(folder, files_by_key):
                     ):
                         reason = "short"
             if reason:
+                size, mtime = _stamp(path)
                 problems.append(
                     {
                         "kind": "broken",
                         "episode": _label(key),
                         "file": rel(path),
                         "reason": reason,
-                        "size": _size(path),
+                        "size": size,
+                        "mtime": mtime,
                         "duration": result.get("duration"),
                     }
                 )
-        if len(files) > 1:
+        durations = [probes[path].get("duration") for path in files]
+        if (
+            len(files) > 1
+            and not any(_PART_RE.search(path.name) for path in files)
+            and all(_same_length(durations[0], d) for d in durations[1:])
+        ):
             problems.append(
                 {
                     "kind": "duplicate",
@@ -191,7 +236,8 @@ def folder_problems(folder, files_by_key):
                     "files": [
                         {
                             "file": rel(path),
-                            "size": _size(path),
+                            "size": _stamp(path)[0],
+                            "mtime": _stamp(path)[1],
                             "duration": probes[path].get("duration"),
                         }
                         for path in sorted(files, key=lambda p: p.name)
@@ -211,3 +257,19 @@ def reported_files(problems):
             names.add(item.get("file"))
     names.discard(None)
     return names
+
+
+def find_reported(problems, name):
+    """(problem, item) for the file ``name`` in a problem list, or (None, None)."""
+    for problem in problems or []:
+        if problem.get("kind") == "broken" and problem.get("file") == name:
+            return problem, problem
+        for item in problem.get("files") or []:
+            if item.get("file") == name:
+                return problem, item
+    return None, None
+
+
+def still_broken(path):
+    """Fresh probe right before a delete: whether the file is still bad."""
+    return _reason(probe(path, fresh=True)) is not None

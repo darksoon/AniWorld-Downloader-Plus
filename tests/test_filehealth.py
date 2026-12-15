@@ -10,10 +10,11 @@ def probes(monkeypatch):
     """Probe results by file name instead of running ffprobe."""
     table = {}
 
-    def fake_probe(path):
+    def fake_probe(path, cached_only=False, fresh=False):
         return table[path.name]
 
     monkeypatch.setattr(filehealth, "probe", fake_probe)
+    monkeypatch.setattr(filehealth, "available", lambda: True)
     return table
 
 
@@ -148,6 +149,7 @@ def reported(tmp_path, monkeypatch):
     (show / "Season 1" / "Show S01E04.nfo").write_text("nfo")
     good = show / "Season 1" / "Show S01E05.mkv"
     good.write_bytes(b"x")
+    info = bad.stat()
     report = {
         "results": [
             {
@@ -158,6 +160,9 @@ def reported(tmp_path, monkeypatch):
                         "kind": "broken",
                         "episode": "S01E04",
                         "file": "Season 1/Show S01E04.mkv",
+                        "reason": "unreadable",
+                        "size": info.st_size,
+                        "mtime": info.st_mtime,
                     }
                 ],
             }
@@ -169,7 +174,9 @@ def reported(tmp_path, monkeypatch):
         completeness.paths, "download_roots", lambda: [("Anime", 1, root)]
     )
     monkeypatch.setattr(completeness.paths, "lang_separation_enabled", lambda: False)
-    monkeypatch.setattr(completeness, "_refresh_row", lambda name: None)
+    monkeypatch.setattr(completeness, "_refresh_row", lambda name, where=None: None)
+    monkeypatch.setattr(filehealth, "still_broken", lambda path: True)
+    monkeypatch.setattr(completeness.db, "file_health_forget", lambda path: None)
     monkeypatch.setattr(completeness, "_save_report", lambda report: None)
     return show
 
@@ -198,3 +205,191 @@ def test_delete_endpoint_refuses_unreported_files(client, reported):
     )
     assert res.status_code == 404
     assert (reported / "Season 1" / "Show S01E05.mkv").exists()
+
+
+def test_unknown_probe_results_are_never_broken(tmp_path, probes):
+    found = files(tmp_path, "S01E01.mkv", "S01E02.mkv")
+    probes["S01E01.mkv"] = {
+        "duration": None,
+        "has_video": 0,
+        "has_audio": 0,
+        "error": "ffprobe missing",
+    }
+    probes["S01E02.mkv"] = {
+        "duration": None,
+        "has_video": 0,
+        "has_audio": 0,
+        "error": "probe timed out",
+    }
+    assert filehealth.folder_problems(tmp_path, found) == []
+
+
+def test_no_ffprobe_means_no_file_check(tmp_path, probes, monkeypatch):
+    monkeypatch.setattr(filehealth, "available", lambda: False)
+    found = files(tmp_path, "S01E01.mkv")
+    probes["S01E01.mkv"] = {
+        "duration": None,
+        "has_video": 0,
+        "has_audio": 0,
+        "error": "bad",
+    }
+    assert filehealth.folder_problems(tmp_path, found) == []
+
+
+def test_a_missing_length_is_not_called_short(tmp_path, probes):
+    found = files(tmp_path, "S01E01.mkv", "S01E02.mkv", "S01E03.mkv", "S01E04.mkv")
+    probes.update({"S01E01.mkv": ok(24), "S01E02.mkv": ok(24), "S01E03.mkv": ok(24)})
+    probes["S01E04.mkv"] = {
+        "duration": None,
+        "has_video": 1,
+        "has_audio": 1,
+        "error": None,
+    }
+    assert filehealth.folder_problems(tmp_path, found) == []
+
+
+def test_parts_and_different_lengths_are_not_duplicates(tmp_path, probes):
+    found = {}
+    for name in ("Show S01E01 Part 1.mkv", "Show S01E01 Part 2.mkv"):
+        (tmp_path / name).write_bytes(b"x")
+        found.setdefault((1, 1), []).append(tmp_path / name)
+    for name in ("Show S01E02.mkv", "Show S01E02 extended.mkv"):
+        (tmp_path / name).write_bytes(b"x")
+        found.setdefault((1, 2), []).append(tmp_path / name)
+    probes.update(
+        {
+            "Show S01E01 Part 1.mkv": ok(24),
+            "Show S01E01 Part 2.mkv": ok(24),
+            "Show S01E02.mkv": ok(24),
+            "Show S01E02 extended.mkv": ok(48),
+        }
+    )
+    assert filehealth.folder_problems(tmp_path, found) == []
+
+
+def test_read_errors_are_not_cached(tmp_path, monkeypatch):
+    from aniworld.web import db
+
+    monkeypatch.setattr(
+        filehealth, "_run_probe", lambda path: (None, False, False, "I/O error")
+    )
+    stored = []
+    monkeypatch.setattr(db, "file_health_cached", lambda p, size, mtime: None)
+    monkeypatch.setattr(db, "file_health_store", lambda *args: stored.append(args))
+    path = tmp_path / "S01E01.mkv"
+    path.write_bytes(b"abc")
+    filehealth.probe(path)
+    assert stored == []
+
+
+def test_a_file_replaced_since_the_check_is_not_deleted(reported):
+    bad = reported / "Season 1" / "Show S01E04.mkv"
+    bad.write_bytes(b"a new, good download")
+    with pytest.raises(completeness.StaleReport):
+        completeness.delete_reported_file("Show", "Anime", "Season 1/Show S01E04.mkv")
+    assert bad.exists()
+
+
+def test_a_file_that_reads_fine_now_is_not_deleted(reported, monkeypatch):
+    monkeypatch.setattr(filehealth, "still_broken", lambda path: False)
+    with pytest.raises(completeness.StaleReport):
+        completeness.delete_reported_file("Show", "Anime", "Season 1/Show S01E04.mkv")
+    assert (reported / "Season 1" / "Show S01E04.mkv").exists()
+
+
+def _entry(path):
+    info = path.stat()
+    return {
+        "file": f"Season 1/{path.name}",
+        "size": info.st_size,
+        "mtime": info.st_mtime,
+    }
+
+
+def test_the_last_copy_of_a_duplicate_stays(reported):
+    season = reported / "Season 1"
+    a, b = season / "Show S01E05.mkv", season / "Show S01E05.mp4"
+    b.write_bytes(b"y")
+    (season / "Show S01E05.nfo").write_text("nfo")
+    completeness._state["report"]["results"][0]["problems"] = [
+        {"kind": "duplicate", "episode": "S01E05", "files": [_entry(a), _entry(b)]}
+    ]
+    completeness.delete_reported_file("Show", "Anime", "Season 1/Show S01E05.mp4")
+    assert not b.exists()
+    assert (season / "Show S01E05.nfo").exists()  # still belongs to the .mkv
+    with pytest.raises(completeness.StaleReport):
+        completeness.delete_reported_file("Show", "Anime", "Season 1/Show S01E05.mkv")
+    assert a.exists()
+
+
+def test_a_report_entry_pointing_outside_is_refused(reported, tmp_path):
+    outside = tmp_path / "outside.mkv"
+    outside.write_bytes(b"x")
+    info = outside.stat()
+    completeness._state["report"]["results"][0]["problems"] = [
+        {
+            "kind": "broken",
+            "episode": "S01E01",
+            "file": "../../outside.mkv",
+            "reason": "unreadable",
+            "size": info.st_size,
+            "mtime": info.st_mtime,
+        }
+    ]
+    with pytest.raises(LookupError):
+        completeness.delete_reported_file("Show", "Anime", "../../outside.mkv")
+    assert outside.exists()
+
+
+def test_delete_endpoint_deletes_a_reported_file(client, reported):
+    res = client.post(
+        "/api/library/file/delete",
+        json={"folder": "Show", "where": "Anime", "file": "Season 1/Show S01E04.mkv"},
+    )
+    assert res.status_code == 200
+    assert not (reported / "Season 1" / "Show S01E04.mkv").exists()
+
+
+# ---------------------------------------------------------------------------
+# Failed downloads that are on disk by now
+# ---------------------------------------------------------------------------
+def _queue_row(monkeypatch, items):
+    settled = []
+    monkeypatch.setattr(completeness.db, "queue_items_with_errors", lambda: items)
+    monkeypatch.setattr(completeness.db, "settle_queue_item", settled.append)
+    return settled
+
+
+def test_a_failed_episode_fetched_later_settles_the_queue_row(tmp_path, monkeypatch):
+    root = tmp_path / "lib"
+    season = root / "Clevatess" / "Season 2"
+    season.mkdir(parents=True)
+    (season / "Clevatess S02E04.mkv").write_bytes(b"x")
+    monkeypatch.setattr(
+        completeness.paths, "download_roots", lambda: [("Anime", 1, root)]
+    )
+    monkeypatch.setattr(completeness.paths, "lang_separation_enabled", lambda: False)
+    url = "https://aniworld.to/anime/stream/clevatess"
+    settled = _queue_row(
+        monkeypatch,
+        [
+            {
+                "id": 25,
+                "series_url": url,
+                "errors": f'[{{"url": "{url}/staffel-2/episode-4"}}]',
+            },
+            {
+                "id": 26,
+                "series_url": url,
+                "errors": f'[{{"url": "{url}/staffel-2/episode-5"}}]',
+            },
+            {
+                "id": 27,
+                "series_url": url,
+                "errors": f'[{{"url": "{url}/filme/film-1"}}]',
+            },
+        ],
+    )
+    rows = [{"folder": "Clevatess", "where": "Anime", "series_url": url}]
+    assert completeness.settle_finished_queue(rows) == [25]
+    assert settled == [25]

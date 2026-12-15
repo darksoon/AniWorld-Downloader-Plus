@@ -408,13 +408,14 @@
   const openMatch = new Set(); // folders whose "match" box is open
   const openEpisodes = new Set(); // folders whose missing-episode list is open
   const pickedEpisodes = new Map(); // folder -> Set of picked episode URLs
-  const openProblems = new Set(); // folders whose file problems are listed
+  const openProblems = new Set(); // library|folder whose file problems are listed
+  const problemKey = (where, folder) => `${where || ""}\u0000${folder}`;
 
   const PROBLEM_REASONS = {
     unreadable: () => t("library.file_unreadable", "unreadable"),
     "no-video": () => t("library.file_no_video", "no picture"),
     "no-audio": () => t("library.file_no_audio", "no sound"),
-    short: () => t("library.file_short", "cut off"),
+    short: () => t("library.file_short", "probably cut off"),
   };
 
   function fileFacts(item) {
@@ -432,12 +433,13 @@
     const parts = [];
     if (broken) parts.push(t("library.file_broken_n", "{n} broken").replace("{n}", broken));
     if (dupes) parts.push(t("library.file_dupes_n", "{n} duplicate").replace("{n}", dupes));
-    const open = openProblems.has(row.folder);
+    const open = openProblems.has(problemKey(row.where, row.folder));
     return `<a href="#" class="check-problems-toggle" data-action="problems-toggle"
-      data-folder="${esc(row.folder)}" aria-expanded="${open}">⚠ ${parts.join(" · ")} ${open ? "▴" : "▾"}</a>`;
+      data-folder="${esc(row.folder)}" data-where="${esc(row.where || "")}" aria-expanded="${open}">⚠ ${parts.join(" · ")} ${open ? "▴" : "▾"}</a>`;
   }
 
   function fileLine(row, item, note) {
+    if (!item || typeof item.file !== "string") return "";
     return `<div class="check-problem">
         <span class="check-problem-file" title="${esc(item.file)}">${esc(item.file.split("/").pop())}</span>
         <span class="check-problem-note">${esc([note, fileFacts(item)].filter(Boolean).join(" · "))}</span>
@@ -449,7 +451,7 @@
 
   function problemsList(row) {
     const problems = row.problems || [];
-    if (!openProblems.has(row.folder) || !problems.length) return "";
+    if (!openProblems.has(problemKey(row.where, row.folder)) || !problems.length) return "";
     const lines = problems.map((p) => {
       if (p.kind === "broken") {
         const why = (PROBLEM_REASONS[p.reason] || (() => p.reason))();
@@ -639,7 +641,7 @@
     const rows = all.filter(
       (row) =>
         (showComplete || row.status !== "complete" || (row.problems || []).length) &&
-        !(hideUnmatched && UNMATCHED.has(row.status)),
+        !(hideUnmatched && UNMATCHED.has(row.status) && !(row.problems || []).length),
     );
     const completeCount = all.filter((row) => row.status === "complete").length;
     const unmatchedCount = all.filter((row) => UNMATCHED.has(row.status)).length;
@@ -793,15 +795,18 @@
       return;
     }
     if (action === "problems-toggle") {
-      const folder = el.dataset.folder;
-      if (openProblems.has(folder)) openProblems.delete(folder);
-      else openProblems.add(folder);
+      const key = problemKey(el.dataset.where, el.dataset.folder);
+      if (openProblems.has(key)) openProblems.delete(key);
+      else openProblems.add(key);
       renderCheckReport(lastCheckState);
       return;
     }
     if (action === "file-delete") {
       const name = el.dataset.file.split("/").pop();
-      if (!window.confirm(t("library.file_delete_confirm", "Delete {file}?").replace("{file}", name))) {
+      const question = t("library.file_delete_confirm", "Delete {file} from {folder}?")
+        .replace("{file}", name)
+        .replace("{folder}", el.dataset.folder);
+      if (!window.confirm(question)) {
         return;
       }
     }

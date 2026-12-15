@@ -1248,3 +1248,26 @@ def file_health_store(path, size, mtime, duration, has_video, has_audio, error):
 def file_health_forget(path):
     with session() as conn:
         conn.execute("DELETE FROM file_health_cache WHERE path = ?", (str(path),))
+
+
+def queue_items_with_errors():
+    """Finished queue rows that still list failed episodes."""
+    with session() as conn:
+        rows = conn.execute(
+            "SELECT id, series_url, custom_path_id, status, errors FROM download_queue "
+            "WHERE status IN ('completed', 'failed') AND errors NOT IN ('', '[]')"
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def settle_queue_item(queue_id):
+    """Mark a finished row done: its failed episodes are on disk after all.
+
+    The finish time stays as it was, so nothing that watches it reports again.
+    """
+    with session() as conn:
+        conn.execute(
+            "UPDATE download_queue SET status = 'completed', errors = '[]' "
+            "WHERE id = ? AND status IN ('completed', 'failed')",
+            (queue_id,),
+        )

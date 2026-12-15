@@ -554,7 +554,7 @@ def _is_excluded(series_url):
         return False
 
 
-def _check_folder(folder, where, refresh=False, sites=None):
+def _check_folder(folder, where, refresh=False, sites=None, cached_files=False):
     """One report row for a single title folder, None to leave it out. Never raises."""
     row = {"folder": folder.name, "where": where, "have": 0}
     try:
@@ -566,7 +566,9 @@ def _check_folder(folder, where, refresh=False, sites=None):
         return None  # no episode files: not a title folder (or nothing to compare)
     if filehealth.enabled():
         try:
-            problems = filehealth.folder_problems(folder, have)
+            problems = filehealth.folder_problems(
+                folder, have, cached_only=cached_files
+            )
         except Exception as exc:  # pragma: no cover - a probe must not break the check
             logger.debug("completeness: file check failed for %s: %s", folder, exc)
             problems = []
@@ -655,6 +657,10 @@ def run_check(limit=None, refresh=False):
             "results": rows,
         }
         _recount(report)
+        try:
+            settle_finished_queue(rows)
+        except Exception as exc:  # pragma: no cover - the report matters more
+            logger.debug("completeness: could not settle the queue: %s", exc)
         with _state_lock:
             _state["report"] = report
             _state["running"] = False
@@ -730,23 +736,35 @@ def set_autosync(series_url, enabled, title=""):
         _save_report(report)
 
 
-def _refresh_row(folder_name):
-    """Re-check one folder so the report shows a new match straight away."""
+def _refresh_row(folder_name, where=None):
+    """Re-check one folder so the report shows a new match straight away.
+
+    ``where`` picks the library when two hold a folder of that name. Files are
+    only judged from the probe cache here: this runs inside a web request.
+    """
     with _state_lock:
         if _state["report"] is None and not _state["running"]:
             _state["report"] = _load_report()
         report = _state.get("report")
         rows = (report or {}).get("results") or []
         index = next(
-            (i for i, row in enumerate(rows) if row.get("folder") == folder_name), None
+            (
+                i
+                for i, row in enumerate(rows)
+                if row.get("folder") == folder_name
+                and (where is None or (row.get("where") or "") == where)
+            ),
+            None,
         )
     if index is None:
         return
     # Every root, not only the checked ones: the row may come from a report
     # saved before a path was left out, or point at a hand-matched folder.
-    for folder, where, path_id in _title_folders(paths.download_roots()):
-        if folder.name == folder_name:
-            row = _check_folder(folder, where, sites=sites_for_path(path_id))
+    for folder, label, path_id in _title_folders(paths.download_roots()):
+        if folder.name == folder_name and (where is None or (label or "") == where):
+            row = _check_folder(
+                folder, label, sites=sites_for_path(path_id), cached_files=True
+            )
             break
     else:
         row = None  # the folder is gone: drop its row
@@ -754,7 +772,11 @@ def _refresh_row(folder_name):
         if _state.get("report") is not report:
             return
         rows = report["results"]
-        if index >= len(rows) or rows[index].get("folder") != folder_name:
+        if (
+            index >= len(rows)
+            or rows[index].get("folder") != folder_name
+            or (where is not None and (rows[index].get("where") or "") != where)
+        ):
             return
         if row is None:
             del rows[index]
@@ -780,54 +802,164 @@ def _recount(report):
 _SIDECAR_SUFFIXES = (".nfo", "-thumb.jpg", ".srt", ".ass")
 
 
+class StaleReport(LookupError):
+    """The file changed since the check: the report no longer describes it."""
+
+
+_delete_lock = threading.Lock()
+
+
+def _other_video_with_stem(target):
+    from .library import VIDEO_EXTENSIONS
+
+    stem = target.with_suffix("").name
+    for sibling in target.parent.iterdir():
+        if (
+            sibling != target
+            and sibling.suffix.lower() in VIDEO_EXTENSIONS
+            and sibling.with_suffix("").name == stem
+        ):
+            return True
+    return False
+
+
 def delete_reported_file(folder_name, where, name):
     """Delete one file the last check reported as broken or duplicate.
 
-    Only a file named in the saved report row of that folder qualifies, so this
-    can never remove anything the check did not point at. Its sidecars (.nfo,
-    thumbnail, subtitles with the same name) go with it. Returns the deleted
-    path. Raises LookupError when the file is not reported or not there.
+    Only a file named in the saved report row of that folder qualifies, and only
+    while it is still the file the check saw (same size and mtime). A broken
+    file is probed again first; a duplicate is only deleted while another copy
+    of that episode is still there. Sidecars (.nfo, thumbnail, subtitles of the
+    same name) go with it unless another video shares that name. Returns the
+    deleted path. Raises LookupError (StaleReport when the report is outdated).
     """
-    with _state_lock:
-        if _state["report"] is None and not _state["running"]:
-            _state["report"] = _load_report()
-        rows = ((_state.get("report") or {}).get("results")) or []
-        row = next(
-            (
-                r
-                for r in rows
-                if r.get("folder") == folder_name
-                and (r.get("where") or "") == (where or "")
-            ),
-            None,
-        )
-    if row is None or name not in filehealth.reported_files(row.get("problems")):
-        raise LookupError("This file is not in the report")
     from .library import VIDEO_EXTENSIONS
 
-    for folder, label, _path_id in _title_folders(paths.download_roots()):
-        if folder.name != folder_name or (label or "") != (where or ""):
-            continue
+    with _delete_lock:
+        with _state_lock:
+            if _state["report"] is None and not _state["running"]:
+                _state["report"] = _load_report()
+            rows = ((_state.get("report") or {}).get("results")) or []
+            row = next(
+                (
+                    r
+                    for r in rows
+                    if r.get("folder") == folder_name
+                    and (r.get("where") or "") == (where or "")
+                ),
+                None,
+            )
+        problem, item = filehealth.find_reported((row or {}).get("problems"), name)
+        if item is None:
+            raise LookupError("This file is not in the report")
+
+        for folder, label, _path_id in _title_folders(paths.download_roots()):
+            if folder.name == folder_name and (label or "") == (where or ""):
+                break
+        else:
+            raise LookupError("The folder is gone")
         base = folder.resolve()
         target = (folder / name).resolve()
         if target == base or base not in target.parents:
             raise LookupError("This file is outside the title folder")
         if target.suffix.lower() not in VIDEO_EXTENSIONS or not target.is_file():
             raise LookupError("The file is gone already")
+
+        info = target.stat()
+        if (
+            item.get("size") != info.st_size
+            or abs((item.get("mtime") or 0) - info.st_mtime) > 1
+        ):
+            _refresh_row(folder_name, where or "")
+            raise StaleReport("The file changed since the check; check again")
+        if problem.get("kind") == "broken":
+            if problem.get("reason") != "short" and not filehealth.still_broken(target):
+                db.file_health_forget(target)
+                _refresh_row(folder_name, where or "")
+                raise StaleReport("The file reads fine now; check again")
+        else:
+            others = [
+                (folder / other["file"]).resolve()
+                for other in problem.get("files") or []
+                if other.get("file") != name
+            ]
+            if not any(other.is_file() for other in others):
+                raise StaleReport("This is the last copy of the episode")
+
         target.unlink()
-        stem = target.with_suffix("")
-        for suffix in _SIDECAR_SUFFIXES:
-            sidecar = Path(f"{stem}{suffix}")
-            if sidecar.is_file():
-                try:
-                    sidecar.unlink()
-                except OSError:  # pragma: no cover - a leftover sidecar is harmless
-                    pass
+        if not _other_video_with_stem(target):
+            stem = target.with_suffix("")
+            for suffix in _SIDECAR_SUFFIXES:
+                sidecar = Path(f"{stem}{suffix}")
+                if sidecar.is_file():
+                    try:
+                        sidecar.unlink()
+                    except OSError:  # pragma: no cover - a leftover sidecar is harmless
+                        pass
         try:
             db.file_health_forget(target)
         except Exception:  # pragma: no cover - cache cleanup is best-effort
             pass
         logger.info("completeness: deleted reported file %s", target)
-        _refresh_row(folder_name)
-        return str(target)
-    raise LookupError("The folder is gone")
+    try:
+        _refresh_row(folder_name, where or "")
+    except Exception as exc:  # pragma: no cover - the file is gone either way
+        logger.debug("completeness: refresh after delete failed: %s", exc)
+    return str(target)
+
+
+_EPISODE_URL_RE = re.compile(r"/staffel-(\d+)/episode-(\d+)")
+
+
+def settle_finished_queue(rows):
+    """Queue rows whose failed episodes are on disk by now count as done.
+
+    After a check the report knows which library folder belongs to which
+    series. A failed (or partly failed) download whose missing episodes were
+    fetched later, by a retry or by hand, would otherwise keep its red label and
+    retry button. Films and other URLs without season/episode are never
+    settled: they cannot be matched to a file. Returns the settled queue ids.
+    """
+    folders = {}
+    wanted = {
+        (row.get("series_url"), row.get("folder"), row.get("where") or "")
+        for row in rows
+        if row.get("series_url")
+    }
+    if not wanted:
+        return []
+    for folder, label, _path_id in _title_folders(paths.download_roots()):
+        for series_url, name, where in wanted:
+            if folder.name == name and (label or "") == where:
+                folders.setdefault(series_url, []).append(folder)
+
+    settled = []
+    for item in db.queue_items_with_errors():
+        try:
+            errors = json.loads(item.get("errors") or "[]")
+        except ValueError:
+            continue
+        keys = []
+        for error in errors if isinstance(errors, list) else []:
+            match = _EPISODE_URL_RE.search(str((error or {}).get("url") or ""))
+            if not match:
+                keys = None
+                break
+            keys.append((int(match.group(1)), int(match.group(2))))
+        if not keys or item.get("series_url") not in folders:
+            continue
+        have = set()
+        for folder in folders[item["series_url"]]:
+            try:
+                have.update(episode_files_in_folder(folder))
+            except OSError:
+                continue
+        if all(key in have for key in keys):
+            db.settle_queue_item(item["id"])
+            settled.append(item["id"])
+    if settled:
+        logger.info(
+            "completeness: %d finished download(s) are complete on disk now",
+            len(settled),
+        )
+    return settled

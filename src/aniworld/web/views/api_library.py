@@ -194,11 +194,14 @@ def library_file_delete():
     if not _sent_as_json():
         return jsonify({"error": "Send JSON"}), 415
     data = _json_body()
-    folder, name = _text(data, "folder"), _text(data, "file", limit=1000)
+    folder = _text(data, "folder")
+    name = data.get("file") if isinstance(data.get("file"), str) else ""
     if not folder or not name:
         return jsonify({"error": "folder and file are required"}), 400
     try:
         path = completeness.delete_reported_file(folder, _text(data, "where"), name)
+    except completeness.StaleReport as exc:
+        return jsonify({"error": str(exc)}), 409
     except LookupError as exc:
         return jsonify({"error": str(exc)}), 404
     except OSError as exc:
