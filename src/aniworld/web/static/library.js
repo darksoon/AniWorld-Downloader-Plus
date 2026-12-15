@@ -582,7 +582,7 @@
   function checkAge(report) {
     const when = report.finished_at ? new Date(report.finished_at) : null;
     if (!when || Number.isNaN(when.getTime())) return "";
-    const stamp = when.toLocaleString(undefined, {
+    const stamp = when.toLocaleString(document.documentElement.lang || undefined, {
       day: "2-digit",
       month: "2-digit",
       hour: "2-digit",

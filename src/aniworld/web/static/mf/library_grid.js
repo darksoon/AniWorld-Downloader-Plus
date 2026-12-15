@@ -269,6 +269,7 @@
     closeModal("libDetailOverlay");
     const panel = document.getElementById("libraryCheckPanel");
     if (panel) panel.hidden = false;
+    setCollapsed(false);
     const target = [...document.querySelectorAll(".check-row[data-check-folder]")].find(
       (node) => node.dataset.checkFolder === folder
     );
@@ -280,6 +281,25 @@
     target.classList.add("check-row-flash");
     setTimeout(() => target.classList.remove("check-row-flash"), 2200);
   }
+
+  /* Der Check-Bericht ist lang; im Raster eingeklappt, bis man ihn braucht. */
+  const checkPanel = document.getElementById("libraryCheckPanel");
+  const collapseBtn = document.getElementById("libraryCheckCollapse");
+  function setCollapsed(collapsed) {
+    if (!checkPanel) return;
+    checkPanel.classList.toggle("lib-check-collapsed", collapsed);
+    if (collapseBtn) {
+      collapseBtn.textContent = collapsed
+        ? t("library.check_show", "Show report")
+        : t("library.check_hide", "Collapse report");
+      collapseBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    }
+    store.set("aw-lib-check-collapsed", collapsed ? "1" : "0");
+  }
+  collapseBtn?.addEventListener("click", () => {
+    setCollapsed(!checkPanel.classList.contains("lib-check-collapsed"));
+  });
+  setCollapsed(store.get("aw-lib-check-collapsed", "1") === "1");
 
   /* ===== Ansicht ===== */
   function applyView() {

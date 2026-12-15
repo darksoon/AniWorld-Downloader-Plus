@@ -563,3 +563,13 @@ button.sidebar-category {
     align-items: center;
   }
 }
+
+/* Einklappbarer Check-Bericht */
+.lib-check-collapse {
+  margin-left: auto;
+}
+
+.lib-check-collapsed .hint,
+.lib-check-collapsed #libraryCheckReport {
+  display: none;
+}
