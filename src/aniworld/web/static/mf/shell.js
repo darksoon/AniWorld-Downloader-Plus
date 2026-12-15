@@ -82,6 +82,28 @@
       sync();
     }
 
+    // Kategorien ein-/ausklappen (Zustand bleibt gespeichert), danach einblenden
+    document.querySelectorAll(".sidebar-category").forEach(function (heading, index) {
+      var group = heading.nextElementSibling;
+      if (!group || !group.classList.contains("sidebar-category-group")) return;
+      var key = "aw-sidebar-cat-" + index;
+      var collapsed = false;
+      try {
+        collapsed = localStorage.getItem(key) === "true";
+      } catch (e) {}
+      heading.classList.toggle("collapsed", collapsed);
+      group.classList.toggle("collapsed", collapsed);
+      heading.addEventListener("click", function () {
+        var now = group.classList.toggle("collapsed");
+        heading.classList.toggle("collapsed", now);
+        try {
+          localStorage.setItem(key, now ? "true" : "false");
+        } catch (e) {}
+      });
+    });
+    var nav = document.querySelector(".sidebar-nav");
+    if (nav) nav.style.opacity = "1";
+
     // Mobil: Klick auf einen Link schließt die Leiste
     document.querySelectorAll("#sidebar a").forEach(function (link) {
       link.addEventListener("click", function () {
