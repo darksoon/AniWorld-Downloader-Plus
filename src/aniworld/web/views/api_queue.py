@@ -158,7 +158,7 @@ def _error_summary(raw):
         errors = json.loads(raw or "[]")
     except (TypeError, ValueError):
         return None
-    if not errors:
+    if not errors or not isinstance(errors, list):
         return None
     return error_explain.summarize(errors)
 

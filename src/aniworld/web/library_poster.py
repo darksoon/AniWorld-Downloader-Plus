@@ -22,15 +22,25 @@ logger = logging.getLogger(__name__)
 
 THUMB_DIR = ANIWORLD_CONFIG_DIR / "cache" / "posters"
 THUMB_WIDTH = 300
+MAX_THUMBS = 5000
+# A few ffmpeg runs at once; the rest get the original right away instead of
+# queueing up behind a lock and starving every other request of a thread.
+_slots = threading.BoundedSemaphore(3)
 _NAMES = ("poster", "folder", "cover")
 _EXTS = (".jpg", ".jpeg", ".png", ".webp")
-_lock = threading.Lock()
 
 
 def find_poster(folder: Path) -> Path | None:
-    """The title's poster file, or None. Plain names first, then ``*-poster``."""
+    """The title's poster file, or None. Plain names first, then ``*-poster``.
+
+    Links are skipped: a poster must never lead out of the library.
+    """
     try:
-        files = {p.name.lower(): p for p in folder.iterdir() if p.is_file()}
+        files = {
+            p.name.lower(): p
+            for p in folder.iterdir()
+            if p.is_file() and not p.is_symlink()
+        }
     except OSError:
         return None
     for name in _NAMES:
@@ -52,48 +62,68 @@ def _thumb_path(source: Path) -> Path:
     return THUMB_DIR / key[:2] / f"{key}.jpg"
 
 
-def thumbnail(source: Path) -> Path:
-    """A small JPEG of ``source``; falls back to the original if ffmpeg fails."""
+def _prune():
+    """Keep the cache bounded: drop the oldest thumbnails past MAX_THUMBS."""
+    try:
+        files = sorted(THUMB_DIR.glob("*/*.jpg"), key=lambda p: p.stat().st_mtime)
+    except OSError:
+        return
+    for path in files[: max(0, len(files) - MAX_THUMBS)]:
+        path.unlink(missing_ok=True)
+
+
+def thumbnail(source: Path) -> Path | None:
+    """A small JPEG of ``source``.
+
+    The original when ffmpeg is missing or all slots are busy (it is a plain
+    image file found by name, never a link); None when ffmpeg ran and could
+    not read it, so a file that is not really an image is never handed out.
+    """
     try:
         target = _thumb_path(source)
     except OSError:
-        return source
+        return None
     if target.is_file():
         return target
     ffmpeg = shutil.which("ffmpeg")
-    if not ffmpeg:
+    if not ffmpeg or not _slots.acquire(blocking=False):
         return source
-    with _lock:
-        if target.is_file():
-            return target
+    tmp = target.with_suffix(f".{threading.get_ident()}.tmp.jpg")
+    try:
         target.parent.mkdir(parents=True, exist_ok=True)
-        tmp = target.with_suffix(f".{threading.get_ident()}.tmp.jpg")
-        try:
-            subprocess.run(
-                [
-                    ffmpeg,
-                    "-v",
-                    "error",
-                    "-y",
-                    "-i",
-                    str(source),
-                    "-vf",
-                    f"scale={THUMB_WIDTH}:-2",
-                    "-q:v",
-                    "4",
-                    "-frames:v",
-                    "1",
-                    str(tmp),
-                ],
-                check=True,
-                timeout=20,
-                capture_output=True,
-            )
-            tmp.replace(target)
-        except (OSError, subprocess.SubprocessError) as exc:
-            logger.info("Poster thumbnail failed for %s: %s", source, exc)
-            tmp.unlink(missing_ok=True)
-            return source
+        subprocess.run(
+            [
+                ffmpeg,
+                "-v",
+                "error",
+                "-y",
+                "-protocol_whitelist",
+                "file",
+                "-f",
+                "image2",
+                "-i",
+                str(source),
+                "-vf",
+                f"scale={THUMB_WIDTH}:-2",
+                "-q:v",
+                "4",
+                "-frames:v",
+                "1",
+                str(tmp),
+            ],
+            check=True,
+            timeout=20,
+            capture_output=True,
+        )
+        tmp.replace(target)
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.info("Poster thumbnail failed for %s: %s", source, exc)
+        tmp.unlink(missing_ok=True)
+        return None
+    finally:
+        _slots.release()
+    if int(target.stem[:2], 16) == 0:  # roughly every 256th new thumbnail
+        threading.Thread(target=_prune, daemon=True).start()
     return target
 
 

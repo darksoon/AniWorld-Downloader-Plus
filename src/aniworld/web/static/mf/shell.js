@@ -92,10 +92,12 @@
         collapsed = localStorage.getItem(key) === "true";
       } catch (e) {}
       heading.classList.toggle("collapsed", collapsed);
+      heading.setAttribute("aria-expanded", collapsed ? "false" : "true");
       group.classList.toggle("collapsed", collapsed);
       heading.addEventListener("click", function () {
         var now = group.classList.toggle("collapsed");
         heading.classList.toggle("collapsed", now);
+        heading.setAttribute("aria-expanded", now ? "false" : "true");
         try {
           localStorage.setItem(key, now ? "true" : "false");
         } catch (e) {}

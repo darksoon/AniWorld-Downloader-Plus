@@ -591,10 +591,20 @@
     return " · " + t("library.check_as_of", "as of {when}").replace("{when}", stamp);
   }
 
+  let lastGridStamp = null;
   function renderCheckReport(state) {
     lastCheckState = state;
-    // Homelab: das Poster-Raster frischt seine Markierungen danach auf
-    if (state && !state.running) document.dispatchEvent(new CustomEvent("library-check-updated"));
+    // Homelab: das Poster-Raster frischt seine Markierungen auf, aber nur wenn
+    // sich am Report wirklich etwas geändert hat (nicht bei jedem Aufklappen)
+    if (state && !state.running && state.report) {
+      const stamp = JSON.stringify(
+        (state.report.results || []).map((r) => [r.where, r.folder, r.status, r.missing, r.autosync, (r.problems || []).length])
+      );
+      if (stamp !== lastGridStamp) {
+        lastGridStamp = stamp;
+        document.dispatchEvent(new CustomEvent("library-check-updated", { detail: state }));
+      }
+    }
     // The poll re-renders every 2 s during a run: keep an open box as it was
     const focusedMatch = document.activeElement?.closest?.(".check-match")?.dataset.folder;
     const report = state.report;

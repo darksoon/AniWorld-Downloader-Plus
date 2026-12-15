@@ -112,7 +112,12 @@
     document.body.dataset.site = site;
     siteButtons.forEach((btn) => btn.classList.toggle("active", btn.dataset.site === site));
     moveThumb();
-    searchInput.placeholder = SEARCH_PLACEHOLDERS[site] || "Search...";
+    {
+      const name = (SEARCH_PLACEHOLDERS[site] || "Search...").replace(/^Search\s*/, "").replace(/\.\.\.$/, "");
+      searchInput.placeholder = name
+        ? t("index.search_on", "Search {site}...").replace("{site}", name)
+        : t("index.search_any", "Search...");
+    }
     randomBtn.hidden = site !== "aniworld";
     resultsGrid.innerHTML = "";
     searchInput.value = "";

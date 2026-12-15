@@ -505,3 +505,61 @@ html.sidebar-mini .sidebar-version {
 .overlay {
   z-index: 1100;
 }
+
+/* ===== Audit-Korrekturen ===== */
+/* Sidebar-Kategorien sind jetzt Knöpfe (Tastatur) */
+button.sidebar-category {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+}
+
+/* Markierungen auf Gelb/Grün bleiben in beiden Themes dunkel beschriftet */
+.lib-flag-complete .lib-card-flag,
+.lib-flag-incomplete .lib-card-flag,
+.lib-card-check {
+  color: #0d0d14;
+}
+
+/* Einstellungs-Navigation: die alte Kopfzeile gibt es nicht mehr */
+.settings-nav {
+  top: 24px;
+}
+
+.modal {
+  max-width: min(860px, calc(100vw - 32px));
+}
+
+@media (max-width: 560px) {
+  .page-head {
+    flex-wrap: wrap;
+  }
+
+  .page-head-actions {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+}
+
+/* Größere Ziele für Finger */
+@media (max-width: 768px) {
+  .icon-btn,
+  .chip,
+  .sidebar-link,
+  .cloud-btn,
+  .check-missing-toggle {
+    min-height: 40px;
+  }
+
+  .icon-btn {
+    min-width: 40px;
+  }
+
+  .check-missing-toggle {
+    display: inline-flex;
+    align-items: center;
+  }
+}

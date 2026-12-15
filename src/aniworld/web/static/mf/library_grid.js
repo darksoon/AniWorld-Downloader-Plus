@@ -88,12 +88,16 @@
   }
 
   /* ===== Laden ===== */
+  function setReport(data) {
+    report = new Map(
+      ((data && data.report && data.report.results) || []).map((row) => [`${row.where}|${row.folder}`, row])
+    );
+  }
+
   async function loadReport() {
+    if (report.size) return; // library.js hat ihn schon geliefert
     try {
-      const data = await apiFetch("/api/library/check/status");
-      report = new Map(
-        ((data.report && data.report.results) || []).map((row) => [`${row.where}|${row.folder}`, row])
-      );
+      setReport(await apiFetch("/api/library/check/status"));
     } catch (e) {
       report = new Map();
     }
@@ -143,6 +147,7 @@
       const flag = flagOf(reportRow(entry.folder));
       if (flag in counts) counts[flag] += 1;
     });
+    if (state.filter !== "all" && !counts[state.filter]) state.filter = "all";
     filterChips.querySelectorAll("[data-filter]").forEach((chip) => {
       chip.classList.toggle("is-active", chip.dataset.filter === state.filter);
       const count = chip.querySelector(".chip-count");
@@ -301,6 +306,8 @@
     if (!chip || chip.dataset.loc === state.location) return;
     state.location = chip.dataset.loc;
     store.set("aw-lib-location", state.location);
+    state.filter = "all";
+    store.set("aw-lib-filter", "all");
     renderLocations();
     try {
       await loadTitles();
@@ -345,9 +352,9 @@
   });
 
   // Nach einem Check die Markierungen auffrischen
-  document.addEventListener("library-check-updated", async () => {
-    await loadReport();
-    if (state.view === "grid") renderGrid();
+  document.addEventListener("library-check-updated", (event) => {
+    setReport(event.detail);
+    if (titles.length) renderGrid();
   });
 
   /* ===== Start ===== */

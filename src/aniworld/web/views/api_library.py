@@ -77,7 +77,11 @@ def library_poster():
     except library.LibraryError:
         found = None
     if found is None:
-        abort(404)
+        # cacheable too: the grid would ask again on every repaint otherwise
+        response = jsonify({"error": "no poster"})
+        response.status_code = 404
+        response.headers["Cache-Control"] = "private, max-age=3600"
+        return response
     response = send_file(found, max_age=86400, conditional=True)
     response.headers["Cache-Control"] = "private, max-age=86400"
     return response
