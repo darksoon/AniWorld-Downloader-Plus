@@ -654,6 +654,7 @@ def run_check(limit=None, refresh=False):
             ),
             "results": rows,
         }
+        _recount(report)
         with _state_lock:
             _state["report"] = report
             _state["running"] = False
