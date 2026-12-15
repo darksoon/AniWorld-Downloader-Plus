@@ -593,6 +593,8 @@
 
   function renderCheckReport(state) {
     lastCheckState = state;
+    // Homelab: das Poster-Raster frischt seine Markierungen danach auf
+    if (state && !state.running) document.dispatchEvent(new CustomEvent("library-check-updated"));
     // The poll re-renders every 2 s during a run: keep an open box as it was
     const focusedMatch = document.activeElement?.closest?.(".check-match")?.dataset.folder;
     const report = state.report;
@@ -674,7 +676,7 @@
             ? `<span class="sync-row-where">${esc(row.where)}</span>`
             : "";
           return `
-          <div class="sync-row check-row">
+          <div class="sync-row check-row" data-check-folder="${esc(row.folder)}">
             <div class="sync-row-main">
               <span class="sync-row-title">${esc(row.folder)}${where}</span>
               <span class="sync-row-detail">${checkRowDetail(row)}</span>

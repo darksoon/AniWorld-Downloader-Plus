@@ -9,6 +9,10 @@
     <div class="page-head-actions">
       <button class="btn btn-primary" id="libraryCheckBtn" data-i18n="library.check">Check completeness</button>
       <button class="btn btn-ghost" id="libraryRefresh" data-i18n="common.refresh">Refresh</button>
+      <div class="lib-view-switch" id="libraryViewSwitch" role="group">
+        <button type="button" class="chip" data-view="grid" data-i18n="library.grid.view_grid">Grid</button>
+        <button type="button" class="chip" data-view="list" data-i18n="library.grid.view_list">List</button>
+      </div>
     </div>
   </div>
   <p class="page-hint" data-i18n="library.hint">
@@ -25,10 +29,43 @@
     </p>
     <div id="libraryCheckReport" class="sync-report"></div>
   </section>
-  <div id="libraryTree" class="library-tree"></div>
+  {# Homelab: Poster-Raster (nach MediaForge, GPL-3.0, nur privat) #}
+  <section id="libraryGrid" class="lib-grid-section">
+    <div class="lib-toolbar">
+      <div class="filter-chips lib-locations" data-lib-locations></div>
+      <div class="lib-toolbar-row">
+        <div class="filter-chips" data-lib-filters>
+          <button type="button" class="chip" data-filter="all"><span data-i18n="library.grid.all">All</span> <span class="chip-count">0</span></button>
+          <button type="button" class="chip" data-filter="incomplete"><span data-i18n="library.grid.f_incomplete">Incomplete</span> <span class="chip-count">0</span></button>
+          <button type="button" class="chip" data-filter="problem"><span data-i18n="library.grid.f_problem">File problems</span> <span class="chip-count">0</span></button>
+          <button type="button" class="chip" data-filter="unmatched"><span data-i18n="library.grid.f_unmatched">Not found</span> <span class="chip-count">0</span></button>
+          <button type="button" class="chip" data-filter="complete"><span data-i18n="library.grid.f_complete">Complete</span> <span class="chip-count">0</span></button>
+        </div>
+        <div class="queue-tools">
+          <input type="search" class="queue-search" data-lib-search autocomplete="off" data-i18n-placeholder="library.grid.search" placeholder="Search titles" />
+          <select class="queue-sort" data-lib-sort>
+            <option value="name" data-i18n="library.grid.sort_name">Name A-Z</option>
+            <option value="missing" data-i18n="library.grid.sort_missing">Most missing</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div data-lib-body>
+      <div class="lib-grid" data-lib-grid></div>
+    </div>
+  </section>
+  <div id="libraryTree" class="library-tree" hidden></div>
+</div>
+
+<div class="overlay" id="libDetailOverlay" data-close-on-backdrop>
+  <div class="modal">
+    <button class="modal-close" data-close-modal aria-label="Close">&times;</button>
+    <div id="libDetailBody"></div>
+  </div>
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='library.js') }}?v={{ app_version }}"></script>
+<script src="{{ url_for('static', filename='mf/library_grid.js') }}?v={{ app_version }}"></script>
 {% endblock %}

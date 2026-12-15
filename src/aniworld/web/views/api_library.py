@@ -15,6 +15,7 @@ def register(bp):
     bp.add_url_rule("/library/locations", view_func=library_locations)
     bp.add_url_rule("/library/titles", view_func=library_titles)
     bp.add_url_rule("/library/title", view_func=library_title)
+    bp.add_url_rule("/library/poster", view_func=library_poster)
     bp.add_url_rule("/library/delete", view_func=delete_library_item, methods=["POST"])
     bp.add_url_rule("/library/check", view_func=library_check, methods=["POST"])
     bp.add_url_rule("/library/check/status", view_func=library_check_status)
@@ -60,6 +61,26 @@ def library_titles():
         return jsonify({"titles": library.list_titles_with_meta(path_id, lang_folder)})
     except library.LibraryError as exc:
         return jsonify({"error": str(exc)}), 400
+
+
+def library_poster():
+    """Homelab: the poster thumbnail of one title folder (404 if it has none)."""
+    from flask import send_file
+
+    from .. import library_poster as posters
+
+    _guard()
+    path_id, lang_folder = _location_args()
+    folder = request.args.get("folder", "")
+    try:
+        found = posters.poster_for(folder, path_id, lang_folder)
+    except library.LibraryError:
+        found = None
+    if found is None:
+        abort(404)
+    response = send_file(found, max_age=86400, conditional=True)
+    response.headers["Cache-Control"] = "private, max-age=86400"
+    return response
 
 
 def library_title():
