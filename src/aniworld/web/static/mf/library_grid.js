@@ -217,6 +217,31 @@
     return key === "movie" ? t("library.movies", "Movies") : `${t("index.season", "Season")} ${key}`;
   }
 
+  // Dialog: Fokus hinein, Hintergrund unerreichbar, danach zurück zur Karte
+  const overlayEl = document.getElementById("libDetailOverlay");
+  const background = () =>
+    [document.getElementById("sidebar"), document.querySelector(".mobile-topbar"), document.querySelector(".main-content")].filter(Boolean);
+  let returnFocus = null;
+  function trapFocus() {
+    returnFocus = document.activeElement;
+    background().forEach((el) => {
+      if (!el.contains(overlayEl)) el.inert = true;
+    });
+    // das Overlay liegt in .main-content, also dessen Geschwister sperren
+    const main = document.querySelector(".main-content > .page");
+    if (main) [...main.children].forEach((el) => { if (el !== overlayEl) el.inert = true; });
+    overlayEl.querySelector(".modal-close")?.focus();
+  }
+  function releaseFocus() {
+    document.querySelectorAll("[inert]").forEach((el) => { el.inert = false; });
+    if (returnFocus && document.contains(returnFocus)) returnFocus.focus();
+    returnFocus = null;
+  }
+  overlayEl?.addEventListener("modal-closed", releaseFocus);
+  new MutationObserver(() => {
+    if (!overlayEl.classList.contains("open") && returnFocus) releaseFocus();
+  }).observe(overlayEl, { attributes: true, attributeFilter: ["class"] });
+
   async function openDetail(folder) {
     const loc = current();
     const row = reportRow(folder);
@@ -227,7 +252,7 @@
       <div class="lib-detail">
         <img class="lib-detail-poster" alt="" src="${esc(poster)}" onerror="this.remove()" />
         <div class="lib-detail-main">
-          <h2 class="modal-title">${esc(folder)}</h2>
+          <h2 class="modal-title" id="libDetailTitle">${esc(folder)}</h2>
           <div class="lib-detail-meta">
             <span class="lib-detail-flag lib-flag-${flag}">${esc(flagLabel(flag, row))}</span>
             ${row && row.matched_title ? `<span>&rarr; ${esc(row.matched_title)}</span>` : ""}
@@ -237,6 +262,7 @@
         </div>
       </div>`;
     openModal("libDetailOverlay");
+    trapFocus();
 
     const target = detailBody.querySelector(".lib-detail-seasons");
     try {

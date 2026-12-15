@@ -598,7 +598,10 @@
     // sich am Report wirklich etwas geändert hat (nicht bei jedem Aufklappen)
     if (state && !state.running && state.report) {
       const stamp = JSON.stringify(
-        (state.report.results || []).map((r) => [r.where, r.folder, r.status, r.missing, r.autosync, (r.problems || []).length])
+        (state.report.results || []).map((r) => [
+          r.where, r.folder, r.status, r.missing, r.autosync, r.have, r.online_total, r.waiting,
+          (r.problems || []).length,
+        ])
       );
       if (stamp !== lastGridStamp) {
         lastGridStamp = stamp;

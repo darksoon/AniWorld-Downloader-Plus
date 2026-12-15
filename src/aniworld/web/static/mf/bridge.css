@@ -604,3 +604,38 @@ button.sidebar-category {
     font-size: 0.68rem;
   }
 }
+
+/* ===== Abschluss-Audit ===== */
+/* Check-Bericht am Handy: Titel bekommt die volle Breite */
+@media (max-width: 560px) {
+  .check-row {
+    flex-wrap: wrap;
+  }
+
+  .check-row .sync-row-main {
+    flex: 1 1 100%;
+  }
+
+  .check-row .sync-row-title {
+    white-space: normal;
+  }
+}
+
+/* Geschlossene Off-Canvas-Leiste ist für Tastatur und Screenreader weg */
+@media (max-width: 768px) {
+  .sidebar {
+    visibility: hidden;
+    transition: transform 0.25s ease, visibility 0s linear 0.25s;
+  }
+
+  .sidebar.open {
+    visibility: visible;
+    transition: transform 0.25s ease, visibility 0s;
+  }
+
+  .genre-chip,
+  button.sidebar-category,
+  .lib-check-collapse {
+    min-height: 40px;
+  }
+}

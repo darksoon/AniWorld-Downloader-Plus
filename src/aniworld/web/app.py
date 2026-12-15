@@ -50,6 +50,8 @@ _PUBLIC_ENDPOINTS = {
     "auth.setup",
     "auth.oidc_login",
     "auth.oidc_callback",
+    # Homelab: the watchdog asks without a key; no paths or titles of files
+    "api.health",
 }
 
 

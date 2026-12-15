@@ -8,6 +8,7 @@ the item with a clear "disk full" message instead.
 
 from __future__ import annotations
 
+import math
 import os
 import shutil
 from pathlib import Path
@@ -17,9 +18,11 @@ def min_free_bytes() -> int:
     """ANIWORLD_MIN_FREE_GB, default 5 GB; 0 switches the check off."""
     try:
         gigabytes = float(os.environ.get("ANIWORLD_MIN_FREE_GB", "5"))
-    except ValueError:
-        gigabytes = 5.0
-    return max(0, int(gigabytes * 1024**3))
+        if not math.isfinite(gigabytes):
+            raise ValueError(gigabytes)
+        return max(0, int(gigabytes * 1024**3))
+    except (ValueError, OverflowError):
+        return 5 * 1024**3
 
 
 def existing_parent(path) -> Path:
@@ -38,19 +41,25 @@ def free_bytes(path) -> int | None:
 
 
 def check(path) -> str | None:
-    """None if there is room, else the error text for the queue item."""
+    """None if there is room, else the error text for the queue item.
+
+    A target that does not exist yet is fine (it gets created); a disk whose
+    free space cannot be read at all (stale network mount) is refused.
+    """
+    from . import paths
+
+    if path is None:
+        # no explicit target: the default download path
+        path = paths.default_download_path()
     needed = min_free_bytes()
     if not needed:
         return None
-    if path is None:
-        # no explicit target: the default download path
-        from . import paths
-
-        path = paths.default_download_path()
-        if path is None:
-            return None
     free = free_bytes(path)
-    if free is None or free >= needed:
+    if free is None:
+        return (
+            f"Target not reachable: cannot read free space of {existing_parent(path)}"
+        )
+    if free >= needed:
         return None
     return (
         f"No space left on device: only {free / 1024**3:.1f} GB free in "

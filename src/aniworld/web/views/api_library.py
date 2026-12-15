@@ -80,10 +80,14 @@ def library_poster():
         # cacheable too: the grid would ask again on every repaint otherwise
         response = jsonify({"error": "no poster"})
         response.status_code = 404
-        response.headers["Cache-Control"] = "private, max-age=3600"
+        response.headers["Cache-Control"] = "private, max-age=600"
         return response
-    response = send_file(found, max_age=86400, conditional=True)
-    response.headers["Cache-Control"] = "private, max-age=86400"
+    # the original only comes back while all thumbnail slots are busy:
+    # let the browser ask again soon instead of keeping the big file a day
+    is_thumb = posters.THUMB_DIR in found.parents
+    max_age = 86400 if is_thumb else 60
+    response = send_file(found, max_age=max_age, conditional=True)
+    response.headers["Cache-Control"] = f"private, max-age={max_age}"
     return response
 
 

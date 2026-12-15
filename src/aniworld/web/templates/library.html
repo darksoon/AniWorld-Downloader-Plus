@@ -22,7 +22,7 @@
     <div class="library-check-head">
       <h2 data-i18n="library.check_title">Completeness check</h2>
       <span class="sync-value" id="libraryCheckSummary"></span>
-      <button type="button" class="btn btn-ghost btn-xs lib-check-collapse" id="libraryCheckCollapse"></button>
+      <button type="button" class="btn btn-ghost btn-xs lib-check-collapse" id="libraryCheckCollapse" aria-controls="libraryCheckReport"></button>
     </div>
     <p class="hint" data-i18n="library.check_hint">
       For every title it looks the series up on aniworld.to and compares the episodes online with the files on disk.
@@ -44,7 +44,7 @@
         </div>
         <div class="queue-tools">
           <input type="search" class="queue-search" data-lib-search autocomplete="off" data-i18n-placeholder="library.grid.search" placeholder="Search titles" />
-          <select class="queue-sort" data-lib-sort>
+          <select class="queue-sort" data-lib-sort aria-label="Sortierung">
             <option value="name" data-i18n="library.grid.sort_name">Name A-Z</option>
             <option value="missing" data-i18n="library.grid.sort_missing">Most missing</option>
           </select>
@@ -59,7 +59,7 @@
 </div>
 
 <div class="overlay" id="libDetailOverlay" data-close-on-backdrop>
-  <div class="modal" role="dialog" aria-modal="true">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="libDetailTitle">
     <button class="modal-close" data-close-modal aria-label="Close">&times;</button>
     <div id="libDetailBody"></div>
   </div>

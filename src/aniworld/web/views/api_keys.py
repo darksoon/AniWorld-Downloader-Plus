@@ -64,6 +64,8 @@ def health():
     needed = disk_guard.min_free_bytes()
     for location in library.list_locations().get("locations", []):
         free = disk_guard.free_bytes(location["path"])
+        if free is None or not location.get("exists", True):
+            problems.append(f"storage unavailable: {location['label']}")
         low = bool(needed and free is not None and free < needed)
         disks.append(
             {
@@ -74,6 +76,20 @@ def health():
         )
         if low:
             problems.append(f"low disk space: {location['label']}")
+
+    running = db.get_running()
+    if running and running.get("started_at"):
+        from datetime import UTC, datetime
+
+        try:
+            started = datetime.fromisoformat(running["started_at"]).replace(tzinfo=UTC)
+            hours = (datetime.now(UTC) - started).total_seconds() / 3600
+            if hours > 6:
+                problems.append(
+                    f"download running for {hours:.0f} h: {running.get('title')}"
+                )
+        except ValueError:
+            pass
 
     body = {
         "ok": not problems,

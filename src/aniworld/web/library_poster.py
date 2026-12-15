@@ -101,6 +101,8 @@ def thumbnail(source: Path) -> Path | None:
                 "file",
                 "-f",
                 "image2",
+                "-pattern_type",
+                "none",
                 "-i",
                 str(source),
                 "-vf",

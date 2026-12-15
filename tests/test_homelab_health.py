@@ -56,3 +56,23 @@ def test_health_reports_a_dead_worker(client, monkeypatch):
     response = client.get("/api/health")
     assert response.status_code == 503
     assert "queue worker is not running" in response.get_json()["problems"]
+
+
+def test_unreadable_free_space_is_refused(monkeypatch, tmp_path):
+    def broken(path):
+        raise OSError("stale")
+
+    monkeypatch.setattr(disk_guard.shutil, "disk_usage", broken)
+    assert disk_guard.check(tmp_path).startswith("Target not reachable")
+
+
+def test_odd_minimum_values_fall_back(monkeypatch):
+    for value in ("nan", "inf", "abc"):
+        monkeypatch.setenv("ANIWORLD_MIN_FREE_GB", value)
+        assert disk_guard.min_free_bytes() == 5 * 1024**3
+
+
+def test_health_needs_no_login(client):
+    from aniworld.web import app as app_module
+
+    assert "api.health" in app_module._PUBLIC_ENDPOINTS

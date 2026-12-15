@@ -170,7 +170,7 @@ def _process(item):
     queue_id = item["id"]
     entries = json.loads(item["episodes"])
     selected_path = paths.target_path(item["language"], item.get("custom_path_id"))
-    # Homelab: never start writing onto a nearly full disk
+    # Homelab: never start writing onto a nearly full or missing disk
     no_room = disk_guard.check(selected_path)
     if no_room:
         logger.error("Not starting queue item %s: %s", queue_id, no_room)
@@ -186,6 +186,10 @@ def _process(item):
         provider = None
         try:
             db.update_queue_progress(queue_id, index, url)
+            # Homelab: a whole season can fill the disk part way through
+            no_room = disk_guard.check(selected_path)
+            if no_room:
+                raise OSError(no_room)
             provider, episode = _build_episode(url, extra, item, selected_path)
             # Tells the captcha module to stream its browser into this queue item
             captcha._local.queue_id = queue_id
