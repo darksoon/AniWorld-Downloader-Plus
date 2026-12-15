@@ -181,8 +181,9 @@
         <div class="lib-card-poster">
           <span class="lib-card-initial">${initial}</span>
           <img loading="lazy" decoding="async" alt="" src="${esc(poster)}" onerror="this.remove()" />
-          ${flag === "unchecked" || (flag === "complete" && isMovie) ? "" : `<span class="lib-card-flag">${esc(flagLabel(flag, row))}</span>`}
-          ${row && row.autosync ? `<span class="lib-card-cloud" title="${esc(t("library.cloud_on", "Auto"))}">&#9729;</span>` : ""}
+          ${flag === "complete" ? `<span class="lib-card-check" title="${esc(flagLabel(flag, row))}">&#10003;</span>` : ""}
+          ${flag === "unchecked" || flag === "complete" ? "" : `<span class="lib-card-flag">${esc(flagLabel(flag, row))}</span>`}
+          ${row && row.series_url && row.autosync === false ? `<span class="lib-card-manual" title="${esc(t("library.grid.manual_hint", "Manual: does not download new episodes by itself"))}">${esc(t("library.grid.manual", "Manual"))}</span>` : ""}
         </div>
         <div class="lib-card-title">${esc(entry.folder)}</div>
         <div class="lib-card-sub">${esc(sub)}</div>

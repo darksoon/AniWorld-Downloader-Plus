@@ -330,18 +330,32 @@ html.sidebar-mini .sidebar-version {
 .lib-flag-problem .lib-card-flag { background: var(--error); color: var(--text-primary); }
 .lib-flag-unmatched .lib-card-flag { background: var(--bg-elevated); color: var(--text-secondary); }
 
-.lib-card-cloud {
+.lib-card-check {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  right: 8px;
+  bottom: 8px;
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
-  background: var(--accent);
-  color: var(--text-primary);
-  font-size: 0.85rem;
+  background: var(--success);
+  color: var(--bg-base);
+  font-size: 0.8rem;
+  font-weight: 800;
+  box-shadow: var(--shadow-sm);
+}
+
+.lib-card-manual {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.65rem;
+  font-weight: 700;
   box-shadow: var(--shadow-sm);
 }
 
@@ -429,6 +443,16 @@ html.sidebar-mini .sidebar-version {
 }
 
 @media (max-width: 560px) {
+  .lib-locations {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .lib-locations .chip {
+    flex: 0 0 auto;
+  }
+
   .lib-grid,
   .lib-grid .mf-skeleton-grid {
     grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));

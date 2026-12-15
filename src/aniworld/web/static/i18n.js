@@ -116,6 +116,8 @@
       "library.grid.open_check": "Im Vollständigkeits-Check öffnen",
       "library.grid.not_in_report": "Nicht im aktuellen Report. Erst den Check laufen lassen.",
       "library.movie": "Film",
+      "library.grid.manual": "Manuell",
+      "library.grid.manual_hint": "Manuell: lädt neue Folgen nicht von selbst",
       "queue.error_details": "Details",
       "queue.group.running": "Lädt gerade",
       "queue.group.queued": "Wartet",
