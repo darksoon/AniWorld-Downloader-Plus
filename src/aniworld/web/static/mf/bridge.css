@@ -1,0 +1,115 @@
+/* Brücke zwischen unseren Tokens (style.css) und dem MediaForge-Design.
+   Homelab-Build: unsere Seiten bleiben, bekommen aber Farben, Flächen und
+   Hülle von MediaForge. Lädt nach style.css und mf/variables.css. */
+
+:root,
+[data-theme="dark"] {
+  --color-scheme: dark;
+  --bg: var(--bg-base);
+  --surface: var(--bg-surface);
+  --surface-strong: var(--bg-elevated);
+  --surface-hover: var(--bg-hover);
+  --surface-subtle: rgba(255, 255, 255, 0.02);
+  --surface-nav: var(--sidebar-bg);
+  --surface-modal: var(--bg-surface);
+  --surface-toast: var(--bg-elevated);
+  --surface-input: var(--input-bg);
+  --surface-input-focus: var(--accent-soft);
+  --surface-option: var(--bg-elevated);
+  --surface-poster: var(--bg-card);
+  --border-hover: var(--border-focus);
+  --text: var(--text-secondary);
+  --text-strong: var(--text-primary);
+  --text-bright: var(--text-primary);
+  --text-dim: var(--text-secondary);
+  --text-input: var(--text-primary);
+  --link: var(--text-link);
+  --link-hover: var(--text-link-hover);
+  --accent-dark: var(--accent-hover);
+  --purple: var(--accent);
+  --purple-dark: var(--accent-hover);
+  --danger: var(--error);
+  --gradient-accent: linear-gradient(135deg, var(--accent), var(--accent-hover));
+  --gradient-progress: linear-gradient(90deg, var(--accent), var(--info));
+  --shadow-btn: 0 2px 8px var(--accent-glow);
+  --shadow-btn-hover: 0 4px 16px var(--accent-glow);
+  --shadow-card: var(--shadow-md);
+  --nav-ic-queue: #fbbf24;
+}
+
+[data-theme="light"] {
+  --color-scheme: light;
+  --surface-subtle: rgba(0, 0, 0, 0.02);
+  --text-placeholder: var(--text-muted);
+  --text-disabled: var(--text-muted);
+  --text-faint: var(--text-muted);
+  --surface-disabled: var(--bg-hover);
+  --surface-code: rgba(0, 0, 0, 0.05);
+  --surface-code-inline: rgba(0, 0, 0, 0.06);
+  --overlay-bg: rgba(0, 0, 0, 0.45);
+  --border-soft: var(--border);
+  --border-hover-soft: var(--border-focus);
+  --danger-text: var(--error);
+  --status-queued-text: var(--text-secondary);
+  --status-running-text: var(--info);
+  --status-completed-text: var(--success);
+  --status-failed-text: var(--error);
+  --status-cancelled-text: var(--warning);
+}
+
+body {
+  background: var(--bg-base);
+  color: var(--text-primary);
+}
+
+/* Unsere Seite sitzt im Inhaltsbereich neben der Seitenleiste. */
+.main-content > .page {
+  padding-top: 28px;
+}
+
+/* Die alte Topbar gibt es nicht mehr. */
+.top-bar {
+  display: none;
+}
+
+/* Icons der Seitenleiste */
+.sidebar-link[data-page="library"] svg { color: var(--nav-ic-library); }
+.sidebar-link[data-page="queue"] svg { color: var(--nav-ic-queue); }
+
+.sidebar-link .queue-badge,
+.mobile-queue-badge {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--badge-bg);
+  color: var(--badge-text);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.mobile-queue-badge {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  margin: 0;
+}
+
+.sidebar-version {
+  display: block;
+  padding: 0 16px 8px;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+html.sidebar-mini .sidebar-version {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .main-content {
+    margin-left: 0;
+    padding-top: var(--topbar-height);
+  }
+}

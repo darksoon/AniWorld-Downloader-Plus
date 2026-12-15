@@ -16,7 +16,20 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7.3.1/css/all.min.css"
     integrity="sha384-qrALq7+6jBOZIQsNnT6xGkMDru64qD6uTlDra39xrt2SoXl4pO3FX6Roz/RpR/BS" crossorigin="anonymous"
     referrerpolicy="no-referrer" />
+  {# Homelab: Design und Hülle aus MediaForge (GPL-3.0, nur privat). #}
+  <script>
+    (function () {
+      try {
+        document.documentElement.setAttribute("data-theme", localStorage.getItem("aw-theme") || "dark");
+        if (localStorage.getItem("sidebar-mini") === "true") document.documentElement.classList.add("sidebar-mini");
+      } catch (e) { }
+    })();
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='mf/variables.css') }}?v={{ app_version }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ app_version }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='mf/shell.css') }}?v={{ app_version }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='mf/mf_components.css') }}?v={{ app_version }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='mf/bridge.css') }}?v={{ app_version }}" />
   {# ?nocss=1 is the way back in when a theme hides the settings page #}
   {% if custom_css_version and request.args.get('nocss') != '1' %}
   <link rel="stylesheet" data-custom-css href="{{ url_for('pages.custom_css') }}?v={{ custom_css_version }}" />
@@ -38,66 +51,97 @@
     data-src="{{ url_for('pages.custom_shader') }}?v={{ custom_shader_version }}"></canvas>
   {% endif %}
 
-  <header class="top-bar">
-    <div class="top-bar-left" style="display: flex; align-items: baseline; gap: 8px;">
-      <a href="{{ url_for('pages.index') }}" class="top-bar-brand">
-        AniWorld Downloader
-      </a>
-      {% if app_version %}
-      <a href="{{ github_url }}/releases/latest" id="appVersionLink" target="_blank" rel="noopener noreferrer"
-        style="text-decoration: none;" title="Go to latest release">
-        <span class="top-bar-version" id="appVersionBadge" data-current-version="{{ app_version }}">v{{ app_version
-          }}</span>
-      </a>
-      {% endif %}
-    </div>
-
-    <button class="nav-toggle" id="navToggle" type="button" aria-label="Toggle navigation" aria-controls="mainNav"
-      aria-expanded="false">
-      <span></span><span></span><span></span>
+  {% set nav_admin = not auth_enabled or (current_user and current_user.role == 'admin') %}
+  <aside class="sidebar" id="sidebar">
+    <button class="sidebar-toggle-btn" type="button" onclick="toggleSidebarMini()" aria-label="Seitenleiste ein-/ausklappen">
+      <svg class="arrow-left-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+      <svg class="arrow-right-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
     </button>
-
-    <nav class="top-bar-nav" id="mainNav">
-      <a href="{{ url_for('pages.index') }}" class="top-bar-link" data-i18n="nav.home">Home</a>
-      {% if library_enabled %}
-      <a href="{{ url_for('pages.library') }}" class="top-bar-link" data-i18n="nav.library">Library</a>
-      {% endif %}
-      {% if autosync_enabled and (not auth_enabled or (current_user and current_user.role == 'admin')) %}
-      <a href="{{ url_for('pages.autosync') }}" class="top-bar-link has-ribbon">
-        <span data-i18n="nav.autosync">Auto-Sync</span>
-        <span class="new-ribbon" aria-hidden="true">New</span>
+    <div class="sidebar-header">
+      <a href="{{ url_for('pages.index') }}" class="sidebar-brand">
+        <svg class="sidebar-brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+        <span class="sidebar-brand-text">AniWorld{% if app_version %}<small>v{{ app_version }}</small>{% endif %}</span>
       </a>
-      {% endif %}
-      <a href="{{ url_for('pages.queue') }}" class="top-bar-link">
-        <span data-i18n="nav.queue">Queue</span>
-        <span class="queue-badge" id="queueBadge" hidden>0</span>
-      </a>
-      {% if not auth_enabled or (current_user and current_user.role == 'admin') %}
-      <a href="{{ url_for('pages.settings') }}" class="top-bar-link" data-i18n="nav.settings">Settings</a>
-      {% endif %}
-      <a href="{{ github_url }}" class="top-bar-link top-bar-icon" target="_blank" rel="noopener noreferrer"
-        title="GitHub" aria-label="GitHub repository">
-        <svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="currentColor">
-          <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38
-            0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01
-            1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95
-            0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 2-.27c.68 0
-            1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87
-            3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16
-            8c0-4.42-3.58-8-8-8Z" />
-        </svg>
-      </a>
-      {% if auth_enabled and current_user %}
-      <span class="top-bar-user">{{ current_user.username }}</span>
-      <a href="{{ url_for('auth.logout') }}" class="top-bar-link" data-i18n="nav.logout">Logout</a>
+    </div>
+    <nav class="sidebar-nav" id="mainNav">
+      <span class="sidebar-category">Entdecken</span>
+      <div class="sidebar-category-group"><div class="sidebar-category-inner">
+        <a href="{{ url_for('pages.index') }}" class="sidebar-link" data-page="index">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span data-i18n="nav.home">Home</span>
+        </a>
+        {% if library_enabled %}
+        <a href="{{ url_for('pages.library') }}" class="sidebar-link" data-page="library">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          <span data-i18n="nav.library">Library</span>
+        </a>
+        {% endif %}
+        <a href="{{ url_for('pages.queue') }}" class="sidebar-link" data-page="queue">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          <span data-i18n="nav.queue">Queue</span>
+          <span class="queue-badge" id="queueBadge" hidden>0</span>
+        </a>
+      </div></div>
+      {% if nav_admin %}
+      <span class="sidebar-category">Verwaltung</span>
+      <div class="sidebar-category-group"><div class="sidebar-category-inner">
+        {% if autosync_enabled %}
+        <a href="{{ url_for('pages.autosync') }}" class="sidebar-link" data-page="autosync">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          <span data-i18n="nav.autosync">Auto-Sync</span>
+        </a>
+        {% endif %}
+        <a href="{{ url_for('pages.settings') }}" class="sidebar-link" data-page="settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span data-i18n="nav.settings">Settings</span>
+        </a>
+      </div></div>
       {% endif %}
     </nav>
-  </header>
+    <div class="sidebar-footer">
+      {% if auth_enabled and current_user %}
+      <div class="sidebar-user">
+        <div class="sidebar-user-avatar">{{ current_user.username[0]|upper }}</div>
+        <span class="sidebar-username">{{ current_user.username }}</span>
+        <a href="{{ url_for('auth.logout') }}" class="sidebar-logout" title="Logout" data-i18n-title="nav.logout">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        </a>
+      </div>
+      {% endif %}
+      <div class="footer-actions-grid">
+        <a href="{{ github_url }}" class="footer-action-icon" target="_blank" rel="noopener noreferrer" title="GitHub" aria-label="GitHub">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
+        </a>
+        <button type="button" class="footer-action-icon" id="themeToggle" onclick="toggleTheme()" title="Hell / Dunkel" aria-label="Hell / Dunkel">
+          <svg class="theme-icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg class="theme-icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        </button>
+      </div>
+    </div>
+  </aside>
 
-  <main class="page">{% block content %}{% endblock %}</main>
+  <header class="mobile-topbar">
+    <button class="hamburger" id="hamburgerBtn" type="button" onclick="toggleSidebar()" aria-label="Menü">
+      <span></span><span></span><span></span>
+    </button>
+    <a href="{{ url_for('pages.index') }}" class="mobile-brand">AniWorld</a>
+    <a href="{{ url_for('pages.queue') }}" class="mobile-queue-btn" aria-label="Queue">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+      <span class="queue-badge mobile-queue-badge" id="mobileQueueBadge" hidden>0</span>
+    </a>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="closeSidebar()"></div>
+
+  <div class="main-content">
+    <main class="page">{% block content %}{% endblock %}</main>
+  </div>
 
   <div class="toast" id="toast" role="status"></div>
 
+  <script src="{{ url_for('static', filename='mf/mf_escape.js') }}?v={{ app_version }}"></script>
+  <script src="{{ url_for('static', filename='mf/mf_poll.js') }}?v={{ app_version }}"></script>
+  <script src="{{ url_for('static', filename='mf/mf_skeleton.js') }}?v={{ app_version }}"></script>
+  <script src="{{ url_for('static', filename='mf/shell.js') }}?v={{ app_version }}"></script>
   <script src="{{ url_for('static', filename='common.js') }}?v={{ app_version }}"></script>
   <script src="{{ url_for('static', filename='queue-badge.js') }}?v={{ app_version }}"></script>
   {% if custom_shader_version and request.args.get('nocss') != '1' %}
