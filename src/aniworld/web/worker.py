@@ -10,7 +10,7 @@ import time
 
 from ..logger import get_logger
 from ..providers import normalize_url, resolve_provider
-from . import db, paths, webhook
+from . import db, disk_guard, paths, webhook
 from .media import mangafire_format
 
 logger = get_logger(__name__)
@@ -23,6 +23,13 @@ _start_lock = threading.Lock()
 
 # How long to wait before looking at the queue again when it is empty.
 IDLE_SECONDS = 3
+
+
+def is_alive():
+    """Homelab health check: is the queue thread still running?"""
+    return any(
+        t.name == "aniworld-queue" and t.is_alive() for t in threading.enumerate()
+    )
 
 
 def ensure_started():
@@ -163,6 +170,13 @@ def _process(item):
     queue_id = item["id"]
     entries = json.loads(item["episodes"])
     selected_path = paths.target_path(item["language"], item.get("custom_path_id"))
+    # Homelab: never start writing onto a nearly full disk
+    no_room = disk_guard.check(selected_path)
+    if no_room:
+        logger.error("Not starting queue item %s: %s", queue_id, no_room)
+        db.update_queue_errors(queue_id, [{"url": "", "error": no_room}])
+        db.set_queue_status(queue_id, "failed")
+        return "failed"
     errors = []
     failed = []  # (index, entry) of episodes that failed on the first pass
 

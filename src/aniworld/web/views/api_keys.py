@@ -13,6 +13,7 @@ MAX_EXPIRY_DAYS = 3650
 
 def register(bp):
     bp.add_url_rule("/ping", view_func=ping)
+    bp.add_url_rule("/health", view_func=health)
     bp.add_url_rule("/keys", view_func=list_api_keys)
     bp.add_url_rule("/keys", view_func=create_api_key, methods=["POST"])
     bp.add_url_rule("/keys/<int:key_id>", view_func=delete_api_key, methods=["DELETE"])
@@ -48,6 +49,41 @@ def ping():
             **_identity(),
         }
     )
+
+
+def health():
+    """Homelab: one answer for the watchdog. 503 when something needs a look."""
+    from .. import db, disk_guard, library, worker
+
+    problems = []
+    alive = worker.is_alive()
+    if not alive:
+        problems.append("queue worker is not running")
+
+    disks = []
+    needed = disk_guard.min_free_bytes()
+    for location in library.list_locations().get("locations", []):
+        free = disk_guard.free_bytes(location["path"])
+        low = bool(needed and free is not None and free < needed)
+        disks.append(
+            {
+                "label": location["label"],
+                "free_gb": None if free is None else round(free / 1024**3, 1),
+                "low": low,
+            }
+        )
+        if low:
+            problems.append(f"low disk space: {location['label']}")
+
+    body = {
+        "ok": not problems,
+        "version": get_version(),
+        "worker_alive": alive,
+        "queue": db.queue_counts(),
+        "disks": disks,
+        "problems": problems,
+    }
+    return jsonify(body), (200 if not problems else 503)
 
 
 def list_api_keys():
