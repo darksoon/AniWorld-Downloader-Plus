@@ -875,7 +875,7 @@
     if (!value) return "-";
     // sqlite hands back "YYYY-MM-DD HH:MM:SS" in UTC
     const date = new Date(value.replace(" ", "T") + "Z");
-    return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+    return Number.isNaN(date.getTime()) ? value : date.toLocaleString(document.documentElement.lang || undefined);
   }
 
   function renderApiKeys(keys) {

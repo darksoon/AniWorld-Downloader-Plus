@@ -574,3 +574,33 @@ button.sidebar-category {
 .lib-check-collapsed #libraryCheckReport {
   display: none;
 }
+
+/* Startseite am Handy: drei Poster pro Reihe wie in der Bibliothek */
+@media (max-width: 560px) {
+  .browse-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .browse-grid .poster-card {
+    width: auto;
+  }
+
+  .browse-grid .poster-card img {
+    height: auto;
+    aspect-ratio: 2 / 3;
+  }
+
+  .browse-grid .poster-card .info {
+    padding: 8px 9px;
+  }
+
+  .browse-grid .poster-card .title {
+    font-size: 0.78rem;
+  }
+
+  .browse-grid .poster-card .subtitle {
+    font-size: 0.68rem;
+  }
+}
