@@ -145,6 +145,9 @@ def _search_keywords(folder_name):
     head = " ".join(_SEPARATORS.sub(" ", head).split())
     keywords = []
     for keyword in (base, spaced, head):
+        # A head like "ES" or "IT" matches half the catalogue: never search it
+        if keyword is head and keyword != base and len(_loose_key(keyword)) < 4:
+            continue
         if keyword and keyword not in keywords:
             keywords.append(keyword)
     return keywords
@@ -166,6 +169,28 @@ def _pace():
         _last_request = time.monotonic()
 
 
+_SITE_SEARCH_LIMIT = 40
+
+
+def _site_search(site, keyword):
+    """One page or two of a site's search, never every result page."""
+    from . import sitesearch
+
+    query = sitesearch.SITE_SEARCH.get(site)
+    if query is None:
+        return []
+    try:
+        raw = query(keyword, limit=_SITE_SEARCH_LIMIT)
+    except TypeError:  # a search without a limit
+        raw = query(keyword)
+    return sitesearch._normalise(site, raw or [], keyword)
+
+
+def _cache_key(folder_name, site):
+    """Match/miss cache key: aniworld keeps the bare name, other sites a prefix."""
+    return folder_name if site == "aniworld" else f"[{site}] {folder_name}"
+
+
 def _search(keyword, site="aniworld"):
     """Search one site with pacing, retried after a pause when it fails."""
     error = None
@@ -176,9 +201,7 @@ def _search(keyword, site="aniworld"):
         try:
             if site == "aniworld":
                 return search_query(keyword)
-            from . import sitesearch
-
-            return sitesearch.search(site, keyword, raise_errors=True)
+            return _site_search(site, keyword)
         except Exception as exc:
             error = exc
             logger.info("completeness: search for %r failed: %s", keyword, exc)
@@ -200,10 +223,15 @@ def _pick(folder_name, results):
         url = result.get("url") or ""
         if title and url:
             candidates.append((title, url))
-    for title, url in candidates:
-        if folder_matches_title(folder_name, title):
-            return title, url
     key = _loose_key(_search_keyword(folder_name))
+    strict = [c for c in candidates if folder_matches_title(folder_name, c[0])]
+    if len(strict) > 1:
+        # "The Office (US)" also passes for "The Office": the exact title wins,
+        # and when none is exact the pick is too vague to trust
+        exact = [c for c in strict if _loose_key(c[0]) == key]
+        return exact[0] if len(exact) == 1 else None
+    if strict:
+        return strict[0]
     if len(key) < 4:
         return None
     equal = [c for c in candidates if _loose_key(c[0]) == key]
@@ -234,9 +262,11 @@ def _match_series_url(folder_name, refresh=False, site="aniworld"):
     if manual:  # set by hand, so it wins even over a refreshing run
         return manual["series_url"], manual["title"], None
 
+    key = _cache_key(folder_name, site)
+
     if not refresh:
         try:
-            cached = db.completeness_cached_match(folder_name)
+            cached = db.completeness_cached_match(key)
         except Exception:  # pragma: no cover - cache read is best-effort
             cached = None
         if cached:
@@ -253,14 +283,14 @@ def _match_series_url(folder_name, refresh=False, site="aniworld"):
         title, url = hit
         series_url = normalize_url(url)
         try:
-            db.completeness_store_match(folder_name, series_url, title)
+            db.completeness_store_match(key, series_url, title)
         except Exception:  # pragma: no cover - cache write is best-effort
             pass
         return series_url, title, None
 
     if not refresh:
         try:
-            if db.completeness_recent_miss(folder_name, _MISS_TTL):
+            if db.completeness_recent_miss(key, _MISS_TTL):
                 return None, None, "no-match"
         except Exception:  # pragma: no cover - cache read is best-effort
             pass
@@ -277,14 +307,14 @@ def _match_series_url(folder_name, refresh=False, site="aniworld"):
             title, url = hit
             series_url = normalize_url(url)
             try:
-                db.completeness_store_match(folder_name, series_url, title)
+                db.completeness_store_match(key, series_url, title)
             except Exception:  # pragma: no cover - cache write is best-effort
                 logger.debug("completeness: could not cache match for %r", folder_name)
             return series_url, title, None
     if failed:
         return None, None, "search-failed"
     try:  # remember the miss so the next runs do not search again
-        db.completeness_store_miss(folder_name)
+        db.completeness_store_miss(key)
     except Exception:  # pragma: no cover - cache write is best-effort
         pass
     return None, None, "no-match"
@@ -416,47 +446,51 @@ _CHECK_SITES = ("aniworld", "sto")
 
 
 def _root_sites():
-    """{custom path id: site} for libraries tied to aniworld.to or s.to."""
+    """{custom path id: [sites]} for libraries tied to aniworld.to and/or s.to.
+
+    The order is the one the library lists them in, so "sto,aniworld" searches
+    s.to first and falls back to aniworld.to.
+    """
     try:
         entries = db.get_custom_paths()
     except Exception:  # pragma: no cover - best-effort read
         return {}
     sites = {}
     for entry in entries:
-        named = (entry.get("default_sites") or "").split(",")
-        for site in _CHECK_SITES:
-            if site in named:
-                sites[entry["id"]] = site
-                break
+        named = [part.strip() for part in (entry.get("default_sites") or "").split(",")]
+        found = [site for site in named if site in _CHECK_SITES]
+        if found:
+            sites[entry["id"]] = list(dict.fromkeys(found))
     return sites
+
+
+def sites_for_path(path_id, sites=None):
+    """Sites a folder in the library ``path_id`` is checked against, in order."""
+    if sites is None:
+        sites = _root_sites()
+    return sites.get(path_id) or ["aniworld"]
 
 
 def _check_roots():
     """Roots worth checking: the download folder and the aniworld/s.to libraries.
 
-    When no custom path names aniworld or s.to as its default site, every root
-    is checked against aniworld.to. Movie libraries are left out otherwise.
+    When no custom path names aniworld as its default site, every root is
+    checked, as before s.to was supported. Movie libraries are left out otherwise.
     """
     roots = paths.download_roots()
     sites = _root_sites()
-    if not sites:
-        return roots
+    if not any("aniworld" in found for found in sites.values()):
+        return roots  # as before s.to was supported: no anime library, check all
     return [root for root in roots if root[1] is None or root[1] in sites]
 
 
 def _folder_site(folder):
-    """Which site a title folder is checked against, by the library it sits in."""
-    sites = _root_sites()
-    try:
-        resolved = Path(folder).resolve()
-    except OSError:  # pragma: no cover - a vanished folder
-        return "aniworld"
+    """First site a title folder is checked against, by its library (tests, tools)."""
     for _name, path_id, root in paths.download_roots():
-        try:
-            resolved.relative_to(Path(root).resolve())
-        except (ValueError, OSError):
-            continue
-        return sites.get(path_id, "aniworld")
+        if Path(folder).parent == Path(root) or Path(folder).parent.parent == Path(
+            root
+        ):
+            return sites_for_path(path_id)[0]
     return "aniworld"
 
 
@@ -484,7 +518,7 @@ def _title_folders(roots=None):
 def _folders_in(roots):
     separated = paths.lang_separation_enabled()
     found = []
-    for root_name, _path_id, root in roots:
+    for root_name, path_id, root in roots:
         bases = (
             [(root / name, f"{root_name} / {name}") for name in paths.ALL_LANG_FOLDERS]
             if separated
@@ -499,7 +533,7 @@ def _folders_in(roots):
                 continue
             for folder in children:
                 if folder.is_dir() and not folder.name.startswith("."):
-                    found.append((folder, label))
+                    found.append((folder, label, path_id))
     return found
 
 
@@ -520,7 +554,7 @@ def _is_excluded(series_url):
         return False
 
 
-def _check_folder(folder, where, refresh=False):
+def _check_folder(folder, where, refresh=False, sites=None):
     """One report row for a single title folder, None to leave it out. Never raises."""
     row = {"folder": folder.name, "where": where, "have": 0}
     try:
@@ -531,11 +565,15 @@ def _check_folder(folder, where, refresh=False):
     if not have:
         return None  # no episode files: not a title folder (or nothing to compare)
 
-    site = _folder_site(folder)
-    row["site"] = site
-    series_url, matched_title, reason = _match_series_url(
-        folder.name, refresh=refresh, site=site
-    )
+    sites = sites or [_folder_site(folder)]
+    row["site"] = sites[0]
+    for site in sites:  # a library on two sites: the second is the fallback
+        series_url, matched_title, reason = _match_series_url(
+            folder.name, refresh=refresh, site=site
+        )
+        if series_url:
+            row["site"] = site
+            break
     if not series_url:
         return {**row, "status": reason or "no-match"}
     row["manual"] = _is_manual(folder.name)
@@ -586,8 +624,11 @@ def run_check(limit=None, refresh=False):
             _state["progress"] = {"done": 0, "total": len(folders)}
 
         rows = []
-        for index, (folder, where) in enumerate(folders, start=1):
-            row = _check_folder(folder, where, refresh=refresh)
+        sites = _root_sites()
+        for index, (folder, where, path_id) in enumerate(folders, start=1):
+            row = _check_folder(
+                folder, where, refresh=refresh, sites=sites_for_path(path_id, sites)
+            )
             if row is not None:
                 rows.append(row)
             with _state_lock:
@@ -694,9 +735,9 @@ def _refresh_row(folder_name):
         return
     # Every root, not only the checked ones: the row may come from a report
     # saved before a path was left out, or point at a hand-matched folder.
-    for folder, where in _title_folders(paths.download_roots()):
+    for folder, where, path_id in _title_folders(paths.download_roots()):
         if folder.name == folder_name:
-            row = _check_folder(folder, where)
+            row = _check_folder(folder, where, sites=sites_for_path(path_id))
             break
     else:
         row = None  # the folder is gone: drop its row

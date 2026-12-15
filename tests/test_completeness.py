@@ -288,7 +288,11 @@ def test_run_check_builds_a_report(monkeypatch, tmp_path):
     monkeypatch.setattr(
         completeness,
         "_title_folders",
-        lambda: [(complete, "Default"), (partial, "Default"), (unknown, "Default")],
+        lambda: [
+            (complete, "Default", None),
+            (partial, "Default", None),
+            (unknown, "Default", None),
+        ],
     )
     monkeypatch.setattr(
         completeness, "episode_files_in_folder", lambda folder: {(1, 1)}
@@ -325,7 +329,9 @@ def test_run_check_leaves_out_folders_without_episode_files(monkeypatch, tmp_pat
     show.mkdir()
     empty.mkdir()
     monkeypatch.setattr(
-        completeness, "_title_folders", lambda: [(show, "Default"), (empty, "Default")]
+        completeness,
+        "_title_folders",
+        lambda: [(show, "Default", None), (empty, "Default", None)],
     )
     monkeypatch.setattr(
         completeness,
@@ -415,13 +421,11 @@ def test_a_missing_film_alone_leaves_the_series_complete(monkeypatch, tmp_path):
 def test_an_sto_folder_is_searched_on_sto_not_aniworld(monkeypatch):
     seen = []
 
-    def fake_sitesearch(site, keyword, raise_errors=False):
+    def fake_site_search(site, keyword):
         seen.append((site, keyword))
         return [{"title": "MobLand", "url": "https://serienstream.to/serie/mobland"}]
 
-    from aniworld.web import sitesearch
-
-    monkeypatch.setattr(sitesearch, "search", fake_sitesearch)
+    monkeypatch.setattr(completeness, "_site_search", fake_site_search)
     monkeypatch.setattr(
         completeness, "search_query", lambda kw: pytest.fail("aniworld searched")
     )
@@ -483,3 +487,107 @@ def test_folders_are_checked_against_the_site_of_their_library(monkeypatch, tmp_
     assert [root[1] for root in completeness._check_roots()] == [1, 2]
     assert completeness._folder_site(anime / "Show") == "aniworld"
     assert completeness._folder_site(tv / "Show") == "sto"
+
+
+def test_sto_search_asks_for_a_limited_number_of_results(monkeypatch):
+    from aniworld.web import sitesearch
+
+    calls = []
+
+    def fake_query(keyword, limit=None):
+        calls.append(limit)
+        return [{"title": "MobLand", "link": "/serie/mobland"}]
+
+    monkeypatch.setitem(sitesearch.SITE_SEARCH, "sto", fake_query)
+    hits = completeness._site_search("sto", "MobLand")
+    assert calls == [completeness._SITE_SEARCH_LIMIT]
+    assert hits and hits[0]["title"] == "MobLand"
+
+
+@pytest.mark.parametrize("folder", ["ES - Welcome to Derry", "IT: Welcome to Derry"])
+def test_a_short_head_is_never_searched(folder):
+    assert all(len(kw) > 2 for kw in completeness._search_keywords(folder))
+
+
+def test_the_same_folder_name_is_cached_apart_per_site(monkeypatch, tmp_path):
+    from aniworld.web import db
+
+    stored = {}
+    monkeypatch.setattr(db, "get_folder_match", lambda name: None)
+    monkeypatch.setattr(db, "completeness_cached_match", lambda key: stored.get(key))
+    monkeypatch.setattr(
+        db,
+        "completeness_store_match",
+        lambda key, url, title: stored.__setitem__(
+            key, {"series_url": url, "matched_title": title}
+        ),
+    )
+    monkeypatch.setattr(db, "completeness_recent_miss", lambda key, ttl: False)
+    monkeypatch.setattr(db, "completeness_store_miss", lambda key: None)
+    monkeypatch.setattr(completeness.catalog, "exact_match", lambda names: None)
+    monkeypatch.setattr(completeness, "normalize_url", lambda url: url)
+    monkeypatch.setattr(
+        completeness,
+        "search_query",
+        lambda kw: [
+            {"title": "Monster", "url": "https://aniworld.to/anime/stream/monster"}
+        ],
+    )
+    monkeypatch.setattr(
+        completeness,
+        "_site_search",
+        lambda site, kw: [
+            {"title": "Monster", "url": "https://serienstream.to/serie/monster"}
+        ],
+    )
+    assert completeness._match_series_url("Monster")[0].startswith(
+        "https://aniworld.to"
+    )
+    assert completeness._match_series_url("Monster", site="sto")[0].startswith(
+        "https://serienstream.to"
+    )
+    # and the anime entry is still the anime one
+    assert completeness._match_series_url("Monster")[0].startswith(
+        "https://aniworld.to"
+    )
+
+
+def test_an_exact_title_beats_a_decorated_one():
+    results = [
+        {"title": "The Office", "url": "us"},
+        {"title": "The Office (US)", "url": "us-decorated"},
+    ]
+    assert completeness._pick("The Office", results) == ("The Office", "us")
+
+
+def test_two_equally_good_titles_are_too_vague():
+    results = [
+        {"title": "The Office (US)", "url": "a"},
+        {"title": "The Office (UK)", "url": "b"},
+    ]
+    assert completeness._pick("The Office", results) is None
+
+
+def test_a_library_on_two_sites_lists_both_in_its_order(monkeypatch):
+    monkeypatch.setattr(
+        completeness.db,
+        "get_custom_paths",
+        lambda: [{"id": 7, "default_sites": "sto, aniworld"}],
+    )
+    assert completeness.sites_for_path(7) == ["sto", "aniworld"]
+    assert completeness.sites_for_path(None) == ["aniworld"]
+
+
+def test_no_anime_library_means_every_root_is_checked(monkeypatch, tmp_path):
+    roots = [
+        ("Default", None, tmp_path),
+        ("Anime", 1, tmp_path),
+        ("Serien", 2, tmp_path),
+    ]
+    monkeypatch.setattr(completeness.paths, "download_roots", lambda: roots)
+    monkeypatch.setattr(
+        completeness.db,
+        "get_custom_paths",
+        lambda: [{"id": 1, "default_sites": ""}, {"id": 2, "default_sites": "sto"}],
+    )
+    assert completeness._check_roots() == roots

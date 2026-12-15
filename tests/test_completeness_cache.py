@@ -335,7 +335,7 @@ def test_hand_matched_folders_outside_the_anime_paths_are_checked(
         completeness.db, "all_folder_matches", lambda: {"Matched Show": {}}
     )
 
-    names = [folder.name for folder, _ in completeness._title_folders()]
+    names = [item[0].name for item in completeness._title_folders()]
     assert names == ["Naruto", "Matched Show"]
 
 

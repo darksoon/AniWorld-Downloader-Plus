@@ -103,6 +103,16 @@ def _label_lookup():
     return lookup
 
 
+# Tags other tools write for the same language (ISO 639-2/B and -1 codes)
+_LANG_ALIASES = {"ger": "deu", "de": "deu", "en": "eng", "ja": "jpn", "jap": "jpn"}
+
+
+def _canonical_langs(codes):
+    return {
+        _LANG_ALIASES.get(str(code).lower(), str(code).lower()) for code in codes or ()
+    }
+
+
 def languages_from_probe(episode_path):
     """Language labels a downloaded file actually contains.
 
@@ -120,8 +130,8 @@ def languages_from_probe(episode_path):
     if not probe.get("exists"):
         return set()
 
-    audio_langs = probe.get("audio_langs") or set()
-    video_langs = probe.get("video_langs") or set()
+    audio_langs = _canonical_langs(probe.get("audio_langs"))
+    video_langs = _canonical_langs(probe.get("video_langs"))
 
     found = set()
     for (audio_code, sub_code), label in _label_lookup().items():
@@ -491,14 +501,21 @@ def _handle(candidate, provider_name):
     }
 
 
-def _folder_series_url(folder_name):
-    """The series a library folder belongs to: set by hand, else the check's match."""
+def _folder_series_url(folder_name, path_id=None):
+    """The series a library folder belongs to: set by hand, else the check's match.
+
+    The check caches its matches per site, so the library's sites decide which
+    entry belongs to this folder.
+    """
+    from .completeness import _cache_key, sites_for_path
+
     manual = db.get_folder_match(folder_name)
     if manual:
         return manual["series_url"], manual["title"]
-    cached = db.completeness_cached_match(folder_name)
-    if cached:
-        return cached["series_url"], cached["matched_title"]
+    for site in sites_for_path(path_id):
+        cached = db.completeness_cached_match(_cache_key(folder_name, site))
+        if cached:
+            return cached["series_url"], cached["matched_title"]
     return None, None
 
 
@@ -550,7 +567,7 @@ def backfill_candidates(skip_folders=(), limit=BACKFILL_MAX_SERIES):
     from .completeness import _title_folders
 
     try:
-        checked = {folder for folder, _where in _title_folders()}
+        checked = {item[0] for item in _title_folders()}
     except Exception:  # pragma: no cover - disk read guard
         checked = set()
     candidates = []
@@ -559,7 +576,7 @@ def backfill_candidates(skip_folders=(), limit=BACKFILL_MAX_SERIES):
             break
         if folder in skip or folder not in checked:
             continue
-        series_url, title = _folder_series_url(folder.name)
+        series_url, title = _folder_series_url(folder.name, path_id)
         if not series_url:
             continue
         series_url = normalize_url(series_url)
@@ -592,7 +609,7 @@ def queue_missing(folder_name, where=None, episodes=None):
         candidate = {"root_name": root_name, "lang_folder": lang_folder}
         if where is not None and _where(candidate) != where:
             continue
-        series_url, title = _folder_series_url(folder_name)
+        series_url, title = _folder_series_url(folder_name, path_id)
         if not series_url:
             raise LookupError("This folder is not matched to a series yet")
         if not db.get_folder_match(folder_name):

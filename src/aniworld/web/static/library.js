@@ -382,8 +382,28 @@
   }
 
   let showComplete = false;
-  let hideUnmatched = localStorage.getItem("aniworld.library.hideUnmatched") === "1";
-  const UNMATCHED = new Set(["no-match", "search-failed"]);
+  // Storage can be blocked (private mode, policies): the page must still work
+  const store = {
+    get(key) {
+      try {
+        return localStorage.getItem(key);
+      } catch {
+        return null;
+      }
+    },
+    set(key, value) {
+      try {
+        localStorage.setItem(key, value);
+      } catch {
+        /* remembered for this visit only */
+      }
+    },
+  };
+  let hideUnmatched = store.get("aniworld.library.hideUnmatched") === "1";
+  // Only "not found": a failed search is worth seeing, the site may be down
+  const UNMATCHED = new Set(["no-match"]);
+  const matchText = new Map(); // what was typed into an open match box
+  const matchHits = new Map(); // its last suggestions, kept across re-renders
   let lastCheckState = null;
   const openMatch = new Set(); // folders whose "match" box is open
   const openEpisodes = new Set(); // folders whose missing-episode list is open
@@ -492,7 +512,9 @@
     if (!openMatch.has(row.folder)) return "";
     const sto = row.site === "sto";
     return `<div class="check-match" data-folder="${esc(row.folder)}" data-site="${sto ? "sto" : "aniworld"}">
-        <input type="search" class="check-match-input" value="${esc(row.folder)}"
+        <input type="search" class="check-match-input" value="${esc(
+          matchText.has(row.folder) ? matchText.get(row.folder) : row.folder,
+        )}"
           placeholder="${esc(
             sto
               ? t("library.match_placeholder_sto", "Search s.to...")
@@ -516,6 +538,8 @@
 
   function renderCheckReport(state) {
     lastCheckState = state;
+    // The poll re-renders every 2 s during a run: keep an open box as it was
+    const focusedMatch = document.activeElement?.closest?.(".check-match")?.dataset.folder;
     const report = state.report;
 
     if (state.running) {
@@ -605,26 +629,30 @@
         .join("") + toggle;
 
     checkReport.querySelectorAll(".check-match-input").forEach((input) => {
-      wireMatchInput(input);
+      wireMatchInput(input, input.closest(".check-match").dataset.folder === focusedMatch);
     });
   }
 
-  function wireMatchInput(input) {
+  function wireMatchInput(input, hadFocus) {
     const box = input.closest(".check-match");
+    const folder = box.dataset.folder;
     const results = box.querySelector(".check-match-results");
+    const sto = box.dataset.site === "sto";
     let timer = null;
     let seq = 0;
     const run = async () => {
       const keyword = input.value.trim();
-      if (keyword.length < 2) {
+      // s.to has no local catalogue: every search goes to the site
+      if (keyword.length < (sto ? 3 : 2)) {
         results.innerHTML = "";
+        matchHits.delete(folder);
         return;
       }
       const mine = ++seq;
       results.innerHTML = `<div class="sync-row-detail">${t("library.match_searching", "Searching...")}</div>`;
       let data;
       try {
-        if (box.dataset.site === "sto") {
+        if (sto) {
           data = await apiSend("/api/search", "POST", { site: "sto", keyword });
         } else {
           // The local catalogue answers at once; the site search is the fallback
@@ -649,17 +677,30 @@
             )
             .join("")
         : `<div class="sync-row-detail">${t("library.match_none", "Nothing found, try another spelling.")}</div>`;
+      matchHits.set(folder, results.innerHTML);
     };
     input.addEventListener("input", () => {
+      matchText.set(folder, input.value);
       clearTimeout(timer);
-      timer = setTimeout(run, 150);
+      timer = setTimeout(run, sto ? 500 : 150);
     });
     input.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
-        openMatch.delete(box.dataset.folder);
+        openMatch.delete(folder);
+        matchText.delete(folder);
+        matchHits.delete(folder);
         renderCheckReport(lastCheckState);
       }
     });
+    if (matchHits.has(folder)) {
+      // A re-render while the check runs: no new search, same box as before
+      results.innerHTML = matchHits.get(folder);
+      if (hadFocus) {
+        input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
+      }
+      return;
+    }
     input.focus();
     input.select();
     run();
@@ -685,7 +726,7 @@
     }
     if (action === "toggle-unmatched") {
       hideUnmatched = !hideUnmatched;
-      localStorage.setItem("aniworld.library.hideUnmatched", hideUnmatched ? "1" : "0");
+      store.set("aniworld.library.hideUnmatched", hideUnmatched ? "1" : "0");
       renderCheckReport(lastCheckState);
       return;
     }
@@ -717,6 +758,8 @@
     }
     if (action === "match-open") {
       openMatch.add(el.dataset.folder);
+      matchText.delete(el.dataset.folder);
+      matchHits.delete(el.dataset.folder);
       renderCheckReport(lastCheckState);
       return;
     }
@@ -756,6 +799,8 @@
           title: el.dataset.title,
         });
         openMatch.delete(el.dataset.folder);
+        matchText.delete(el.dataset.folder);
+        matchHits.delete(el.dataset.folder);
         showToast(t("library.match_saved", "Matched"));
       } else if (action === "match-clear") {
         await apiSend("/api/library/match/clear", "POST", { folder: el.dataset.folder });

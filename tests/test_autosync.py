@@ -1108,3 +1108,19 @@ def test_by_hand_only_the_picked_episodes_are_queued(monkeypatch, downloads):
 
     assert row["status"] == "queued" and row["episodes"] == 1
     assert json.loads(db.get_queue_item(row["queue_id"])["episodes"]) == [base + "6"]
+
+
+def test_language_tags_of_other_tools_are_understood(monkeypatch):
+    from aniworld.models.common import common
+
+    monkeypatch.setattr(
+        common,
+        "check_downloaded",
+        lambda path: {
+            "exists": True,
+            "audio_langs": {"eng", "ger"},
+            "video_langs": set(),
+        },
+    )
+    found = autosync.languages_from_probe("x.mkv")
+    assert "German Dub" in found and "English Dub" in found
