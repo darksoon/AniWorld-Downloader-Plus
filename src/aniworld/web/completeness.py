@@ -166,15 +166,19 @@ def _pace():
         _last_request = time.monotonic()
 
 
-def _search(keyword):
-    """search_query with pacing, retried after a pause when it fails."""
+def _search(keyword, site="aniworld"):
+    """Search one site with pacing, retried after a pause when it fails."""
     error = None
     for delay in (0, *_RETRY_DELAYS):
         if delay:
             time.sleep(delay)
         _pace()
         try:
-            return search_query(keyword)
+            if site == "aniworld":
+                return search_query(keyword)
+            from . import sitesearch
+
+            return sitesearch.search(site, keyword, raise_errors=True)
         except Exception as exc:
             error = exc
             logger.info("completeness: search for %r failed: %s", keyword, exc)
@@ -212,8 +216,8 @@ def _pick(folder_name, results):
     return None
 
 
-def _match_series_url(folder_name, refresh=False):
-    """Best aniworld.to series for a folder.
+def _match_series_url(folder_name, refresh=False, site="aniworld"):
+    """Best series on ``site`` (aniworld.to or s.to) for a folder.
 
     Returns ``(series_url, matched_title, None)`` on a hit, or
     ``(None, None, reason)`` when nothing matched or the search failed. Tries
@@ -238,11 +242,13 @@ def _match_series_url(folder_name, refresh=False):
         if cached:
             return cached["series_url"], cached["matched_title"], None
 
-    # The local catalogue knows every series by all its names, no search needed
-    try:
-        hit = catalog.exact_match([_search_keyword(folder_name)])
-    except Exception:  # pragma: no cover - the catalogue is only a shortcut
-        hit = None
+    # The local catalogue knows every aniworld.to series by all its names
+    hit = None
+    if site == "aniworld":
+        try:
+            hit = catalog.exact_match([_search_keyword(folder_name)])
+        except Exception:  # pragma: no cover - the catalogue is only a shortcut
+            hit = None
     if hit:
         title, url = hit
         series_url = normalize_url(url)
@@ -262,7 +268,7 @@ def _match_series_url(folder_name, refresh=False):
     failed = False
     for keyword in _search_keywords(folder_name):
         try:
-            results = _search(keyword)
+            results = _search(keyword, site)
         except Exception:
             failed = True
             continue
@@ -287,12 +293,27 @@ def _match_series_url(folder_name, refresh=False):
 # ---------------------------------------------------------------------------
 # Comparing online episodes against the files on disk
 # ---------------------------------------------------------------------------
-def _episode_languages(season):
-    """{episode url: language labels} from a season's listing, {} when unknown."""
+def _episode_languages(season, episodes=None):
+    """{episode url: language labels} from a season's listing, {} when unknown.
+
+    aniworld.to keys its listing by episode URL, s.to by the episode number in
+    the season; with ``episodes`` given, numbers are turned into URLs so callers
+    can always look up by URL.
+    """
     try:
-        return dict(getattr(season, "episode_languages", None) or {})
+        raw = dict(getattr(season, "episode_languages", None) or {})
     except Exception:  # pragma: no cover - a provider without language badges
         return {}
+    if not raw or episodes is None or all(isinstance(key, str) for key in raw):
+        return raw
+    by_url = {}
+    for episode in episodes:
+        number = getattr(episode, "season_episode_number", None)
+        if number is None:
+            number = getattr(episode, "episode_number", None)
+        if number in raw:
+            by_url[episode.url] = raw[number]
+    return by_url
 
 
 def _coverage(series_url, have, refresh=False):
@@ -329,7 +350,7 @@ def _coverage(series_url, have, refresh=False):
     missing = {}
     for season in series.seasons:
         episodes = season.episodes
-        languages = _episode_languages(season)
+        languages = _episode_languages(season, episodes)
         downloaded_urls = set(
             downloaded_episode_owners(episodes, have, strict=False).values()
         )
@@ -391,24 +412,52 @@ def _folder_languages(folder):
     return found or {default_language()}
 
 
-def _check_roots():
-    """Roots worth checking against aniworld.to.
+_CHECK_SITES = ("aniworld", "sto")
 
-    When some custom path names aniworld as its default site, only those hold
-    anime, so movie and s.to libraries are left out. Otherwise every root.
+
+def _root_sites():
+    """{custom path id: site} for libraries tied to aniworld.to or s.to."""
+    try:
+        entries = db.get_custom_paths()
+    except Exception:  # pragma: no cover - best-effort read
+        return {}
+    sites = {}
+    for entry in entries:
+        named = (entry.get("default_sites") or "").split(",")
+        for site in _CHECK_SITES:
+            if site in named:
+                sites[entry["id"]] = site
+                break
+    return sites
+
+
+def _check_roots():
+    """Roots worth checking: the download folder and the aniworld/s.to libraries.
+
+    When no custom path names aniworld or s.to as its default site, every root
+    is checked against aniworld.to. Movie libraries are left out otherwise.
     """
     roots = paths.download_roots()
-    try:
-        anime_ids = {
-            entry["id"]
-            for entry in db.get_custom_paths()
-            if "aniworld" in (entry.get("default_sites") or "").split(",")
-        }
-    except Exception:  # pragma: no cover - best-effort read
-        anime_ids = set()
-    if not anime_ids:
+    sites = _root_sites()
+    if not sites:
         return roots
-    return [root for root in roots if root[1] is None or root[1] in anime_ids]
+    return [root for root in roots if root[1] is None or root[1] in sites]
+
+
+def _folder_site(folder):
+    """Which site a title folder is checked against, by the library it sits in."""
+    sites = _root_sites()
+    try:
+        resolved = Path(folder).resolve()
+    except OSError:  # pragma: no cover - a vanished folder
+        return "aniworld"
+    for _name, path_id, root in paths.download_roots():
+        try:
+            resolved.relative_to(Path(root).resolve())
+        except (ValueError, OSError):
+            continue
+        return sites.get(path_id, "aniworld")
+    return "aniworld"
 
 
 def _title_folders(roots=None):
@@ -482,7 +531,11 @@ def _check_folder(folder, where, refresh=False):
     if not have:
         return None  # no episode files: not a title folder (or nothing to compare)
 
-    series_url, matched_title, reason = _match_series_url(folder.name, refresh=refresh)
+    site = _folder_site(folder)
+    row["site"] = site
+    series_url, matched_title, reason = _match_series_url(
+        folder.name, refresh=refresh, site=site
+    )
     if not series_url:
         return {**row, "status": reason or "no-match"}
     row["manual"] = _is_manual(folder.name)

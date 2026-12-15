@@ -331,7 +331,7 @@ def _missing_episodes(
         ):
             continue
         episodes = season.episodes
-        languages = _episode_languages(season) if language else {}
+        languages = _episode_languages(season, episodes) if language else {}
         ambiguous = set()
         downloaded_urls = set(
             downloaded_episode_owners(

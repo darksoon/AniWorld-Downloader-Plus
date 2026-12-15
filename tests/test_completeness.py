@@ -258,7 +258,11 @@ def test_a_series_waiting_only_for_its_dub_counts_as_complete(monkeypatch, tmp_p
     monkeypatch.setattr(
         completeness,
         "_match_series_url",
-        lambda name, refresh=False: ("https://aniworld.to/anime/stream/ff", name, None),
+        lambda name, refresh=False, site="aniworld": (
+            "https://aniworld.to/anime/stream/ff",
+            name,
+            None,
+        ),
     )
     monkeypatch.setattr(
         completeness,
@@ -290,7 +294,7 @@ def test_run_check_builds_a_report(monkeypatch, tmp_path):
         completeness, "episode_files_in_folder", lambda folder: {(1, 1)}
     )
 
-    def fake_match(name, refresh=False):
+    def fake_match(name, refresh=False, site="aniworld"):
         if name == "Unknown Show":
             return None, None, "no-match"
         return f"https://aniworld.to/anime/stream/{name}", name, None
@@ -332,7 +336,9 @@ def test_run_check_leaves_out_folders_without_episode_files(monkeypatch, tmp_pat
     monkeypatch.setattr(
         completeness,
         "_match_series_url",
-        lambda name, refresh=False: searched.append(name) or ("u", name, None),
+        lambda name, refresh=False, site="aniworld": (
+            searched.append(name) or ("u", name, None)
+        ),
     )
     monkeypatch.setattr(
         completeness, "_coverage", lambda url, have, refresh=False: (1, [])
@@ -375,7 +381,7 @@ def test_a_missing_film_alone_leaves_the_series_complete(monkeypatch, tmp_path):
     monkeypatch.setattr(
         completeness,
         "_match_series_url",
-        lambda name, refresh=False: (base, name, None),
+        lambda name, refresh=False, site="aniworld": (base, name, None),
     )
     monkeypatch.setattr(
         completeness,
@@ -401,3 +407,79 @@ def test_a_missing_film_alone_leaves_the_series_complete(monkeypatch, tmp_path):
     row = completeness._check_folder(folder, "Default")
     assert row["status"] == "complete"
     assert row["extras"] == [f"{base}/filme/film-1"]
+
+
+# ---------------------------------------------------------------------------
+# s.to libraries
+# ---------------------------------------------------------------------------
+def test_an_sto_folder_is_searched_on_sto_not_aniworld(monkeypatch):
+    seen = []
+
+    def fake_sitesearch(site, keyword, raise_errors=False):
+        seen.append((site, keyword))
+        return [{"title": "MobLand", "url": "https://serienstream.to/serie/mobland"}]
+
+    from aniworld.web import sitesearch
+
+    monkeypatch.setattr(sitesearch, "search", fake_sitesearch)
+    monkeypatch.setattr(
+        completeness, "search_query", lambda kw: pytest.fail("aniworld searched")
+    )
+    monkeypatch.setattr(
+        completeness.catalog,
+        "exact_match",
+        lambda names: pytest.fail("aniworld catalogue used"),
+    )
+    monkeypatch.setattr(completeness, "normalize_url", lambda url: url)
+
+    url, title, reason = completeness._match_series_url("MobLand", site="sto")
+    assert (url, title, reason) == (
+        "https://serienstream.to/serie/mobland",
+        "MobLand",
+        None,
+    )
+    assert seen[0] == ("sto", "MobLand")
+
+
+def test_numbered_episode_languages_are_turned_into_urls():
+    # s.to lists languages by the episode number within the season
+    season = SimpleNamespace(episode_languages={1: ("German Dub",), 2: ()})
+    episodes = [
+        SimpleNamespace(url="https://s/e1", season_episode_number=1),
+        SimpleNamespace(url="https://s/e2", season_episode_number=2),
+        SimpleNamespace(url="https://s/e3", season_episode_number=3),
+    ]
+    assert completeness._episode_languages(season, episodes) == {
+        "https://s/e1": ("German Dub",),
+        "https://s/e2": (),
+    }
+
+
+def test_url_keyed_episode_languages_pass_through():
+    season = SimpleNamespace(episode_languages={"https://a/e1": ("German Sub",)})
+    assert completeness._episode_languages(season, []) == {
+        "https://a/e1": ("German Sub",)
+    }
+
+
+def test_folders_are_checked_against_the_site_of_their_library(monkeypatch, tmp_path):
+    anime, tv, films = tmp_path / "anime", tmp_path / "tv", tmp_path / "films"
+    for root in (anime, tv, films):
+        (root / "Show").mkdir(parents=True)
+    monkeypatch.setattr(
+        completeness.paths,
+        "download_roots",
+        lambda: [("Anime", 1, anime), ("Serien", 2, tv), ("Filme", 3, films)],
+    )
+    monkeypatch.setattr(
+        completeness.db,
+        "get_custom_paths",
+        lambda: [
+            {"id": 1, "default_sites": "aniworld"},
+            {"id": 2, "default_sites": "sto"},
+            {"id": 3, "default_sites": ""},
+        ],
+    )
+    assert [root[1] for root in completeness._check_roots()] == [1, 2]
+    assert completeness._folder_site(anime / "Show") == "aniworld"
+    assert completeness._folder_site(tv / "Show") == "sto"

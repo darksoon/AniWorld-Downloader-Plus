@@ -382,6 +382,8 @@
   }
 
   let showComplete = false;
+  let hideUnmatched = localStorage.getItem("aniworld.library.hideUnmatched") === "1";
+  const UNMATCHED = new Set(["no-match", "search-failed"]);
   let lastCheckState = null;
   const openMatch = new Set(); // folders whose "match" box is open
   const openEpisodes = new Set(); // folders whose missing-episode list is open
@@ -488,9 +490,14 @@
 
   function matchBox(row) {
     if (!openMatch.has(row.folder)) return "";
-    return `<div class="check-match" data-folder="${esc(row.folder)}">
+    const sto = row.site === "sto";
+    return `<div class="check-match" data-folder="${esc(row.folder)}" data-site="${sto ? "sto" : "aniworld"}">
         <input type="search" class="check-match-input" value="${esc(row.folder)}"
-          placeholder="${esc(t("library.match_placeholder", "Search aniworld.to..."))}" />
+          placeholder="${esc(
+            sto
+              ? t("library.match_placeholder_sto", "Search s.to...")
+              : t("library.match_placeholder", "Search aniworld.to..."),
+          )}" />
         <div class="check-match-results"></div>
       </div>`;
   }
@@ -545,15 +552,28 @@
     }
 
     const all = report.results || [];
-    const rows = all.filter((row) => showComplete || row.status !== "complete");
+    const rows = all.filter(
+      (row) =>
+        (showComplete || row.status !== "complete") &&
+        !(hideUnmatched && UNMATCHED.has(row.status)),
+    );
     const completeCount = all.filter((row) => row.status === "complete").length;
-    const toggle = completeCount
-      ? `<button type="button" class="btn btn-ghost btn-xs check-toggle" data-action="toggle-complete">${
-          showComplete
-            ? t("library.hide_complete", "Hide complete titles")
-            : t("library.show_complete", "Show complete titles ({n})").replace("{n}", completeCount)
-        }</button>`
-      : "";
+    const unmatchedCount = all.filter((row) => UNMATCHED.has(row.status)).length;
+    const toggle =
+      (completeCount
+        ? `<button type="button" class="btn btn-ghost btn-xs check-toggle" data-action="toggle-complete">${
+            showComplete
+              ? t("library.hide_complete", "Hide complete titles")
+              : t("library.show_complete", "Show complete titles ({n})").replace("{n}", completeCount)
+          }</button>`
+        : "") +
+      (unmatchedCount
+        ? `<button type="button" class="btn btn-ghost btn-xs check-toggle" data-action="toggle-unmatched">${
+            hideUnmatched
+              ? t("library.show_unmatched", "Show titles not found online ({n})").replace("{n}", unmatchedCount)
+              : t("library.hide_unmatched", "Hide titles not found online")
+          }</button>`
+        : "");
 
     if (!rows.length) {
       checkReport.innerHTML = `<div class="empty-state">${t("library.check_all_complete", "Every matched title is complete.")}</div>${toggle}`;
@@ -604,10 +624,14 @@
       results.innerHTML = `<div class="sync-row-detail">${t("library.match_searching", "Searching...")}</div>`;
       let data;
       try {
-        // The local catalogue answers at once; the site search is the fallback
-        data = await apiFetch(`/api/library/catalog?q=${encodeURIComponent(keyword)}`);
-        if (mine === seq && !(data.results || []).length) {
-          data = await apiSend("/api/search", "POST", { site: "aniworld", keyword });
+        if (box.dataset.site === "sto") {
+          data = await apiSend("/api/search", "POST", { site: "sto", keyword });
+        } else {
+          // The local catalogue answers at once; the site search is the fallback
+          data = await apiFetch(`/api/library/catalog?q=${encodeURIComponent(keyword)}`);
+          if (mine === seq && !(data.results || []).length) {
+            data = await apiSend("/api/search", "POST", { site: "aniworld", keyword });
+          }
         }
       } catch (error) {
         if (mine === seq) results.innerHTML = `<div class="sync-row-detail">${esc(error.message)}</div>`;
@@ -656,6 +680,12 @@
     const action = el.dataset.action;
     if (action === "toggle-complete") {
       showComplete = !showComplete;
+      renderCheckReport(lastCheckState);
+      return;
+    }
+    if (action === "toggle-unmatched") {
+      hideUnmatched = !hideUnmatched;
+      localStorage.setItem("aniworld.library.hideUnmatched", hideUnmatched ? "1" : "0");
       renderCheckReport(lastCheckState);
       return;
     }
