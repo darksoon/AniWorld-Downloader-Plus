@@ -467,3 +467,41 @@ html.sidebar-mini .sidebar-version {
     width: 110px;
   }
 }
+
+/* ===== Korrekturen nach Handy-Test ===== */
+/* MediaForge setzt Knöpfe global zurück, wir nicht: sonst malt Android den
+   Hamburger als grauen Systemknopf. */
+.sidebar-toggle-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+
+.hamburger,
+.mobile-queue-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.mobile-queue-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+}
+
+.mobile-queue-btn svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* Dialoge liegen über der mobilen Leiste (190) und der Seitenleiste (200). */
+.overlay {
+  z-index: 1100;
+}
