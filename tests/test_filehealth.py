@@ -1,0 +1,200 @@
+"""Broken and duplicate episode files (library check)."""
+
+import pytest
+
+from aniworld.web import completeness, filehealth
+
+
+@pytest.fixture
+def probes(monkeypatch):
+    """Probe results by file name instead of running ffprobe."""
+    table = {}
+
+    def fake_probe(path):
+        return table[path.name]
+
+    monkeypatch.setattr(filehealth, "probe", fake_probe)
+    return table
+
+
+def ok(minutes):
+    return {"duration": minutes * 60.0, "has_video": 1, "has_audio": 1, "error": None}
+
+
+def files(tmp_path, *names):
+    out = {}
+    for name in names:
+        path = tmp_path / name
+        path.write_bytes(b"x")
+        season, episode = int(name[1:3]), int(name[4:6])
+        out.setdefault((season, episode), []).append(path)
+    return out
+
+
+def test_a_cut_off_episode_is_reported(tmp_path, probes):
+    found = files(tmp_path, "S01E01.mkv", "S01E02.mkv", "S01E03.mkv", "S01E04.mkv")
+    probes.update({"S01E01.mkv": ok(24), "S01E02.mkv": ok(24), "S01E03.mkv": ok(23)})
+    probes["S01E04.mkv"] = ok(9)
+    problems = filehealth.folder_problems(tmp_path, found)
+    assert [(p["kind"], p["episode"], p["reason"]) for p in problems] == [
+        ("broken", "S01E04", "short")
+    ]
+
+
+def test_short_seasons_and_specials_are_left_alone(tmp_path, probes):
+    found = files(
+        tmp_path, "S01E01.mkv", "S01E02.mkv", "S01E03.mkv", "S01E04.mkv", "S00E01.mkv"
+    )
+    for name in ("S01E01.mkv", "S01E02.mkv", "S01E03.mkv"):
+        probes[name] = ok(3)  # a series of shorts
+    probes["S01E04.mkv"] = ok(1)
+    probes["S00E01.mkv"] = ok(1)
+    assert filehealth.folder_problems(tmp_path, found) == []
+
+
+def test_too_few_peers_never_call_a_file_short(tmp_path, probes):
+    found = files(tmp_path, "S01E01.mkv", "S01E02.mkv")
+    probes.update({"S01E01.mkv": ok(24), "S01E02.mkv": ok(5)})
+    assert filehealth.folder_problems(tmp_path, found) == []
+
+
+@pytest.mark.parametrize(
+    "result, reason",
+    [
+        (
+            {
+                "duration": None,
+                "has_video": 0,
+                "has_audio": 0,
+                "error": "moov atom not found",
+            },
+            "unreadable",
+        ),
+        (
+            {"duration": 1400.0, "has_video": 1, "has_audio": 0, "error": None},
+            "no-audio",
+        ),
+        (
+            {"duration": 1400.0, "has_video": 0, "has_audio": 1, "error": None},
+            "no-video",
+        ),
+    ],
+)
+def test_unreadable_and_silent_files_are_reported(tmp_path, probes, result, reason):
+    found = files(tmp_path, "S01E01.mkv")
+    probes["S01E01.mkv"] = result
+    (problem,) = filehealth.folder_problems(tmp_path, found)
+    assert problem["reason"] == reason
+
+
+def test_two_files_for_one_episode_are_a_duplicate(tmp_path, probes):
+    found = files(tmp_path, "S01E01.mkv")
+    other = tmp_path / "Show S01E01 WEB.mp4"
+    other.write_bytes(b"xx")
+    found[(1, 1)].append(other)
+    probes.update({"S01E01.mkv": ok(24), "Show S01E01 WEB.mp4": ok(24)})
+    (problem,) = filehealth.folder_problems(tmp_path, found)
+    assert problem["kind"] == "duplicate"
+    assert {f["file"] for f in problem["files"]} == {
+        "S01E01.mkv",
+        "Show S01E01 WEB.mp4",
+    }
+    assert filehealth.reported_files([problem]) == {"S01E01.mkv", "Show S01E01 WEB.mp4"}
+
+
+def test_probe_results_are_cached_by_size_and_mtime(tmp_path, monkeypatch):
+    from aniworld.web import db
+
+    calls = []
+    monkeypatch.setattr(
+        filehealth,
+        "_run_probe",
+        lambda path: calls.append(path) or (1400.0, True, True, None),
+    )
+    store = {}
+    monkeypatch.setattr(
+        db,
+        "file_health_cached",
+        lambda p, size, mtime: store.get((str(p), size, mtime)),
+    )
+    monkeypatch.setattr(
+        db,
+        "file_health_store",
+        lambda p, size, mtime, d, v, a, e: store.__setitem__(
+            (str(p), size, mtime),
+            {"duration": d, "has_video": int(v), "has_audio": int(a), "error": e},
+        ),
+    )
+    path = tmp_path / "S01E01.mkv"
+    path.write_bytes(b"abc")
+    filehealth.probe(path)
+    filehealth.probe(path)
+    assert len(calls) == 1
+    path.write_bytes(b"abcd")  # changed file: probed again
+    filehealth.probe(path)
+    assert len(calls) == 2
+
+
+# ---------------------------------------------------------------------------
+# Deleting a reported file
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def reported(tmp_path, monkeypatch):
+    root = tmp_path / "lib"
+    show = root / "Show"
+    (show / "Season 1").mkdir(parents=True)
+    bad = show / "Season 1" / "Show S01E04.mkv"
+    bad.write_bytes(b"x")
+    (show / "Season 1" / "Show S01E04.nfo").write_text("nfo")
+    good = show / "Season 1" / "Show S01E05.mkv"
+    good.write_bytes(b"x")
+    report = {
+        "results": [
+            {
+                "folder": "Show",
+                "where": "Anime",
+                "problems": [
+                    {
+                        "kind": "broken",
+                        "episode": "S01E04",
+                        "file": "Season 1/Show S01E04.mkv",
+                    }
+                ],
+            }
+        ]
+    }
+    monkeypatch.setitem(completeness._state, "report", report)
+    monkeypatch.setitem(completeness._state, "running", False)
+    monkeypatch.setattr(
+        completeness.paths, "download_roots", lambda: [("Anime", 1, root)]
+    )
+    monkeypatch.setattr(completeness.paths, "lang_separation_enabled", lambda: False)
+    monkeypatch.setattr(completeness, "_refresh_row", lambda name: None)
+    monkeypatch.setattr(completeness, "_save_report", lambda report: None)
+    return show
+
+
+def test_a_reported_file_and_its_sidecar_are_deleted(reported):
+    completeness.delete_reported_file("Show", "Anime", "Season 1/Show S01E04.mkv")
+    assert not (reported / "Season 1" / "Show S01E04.mkv").exists()
+    assert not (reported / "Season 1" / "Show S01E04.nfo").exists()
+    assert (reported / "Season 1" / "Show S01E05.mkv").exists()
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["Season 1/Show S01E05.mkv", "../Show/Season 1/Show S01E05.mkv", "/etc/passwd"],
+)
+def test_only_reported_files_can_be_deleted(reported, name):
+    with pytest.raises(LookupError):
+        completeness.delete_reported_file("Show", "Anime", name)
+    assert (reported / "Season 1" / "Show S01E05.mkv").exists()
+
+
+def test_delete_endpoint_refuses_unreported_files(client, reported):
+    res = client.post(
+        "/api/library/file/delete",
+        json={"folder": "Show", "where": "Anime", "file": "Season 1/Show S01E05.mkv"},
+    )
+    assert res.status_code == 404
+    assert (reported / "Season 1" / "Show S01E05.mkv").exists()

@@ -22,6 +22,9 @@ def register(bp):
         "/library/cache/clear", view_func=library_cache_clear, methods=["POST"]
     )
     bp.add_url_rule("/library/match", view_func=library_match, methods=["POST"])
+    bp.add_url_rule(
+        "/library/file/delete", view_func=library_file_delete, methods=["POST"]
+    )
     bp.add_url_rule("/library/catalog", view_func=library_catalog)
     bp.add_url_rule(
         "/library/match/clear", view_func=library_match_clear, methods=["POST"]
@@ -183,6 +186,24 @@ def library_catalog():
 
     keyword = request.args.get("q", "").strip()[:200]
     return jsonify({"results": catalog.search(keyword)})
+
+
+def library_file_delete():
+    """Delete one file the check reported as broken or duplicate."""
+    _guard()
+    if not _sent_as_json():
+        return jsonify({"error": "Send JSON"}), 415
+    data = _json_body()
+    folder, name = _text(data, "folder"), _text(data, "file", limit=1000)
+    if not folder or not name:
+        return jsonify({"error": "folder and file are required"}), 400
+    try:
+        path = completeness.delete_reported_file(folder, _text(data, "where"), name)
+    except LookupError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except OSError as exc:
+        return jsonify({"error": f"Could not delete: {exc.strerror or exc}"}), 500
+    return jsonify({"ok": True, "deleted": path})
 
 
 def library_match():

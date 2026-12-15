@@ -3076,3 +3076,45 @@ details.advanced summary:hover {
 .check-episode-actions .btn {
   margin-left: auto;
 }
+
+/* Broken and duplicate files of one title */
+.check-problems-toggle {
+  color: var(--warning);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.check-problems {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-input);
+  display: grid;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.check-problem-group strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.check-problem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+  min-width: 0;
+}
+
+.check-problem-file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.check-problem-note {
+  color: var(--text-muted);
+  white-space: nowrap;
+}

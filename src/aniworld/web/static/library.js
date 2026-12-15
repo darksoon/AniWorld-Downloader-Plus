@@ -408,6 +408,59 @@
   const openMatch = new Set(); // folders whose "match" box is open
   const openEpisodes = new Set(); // folders whose missing-episode list is open
   const pickedEpisodes = new Map(); // folder -> Set of picked episode URLs
+  const openProblems = new Set(); // folders whose file problems are listed
+
+  const PROBLEM_REASONS = {
+    unreadable: () => t("library.file_unreadable", "unreadable"),
+    "no-video": () => t("library.file_no_video", "no picture"),
+    "no-audio": () => t("library.file_no_audio", "no sound"),
+    short: () => t("library.file_short", "cut off"),
+  };
+
+  function fileFacts(item) {
+    const parts = [];
+    if (item.duration) parts.push(`${Math.round(item.duration / 60)} min`);
+    if (item.size) parts.push(`${(item.size / 1048576).toFixed(0)} MB`);
+    return parts.join(", ");
+  }
+
+  function problemsToggle(row) {
+    const problems = row.problems || [];
+    if (!problems.length) return "";
+    const broken = problems.filter((p) => p.kind === "broken").length;
+    const dupes = problems.filter((p) => p.kind === "duplicate").length;
+    const parts = [];
+    if (broken) parts.push(t("library.file_broken_n", "{n} broken").replace("{n}", broken));
+    if (dupes) parts.push(t("library.file_dupes_n", "{n} duplicate").replace("{n}", dupes));
+    const open = openProblems.has(row.folder);
+    return `<a href="#" class="check-problems-toggle" data-action="problems-toggle"
+      data-folder="${esc(row.folder)}" aria-expanded="${open}">⚠ ${parts.join(" · ")} ${open ? "▴" : "▾"}</a>`;
+  }
+
+  function fileLine(row, item, note) {
+    return `<div class="check-problem">
+        <span class="check-problem-file" title="${esc(item.file)}">${esc(item.file.split("/").pop())}</span>
+        <span class="check-problem-note">${esc([note, fileFacts(item)].filter(Boolean).join(" · "))}</span>
+        <button type="button" class="btn btn-ghost btn-xs" data-action="file-delete"
+          data-folder="${esc(row.folder)}" data-where="${esc(row.where || "")}"
+          data-file="${esc(item.file)}">${t("library.file_delete", "Delete")}</button>
+      </div>`;
+  }
+
+  function problemsList(row) {
+    const problems = row.problems || [];
+    if (!openProblems.has(row.folder) || !problems.length) return "";
+    const lines = problems.map((p) => {
+      if (p.kind === "broken") {
+        const why = (PROBLEM_REASONS[p.reason] || (() => p.reason))();
+        return `<div class="check-problem-group"><strong>${esc(p.episode)}</strong>${fileLine(row, p, why)}</div>`;
+      }
+      return `<div class="check-problem-group"><strong>${esc(p.episode)}</strong> ${esc(
+        t("library.file_twice", "twice")
+      )}${(p.files || []).map((f) => fileLine(row, f, "")).join("")}</div>`;
+    });
+    return `<div class="check-problems">${lines.join("")}</div>`;
+  }
 
   function episodeLabel(url) {
     const episode = /staffel-(\d+)\/episode-(\d+)/.exec(url);
@@ -563,6 +616,13 @@
               "{n}",
               report.waiting_episodes
             )
+          : "") +
+        (report.problem_titles
+          ? " · " +
+            t("library.check_summary_problems", "{n} with broken or duplicate files").replace(
+              "{n}",
+              report.problem_titles
+            )
           : "");
     } else {
       checkSummary.textContent = "";
@@ -578,7 +638,7 @@
     const all = report.results || [];
     const rows = all.filter(
       (row) =>
-        (showComplete || row.status !== "complete") &&
+        (showComplete || row.status !== "complete" || (row.problems || []).length) &&
         !(hideUnmatched && UNMATCHED.has(row.status)),
     );
     const completeCount = all.filter((row) => row.status === "complete").length;
@@ -617,6 +677,8 @@
               <span class="sync-row-title">${esc(row.folder)}${where}</span>
               <span class="sync-row-detail">${checkRowDetail(row)}</span>
               ${matchedLine(row)}
+              ${problemsToggle(row) ? `<span class="sync-row-detail">${problemsToggle(row)}</span>` : ""}
+              ${problemsList(row)}
               ${matchBox(row)}
               ${episodePicker(row)}
             </div>
@@ -730,6 +792,19 @@
       renderCheckReport(lastCheckState);
       return;
     }
+    if (action === "problems-toggle") {
+      const folder = el.dataset.folder;
+      if (openProblems.has(folder)) openProblems.delete(folder);
+      else openProblems.add(folder);
+      renderCheckReport(lastCheckState);
+      return;
+    }
+    if (action === "file-delete") {
+      const name = el.dataset.file.split("/").pop();
+      if (!window.confirm(t("library.file_delete_confirm", "Delete {file}?").replace("{file}", name))) {
+        return;
+      }
+    }
     if (action === "episodes-toggle") {
       const folder = el.dataset.folder;
       if (openEpisodes.has(folder)) openEpisodes.delete(folder);
@@ -802,6 +877,13 @@
         matchText.delete(el.dataset.folder);
         matchHits.delete(el.dataset.folder);
         showToast(t("library.match_saved", "Matched"));
+      } else if (action === "file-delete") {
+        await apiSend("/api/library/file/delete", "POST", {
+          folder: el.dataset.folder,
+          where: el.dataset.where,
+          file: el.dataset.file,
+        });
+        showToast(t("library.file_deleted", "Deleted"));
       } else if (action === "match-clear") {
         await apiSend("/api/library/match/clear", "POST", { folder: el.dataset.folder });
       }

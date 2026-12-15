@@ -222,6 +222,18 @@ _TABLES = (
         PRIMARY KEY (series_url, have_sig)
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS file_health_cache (
+        path TEXT PRIMARY KEY,
+        size INTEGER NOT NULL,
+        mtime REAL NOT NULL,
+        duration REAL,
+        has_video INTEGER NOT NULL DEFAULT 0,
+        has_audio INTEGER NOT NULL DEFAULT 0,
+        error TEXT,
+        checked_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
 )
 
 # Created after the migrations, since some cover columns that older databases lack.
@@ -1199,3 +1211,40 @@ def mark_backfill_attempt(series_url, folder):
             "attempted_at = datetime('now')",
             (series_url, folder),
         )
+
+
+# ---------------------------------------------------------------------------
+# File health (probe results per video file, keyed by path, size and mtime)
+# ---------------------------------------------------------------------------
+def file_health_cached(path, size, mtime):
+    """Stored probe of ``path`` if the file still has this size and mtime."""
+    with session() as conn:
+        return _row(
+            conn,
+            "SELECT duration, has_video, has_audio, error FROM file_health_cache "
+            "WHERE path = ? AND size = ? AND mtime = ?",
+            (str(path), int(size), float(mtime)),
+        )
+
+
+def file_health_store(path, size, mtime, duration, has_video, has_audio, error):
+    with session() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO file_health_cache "
+            "(path, size, mtime, duration, has_video, has_audio, error, checked_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))",
+            (
+                str(path),
+                int(size),
+                float(mtime),
+                duration,
+                int(bool(has_video)),
+                int(bool(has_audio)),
+                error,
+            ),
+        )
+
+
+def file_health_forget(path):
+    with session() as conn:
+        conn.execute("DELETE FROM file_health_cache WHERE path = ?", (str(path),))

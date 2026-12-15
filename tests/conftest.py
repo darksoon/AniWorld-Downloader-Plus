@@ -257,3 +257,9 @@ def _no_retry_pause(monkeypatch):
     from aniworld.web import worker
 
     monkeypatch.setattr(worker, "_RETRY_PAUSE", 0)
+
+
+@pytest.fixture(autouse=True)
+def _no_file_probes(monkeypatch):
+    """The library check probes every video with ffprobe; tests opt in on purpose."""
+    monkeypatch.setenv("ANIWORLD_CHECK_FILE_HEALTH", "0")

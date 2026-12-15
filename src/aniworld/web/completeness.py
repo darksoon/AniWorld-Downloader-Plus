@@ -28,7 +28,7 @@ from ..logger import get_logger
 from ..models.common.numbering import downloaded_episode_owners
 from ..providers import normalize_url, resolve_provider
 from ..search import query as search_query
-from . import catalog, db, paths
+from . import catalog, db, filehealth, paths
 from .media import episode_files_in_folder, folder_matches_title
 
 logger = get_logger(__name__)
@@ -564,6 +564,14 @@ def _check_folder(folder, where, refresh=False, sites=None):
     row["have"] = len(have)
     if not have:
         return None  # no episode files: not a title folder (or nothing to compare)
+    if filehealth.enabled():
+        try:
+            problems = filehealth.folder_problems(folder, have)
+        except Exception as exc:  # pragma: no cover - a probe must not break the check
+            logger.debug("completeness: file check failed for %s: %s", folder, exc)
+            problems = []
+        if problems:
+            row["problems"] = problems
 
     sites = sites or [_folder_site(folder)]
     row["site"] = sites[0]
@@ -765,3 +773,60 @@ def _recount(report):
     )
     report["missing_episodes"] = sum(r.get("missing") or 0 for r in rows)
     report["waiting_episodes"] = sum(r.get("waiting") or 0 for r in rows)
+    report["problem_titles"] = sum(1 for r in rows if r.get("problems"))
+
+
+_SIDECAR_SUFFIXES = (".nfo", "-thumb.jpg", ".srt", ".ass")
+
+
+def delete_reported_file(folder_name, where, name):
+    """Delete one file the last check reported as broken or duplicate.
+
+    Only a file named in the saved report row of that folder qualifies, so this
+    can never remove anything the check did not point at. Its sidecars (.nfo,
+    thumbnail, subtitles with the same name) go with it. Returns the deleted
+    path. Raises LookupError when the file is not reported or not there.
+    """
+    with _state_lock:
+        if _state["report"] is None and not _state["running"]:
+            _state["report"] = _load_report()
+        rows = ((_state.get("report") or {}).get("results")) or []
+        row = next(
+            (
+                r
+                for r in rows
+                if r.get("folder") == folder_name
+                and (r.get("where") or "") == (where or "")
+            ),
+            None,
+        )
+    if row is None or name not in filehealth.reported_files(row.get("problems")):
+        raise LookupError("This file is not in the report")
+    from .library import VIDEO_EXTENSIONS
+
+    for folder, label, _path_id in _title_folders(paths.download_roots()):
+        if folder.name != folder_name or (label or "") != (where or ""):
+            continue
+        base = folder.resolve()
+        target = (folder / name).resolve()
+        if target == base or base not in target.parents:
+            raise LookupError("This file is outside the title folder")
+        if target.suffix.lower() not in VIDEO_EXTENSIONS or not target.is_file():
+            raise LookupError("The file is gone already")
+        target.unlink()
+        stem = target.with_suffix("")
+        for suffix in _SIDECAR_SUFFIXES:
+            sidecar = Path(f"{stem}{suffix}")
+            if sidecar.is_file():
+                try:
+                    sidecar.unlink()
+                except OSError:  # pragma: no cover - a leftover sidecar is harmless
+                    pass
+        try:
+            db.file_health_forget(target)
+        except Exception:  # pragma: no cover - cache cleanup is best-effort
+            pass
+        logger.info("completeness: deleted reported file %s", target)
+        _refresh_row(folder_name)
+        return str(target)
+    raise LookupError("The folder is gone")
