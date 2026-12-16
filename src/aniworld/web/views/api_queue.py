@@ -64,6 +64,8 @@ def start_download():
     if provider == "MangaFire":
         episodes = _tag_mangafire(episodes, data.get("mangafire_format"))
 
+    if not isinstance(data.get("series_url", ""), str):
+        return jsonify({"error": "series_url must be a URL"}), 400
     if not all(
         isinstance(e, str) or (isinstance(e, dict) and isinstance(e.get("url"), str))
         for e in episodes
@@ -248,8 +250,15 @@ def move_item(queue_id):
     return _result(*db.move_queue_item(queue_id, (data.get("direction") or "").strip()))
 
 
+def _still_running(queue_id):
+    """A force-cancelled item can still be inside the worker for a moment."""
+    return worker.current_item_id == queue_id
+
+
 def retry_item(queue_id):
     """Re-queue a failed or cancelled item, e.g. after solving the kinox captcha."""
+    if _still_running(queue_id):
+        return jsonify({"error": "The item is still stopping, try again shortly"}), 409
     if not db.requeue_item(queue_id):
         return jsonify({"error": "Item not found or not retryable"}), 400
     worker.ensure_started()
@@ -258,6 +267,8 @@ def retry_item(queue_id):
 
 def resume_failed(queue_id):
     """Homelab: download only the episodes that failed in this item again."""
+    if _still_running(queue_id):
+        return jsonify({"error": "The item is still stopping, try again shortly"}), 409
     count = db.requeue_failed_episodes(queue_id)
     if not count:
         return jsonify({"error": "Nothing failed in this item"}), 400

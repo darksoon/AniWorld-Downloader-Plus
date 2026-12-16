@@ -101,3 +101,43 @@ def test_resume_requeues_only_failed_episodes(client):
     item = db.get_queue_item(qid)
     assert item["status"] == "queued" and json.loads(item["episodes"]) == [eps[1]]
     assert client.post(f"/api/queue/{qid}/resume").status_code == 400
+
+
+def test_partial_item_counts_as_needing_attention(client):
+    eps = [f"https://s.to/serie/y/staffel-1/episode-{i}" for i in (1, 2)]
+    qid = client.post(
+        "/api/download",
+        json={"episodes": eps, "title": "Y", "series_url": "https://s.to/serie/y"},
+    ).get_json()["queue_id"]
+    db.update_queue_errors(qid, [{"url": eps[0], "error": "x"}])
+    db.set_queue_status(qid, "completed")
+    counts = db.queue_counts()
+    assert counts["failed"] == 1 and counts["completed"] == 0
+    items, total = db.get_queue_page(status="failed")
+    assert total == 1 and items[0]["id"] == qid
+
+
+def test_resume_on_failed_item_requeues_everything(client):
+    import json
+
+    eps = [f"https://s.to/serie/z/staffel-1/episode-{i}" for i in (1, 2, 3)]
+    qid = client.post(
+        "/api/download",
+        json={"episodes": eps, "title": "Z", "series_url": "https://s.to/serie/z"},
+    ).get_json()["queue_id"]
+    db.update_queue_errors(qid, [{"url": "", "error": "disk full"}])
+    db.set_queue_status(qid, "failed")
+    assert client.post(f"/api/queue/{qid}/resume").get_json()["queued"] == 3
+    assert json.loads(db.get_queue_item(qid)["episodes"]) == eps
+
+
+def test_resume_refused_while_worker_inside(client, monkeypatch):
+    from aniworld.web import worker
+
+    qid = _post(client, ["https://s.to/serie/x/staffel-1/episode-9"]).get_json()[
+        "queue_id"
+    ]
+    db.set_queue_status(qid, "cancelled")
+    monkeypatch.setattr(worker, "current_item_id", qid)
+    assert client.post(f"/api/queue/{qid}/resume").status_code == 409
+    assert client.post(f"/api/queue/{qid}/retry").status_code == 409

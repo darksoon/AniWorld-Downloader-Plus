@@ -58,7 +58,12 @@ def _claim_next():
     return item
 
 
+# Homelab: the item the worker is inside right now, also after a force cancel
+current_item_id = None
+
+
 def _run():
+    global current_item_id
     finished = 0
     while True:
         item = None
@@ -69,7 +74,11 @@ def _run():
                 finished = _after_item(None, finished)
                 time.sleep(IDLE_SECONDS)
                 continue
-            status = _process(item)
+            current_item_id = item["id"]
+            try:
+                status = _process(item)
+            finally:
+                current_item_id = None
         except Exception:
             logger.exception("Queue worker error")
             if item:
@@ -177,6 +186,9 @@ def _process(item):
         db.update_queue_errors(queue_id, [{"url": "", "error": no_room}])
         db.set_queue_status(queue_id, "failed")
         return "failed"
+    # Homelab: a run restarted after a crash or deploy must not keep the
+    # errors of the run before, they would mark it "partly failed"
+    db.update_queue_errors(queue_id, [])
     errors = []
     failed = []  # (index, entry) of episodes that failed on the first pass
 

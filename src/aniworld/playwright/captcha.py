@@ -583,6 +583,13 @@ def _solving(url):
         _captcha_lock.release()
 
 
+def _cap_for_web(timeout, session):
+    """No queue session in the web app means nobody can solve it: keep it short."""
+    if session is None and _web_mode:
+        return min(timeout, _web_captcha_timeout())
+    return timeout
+
+
 def _web_captcha_timeout():
     """Homelab: a captcha outside a download has no viewer and no push, nobody can
     solve it. Keep it short so it never blocks the download queue for minutes."""
@@ -671,8 +678,7 @@ def _solve(
         _solving(url) as session,
         _browser(url, offscreen=session is not None) as (context, page),
     ):
-        if session is None and _web_mode:
-            timeout = min(timeout, _web_captcha_timeout())
+        timeout = _cap_for_web(timeout, session)
         page.goto(url, wait_until="domcontentloaded", timeout=30000)
         submitted = False
         challenge_submitted = False
@@ -1018,7 +1024,7 @@ def _player_remember_token(context, host):
     )
 
 
-def _wait_for_player_login(context, page, host):
+def _wait_for_player_login(context, page, host, timeout=None):
     previous_token = _player_remember_token(context, host)
     response = page.goto(
         f"https://{host}/login", wait_until="domcontentloaded", timeout=30000
@@ -1033,7 +1039,7 @@ def _wait_for_player_login(context, page, host):
     ):
         return True
 
-    deadline = time.monotonic() + _captcha_timeout(120)
+    deadline = time.monotonic() + (timeout or _captcha_timeout(120))
     while time.monotonic() < deadline:
         if _player_login_destination(page.url, host):
             token = _player_remember_token(context, host)
@@ -1087,13 +1093,16 @@ def wait_for_player(url, provider, language, language_id):
             page,
         ),
     ):
-        if profile is not None and not _wait_for_player_login(context, page, host):
+        login_timeout = _cap_for_web(_captcha_timeout(120), session)
+        if profile is not None and not _wait_for_player_login(
+            context, page, host, login_timeout
+        ):
             raise _player_timeout(
                 url, f"Browser sign-in timed out for {host}.", hidden_cli
             )
         player_links, blocked = _track_player_navigation(page, url)
         page.goto(url, wait_until="domcontentloaded", timeout=30000)
-        deadline = time.monotonic() + _captcha_timeout(120)
+        deadline = time.monotonic() + _cap_for_web(_captcha_timeout(120), session)
         expected = (provider.lower(), language_id)
         auto_select = os.getenv("ANIWORLD_CAPTCHA_MANUAL", "0").strip() != "1"
         clicked = []
@@ -1249,6 +1258,7 @@ def playwright_get_hanime_manifest_token(url: str, timeout: int = 15) -> str:
         _solving(url) as session,
         _browser(url, offscreen=session is not None) as (context, page),
     ):
+        challenge_timeout = _cap_for_web(challenge_timeout, session)
 
         def capture(response):
             nonlocal token

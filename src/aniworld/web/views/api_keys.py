@@ -91,8 +91,19 @@ def health():
         except ValueError:
             pass
 
+    from ...playwright.captcha import captcha_holder
+
+    holder = captcha_holder()
+    if holder and holder.get("queue_id") is None:
+        import time as _time
+
+        held = _time.time() - holder.get("since", _time.time())
+        if held > 120:
+            problems.append(f"captcha browser held by a web request for {held:.0f} s")
+
     body = {
         "ok": not problems,
+        "captcha_holder": holder,
         "version": get_version(),
         "worker_alive": alive,
         "queue": db.queue_counts(),

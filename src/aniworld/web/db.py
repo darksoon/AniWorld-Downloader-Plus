@@ -578,8 +578,8 @@ _QUEUE_ORDER = (
 # Homelab: the queue page groups by what needs doing, so failures sit right
 # under the waiting downloads instead of somewhere among the finished ones.
 _QUEUE_SMART = (
-    "ORDER BY CASE status WHEN 'running' THEN 0 WHEN 'queued' THEN 1 "
-    "WHEN 'failed' THEN 2 ELSE 3 END, "
+    "ORDER BY CASE WHEN status = 'running' THEN 0 WHEN status = 'queued' THEN 1 "
+    "WHEN status = 'failed' OR (status = 'completed' AND COALESCE(errors, '') NOT IN ('', '[]')) THEN 2 ELSE 3 END, "
     "CASE WHEN status IN ('running', 'queued') THEN position END ASC, "
     "completed_at DESC, id DESC"
 )
@@ -625,7 +625,16 @@ def _queue_filter(status=None, search=None):
     clauses = []
     params = []
 
-    if status:
+    if status == "failed":
+        # Homelab: "completed" with failed episodes needs a hand too
+        clauses.append(
+            "(status = 'failed' OR (status = 'completed' AND COALESCE(errors, '') NOT IN ('', '[]')))"
+        )
+    elif status == "completed":
+        clauses.append(
+            "(status = 'completed' AND NOT (status = 'completed' AND COALESCE(errors, '') NOT IN ('', '[]')))"
+        )
+    elif status:
         wanted = _STATUS_GROUPS.get(status, (status,))
         clauses.append(f"status IN ({','.join('?' * len(wanted))})")
         params.extend(wanted)
@@ -673,10 +682,15 @@ def queue_counts():
         rows = conn.execute(
             "SELECT status, COUNT(*) AS n FROM download_queue GROUP BY status"
         ).fetchall()
+        partial = conn.execute(
+            "SELECT COUNT(*) FROM download_queue WHERE (status = 'completed' AND COALESCE(errors, '') NOT IN ('', '[]'))"
+        ).fetchone()[0]
 
     counts = {status: 0 for status in QUEUE_STATUSES}
     for row in rows:
         counts[row["status"]] = row["n"]
+    counts["completed"] -= partial
+    counts["failed"] += partial
     counts["active"] = counts["queued"] + counts["running"]
     counts["finished"] = counts["completed"] + counts["failed"] + counts["cancelled"]
     counts["all"] = counts["active"] + counts["finished"]
@@ -846,8 +860,10 @@ def requeue_item(queue_id):
 def requeue_failed_episodes(queue_id):
     """Homelab: re-queue only the episodes that failed in a finished item.
 
-    A season that ends "completed" with a few failed episodes keeps its id and
-    downloads just those again, the rest is already on disk.
+    Only a "completed" item ran through every episode, so only there the
+    failures are the whole rest. A failed or cancelled item may have stopped
+    part way (disk full, crash, cancel): it goes back whole, episodes already
+    on disk are skipped anyway. Returns how many episodes were queued.
     """
     with session() as conn:
         item = _row(
@@ -862,12 +878,18 @@ def requeue_failed_episodes(queue_id):
             episodes = json.loads(item["episodes"] or "[]")
         except ValueError:
             return 0
-        failed_urls = {e.get("url") for e in errors if isinstance(e, dict)}
-        retry = [
-            e
-            for e in episodes
-            if (e.get("url") if isinstance(e, dict) else e) in failed_urls
-        ]
+        if item["status"] == "completed":
+            failed_urls = {
+                str(e.get("url") or "").strip() for e in errors if isinstance(e, dict)
+            }
+            retry = [
+                e
+                for e in episodes
+                if str((e.get("url") if isinstance(e, dict) else e) or "").strip()
+                in failed_urls
+            ]
+        else:
+            retry = episodes
         if not retry:
             return 0
         conn.execute(

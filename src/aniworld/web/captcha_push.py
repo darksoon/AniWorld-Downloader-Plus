@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_ENV_FILE = "/etc/aniworld-fehler.env"
 # One push per queue item in this window, a season can hit several captchas
-REPEAT_SECONDS = 600
+REPEAT_SECONDS = 90
 _last_push = {}
 _last_lock = threading.Lock()
 
@@ -69,10 +69,12 @@ DELAY_SECONDS = 25
 _pending = {}
 
 
-def _fire(queue_id):
+def _fire(queue_id, timer=None):
     with _last_lock:
-        if _pending.pop(queue_id, None) is None:
+        current = _pending.get(queue_id)
+        if current is None or (timer is not None and current is not timer):
             return
+        del _pending[queue_id]
         now = time.monotonic()
         last = _last_push.get(queue_id)
         if last is not None and now - last < REPEAT_SECONDS:
@@ -88,7 +90,7 @@ def _fire(queue_id):
 
 def notify(queue_id):
     """Push after DELAY_SECONDS unless the captcha ended first. Never raises."""
-    timer = threading.Timer(DELAY_SECONDS, _fire, args=(queue_id,))
+    timer = threading.Timer(DELAY_SECONDS, lambda: _fire(queue_id, timer))
     timer.daemon = True
     with _last_lock:
         old = _pending.pop(queue_id, None)
