@@ -160,9 +160,14 @@
           episodes: data.episodes
         })
         : t("autosync.preview_nothing", "The next run would not queue anything.");
-      const rows = (data.results || []).slice().sort(
+      // Up-to-date series are already listed in the status above
+      const rows = (data.results || []).filter((r) => r.status !== "up-to-date").sort(
         (a, b) => (a.status === "would-queue" ? 0 : 1) - (b.status === "would-queue" ? 0 : 1)
       );
+      const fresh = (data.results || []).length - rows.length;
+      if (fresh) {
+        el("previewSummary").textContent += " " + t("autosync.preview_fresh", "{n} series are up to date.", { n: fresh });
+      }
       el("previewReport").innerHTML = rows
         .map((row) => {
           const labels = (row.labels || []).join(", ");

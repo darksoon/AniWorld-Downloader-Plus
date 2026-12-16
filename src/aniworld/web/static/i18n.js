@@ -441,6 +441,7 @@
       "autosync.preview_wait": "Frage die Seiten, was neu ist. Das kann eine halbe Minute dauern.",
       "autosync.preview_summary": "{series} Serien, {episodes} Folgen würden geladen. Eingereiht wurde nichts.",
       "autosync.preview_nothing": "Der nächste Lauf würde nichts laden.",
+      "autosync.preview_fresh": "{n} Serien sind aktuell.",
       "autosync.status.would_queue": "Würde laden",
       "autosync.how_title": "So funktioniert es",
       "autosync.how_1": "Nach deinem Zeitplan (standardmäßig einmal täglich) wird die Liste der neuesten Episoden von aniworld.to geladen.",
