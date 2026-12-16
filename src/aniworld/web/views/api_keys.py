@@ -77,8 +77,12 @@ def health():
         if low:
             problems.append(f"low disk space: {location['label']}")
 
+    from .. import queue_pause
+
+    held = queue_pause.blocked()
     running = db.get_running()
-    if running and running.get("started_at"):
+    # A paused queue keeps its item "running" for hours on purpose
+    if running and running.get("started_at") and not held:
         from datetime import UTC, datetime
 
         try:
@@ -104,6 +108,7 @@ def health():
     body = {
         "ok": not problems,
         "captcha_holder": holder,
+        "queue_pause": held,
         "version": get_version(),
         "worker_alive": alive,
         "queue": db.queue_counts(),

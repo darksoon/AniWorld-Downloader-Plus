@@ -46,7 +46,7 @@ def message(queue_id):
     return (
         f"🧩 Captcha bei {title}\n"
         "Der Download wartet darauf, nur wenige Minuten.\n"
-        f"Lösen: {base}/queue → „Captcha lösen“"
+        f"Direkt lösen: {base}/queue#captcha={queue_id}"
     )
 
 

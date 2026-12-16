@@ -9,6 +9,26 @@
     <button class="btn btn-ghost" id="clearCompletedBtn" data-i18n="queue.clear_finished">Clear finished</button>
   </div>
 
+  {# Homelab: pause by hand, daily time window, throttle back-off #}
+  <div class="queue-pause" id="queuePause" hidden>
+    <div class="queue-pause-main">
+      <span class="queue-pause-text" id="pauseText" role="status"></span>
+      <button type="button" class="btn btn-secondary" id="pauseToggleBtn"></button>
+    </div>
+    <details class="queue-window" id="pauseWindow">
+      <summary data-i18n="queue.window.title">Download window</summary>
+      <div class="queue-window-row">
+        <label><span data-i18n="queue.window.from">From</span>
+          <input type="time" id="windowFrom" /></label>
+        <label><span data-i18n="queue.window.to">to</span>
+          <input type="time" id="windowTo" /></label>
+        <button type="button" class="btn btn-secondary" id="windowSaveBtn" data-i18n="common.save">Save</button>
+        <button type="button" class="btn btn-ghost" id="windowOffBtn" data-i18n="queue.window.off">Always</button>
+      </div>
+      <p class="queue-window-hint" data-i18n="queue.window.hint">Downloads only start inside this window. Empty means around the clock.</p>
+    </details>
+  </div>
+
   <div class="queue-controls">
     <div class="filter-chips" id="queueFilters">
       <button type="button" class="chip is-active" data-status="">

@@ -32,6 +32,7 @@
   const state = { status: "", q: "", sort: "smart", page: 0 };
   let total = 0;
   let timer = null;
+  let pauseState = null;
   let inFlight = false;
   let loaded = false;
 
@@ -261,7 +262,9 @@
             .replace("{ok}", Math.max(0, (item.total_episodes || 0) - errorCount(item)))
             .replace("{total}", item.total_episodes || 0)
             .replace("{failed}", errorCount(item))
-        : statusLabel(item.status);
+        : item.status === "running" && pauseState && pauseState.blocked
+          ? t("queue.status.paused", "Paused")
+          : statusLabel(item.status);
 
     const hero = item.status === "running";
     const poster = hero
@@ -359,6 +362,7 @@
     return JSON.stringify([
       item.title,
       item.status,
+      item.status === "running" && Boolean(pauseState && pauseState.blocked),
       isStopping(item),
       item.errors,
       item.captcha_url || "",
@@ -511,8 +515,11 @@
         return refresh();
       }
 
+      pauseState = data.pause || null;
       render(data.items || [], data.ffmpeg_progress || {});
       paintControls(data.counts);
+      paintPause();
+      openCaptchaFromLink(data.items || []);
       loaded = true;
     } catch (error) {
       // Keep whatever is already on screen; only a first load has nothing to
@@ -680,6 +687,111 @@
       showToast(error.message);
     }
   });
+
+  /* ===== Homelab: pause button, time window, throttle back-off ===== */
+  const pauseBox = document.getElementById("queuePause");
+  const pauseText = document.getElementById("pauseText");
+  const pauseToggleBtn = document.getElementById("pauseToggleBtn");
+  const windowFrom = document.getElementById("windowFrom");
+  const windowTo = document.getElementById("windowTo");
+  let windowTouched = false;
+
+  function clock(seconds) {
+    const date = new Date(seconds * 1000);
+    const time = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const sameDay = date.toDateString() === new Date().toDateString();
+    return sameDay
+      ? time
+      : `${date.toLocaleDateString([], { weekday: "short" })} ${time}`;
+  }
+
+  function paintPause() {
+    if (!pauseBox || !pauseState) return;
+    pauseBox.hidden = false;
+    const blocked = pauseState.blocked;
+    let text = "";
+    if (!blocked) {
+      text = pauseState.window
+        ? t("queue.pause.window_open", "Downloads run, window {window}").replace(
+            "{window}",
+            pauseState.window.replace("-", "–")
+          )
+        : t("queue.pause.running", "Downloads run");
+    } else if (blocked.reason === "manual") {
+      text = t("queue.pause.manual", "Paused by you");
+    } else if (blocked.reason === "throttle") {
+      text = t("queue.pause.throttle", "The site is throttling, paused until {time}").replace(
+        "{time}",
+        clock(blocked.until)
+      );
+    } else {
+      text = t("queue.pause.window", "Outside the download window, continues at {time}").replace(
+        "{time}",
+        clock(blocked.until)
+      );
+    }
+    pauseText.textContent = text;
+    pauseBox.classList.toggle("is-paused", Boolean(blocked));
+    pauseToggleBtn.textContent = blocked
+      ? t("queue.pause.resume", "Download now")
+      : t("queue.pause.pause", "Pause");
+    pauseToggleBtn.dataset.mode = blocked ? "run" : "pause";
+    if (!windowTouched) {
+      const [from, to] = (pauseState.window || "-").split("-");
+      windowFrom.value = from || "";
+      windowTo.value = to || "";
+    }
+  }
+
+  async function sendPause(body) {
+    try {
+      pauseState = await apiSend("/api/queue/pause", "POST", body);
+      windowTouched = false;
+      paintPause();
+      refresh();
+    } catch (error) {
+      showToast(error.message);
+    }
+  }
+
+  if (pauseBox) {
+    pauseToggleBtn.addEventListener("click", () =>
+      sendPause(pauseToggleBtn.dataset.mode === "run" ? { run_now: true } : { paused: true })
+    );
+    [windowFrom, windowTo].forEach((input) =>
+      input.addEventListener("input", () => {
+        windowTouched = true;
+      })
+    );
+    document.getElementById("windowSaveBtn").addEventListener("click", () => {
+      if (!windowFrom.value || !windowTo.value || windowFrom.value === windowTo.value) {
+        showToast(t("queue.window.invalid", "Pick two different times"));
+        return;
+      }
+      sendPause({ window: `${windowFrom.value}-${windowTo.value}` });
+    });
+    document.getElementById("windowOffBtn").addEventListener("click", () => sendPause({ window: "" }));
+  }
+
+  /* A captcha push links to /queue#captcha=<id>: open the viewer right away */
+  let captchaLinkDone = false;
+  function openCaptchaFromLink(items) {
+    if (captchaLinkDone) return;
+    const match = /^#captcha=(\d+)$/.exec(window.location.hash);
+    if (!match) {
+      captchaLinkDone = true;
+      return;
+    }
+    captchaLinkDone = true;
+    const id = Number(match[1]);
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+    const item = items.find((entry) => entry.id === id);
+    if (item && item.status === "running" && item.captcha_url) {
+      openCaptcha(id);
+    } else {
+      showToast(t("queue.captcha_gone", "This captcha is no longer open"));
+    }
+  }
 
   // Replaces the badge-only refresh from queue-badge.js while this page is up
   window.refreshQueue = refresh;

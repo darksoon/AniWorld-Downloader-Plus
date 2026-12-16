@@ -10,7 +10,7 @@ import time
 
 from ..logger import get_logger
 from ..providers import normalize_url, resolve_provider
-from . import db, disk_guard, history, paths, webhook
+from . import db, disk_guard, history, paths, queue_pause, webhook
 from .media import mangafire_format
 
 logger = get_logger(__name__)
@@ -58,6 +58,8 @@ def _claim_next():
     return item
 
 
+_PAUSE_POLL = 2  # seconds between looks at the pause state
+
 # Homelab: the item the worker is inside right now, also after a force cancel
 current_item_id = None
 
@@ -69,7 +71,8 @@ def _run():
         item = None
         status = None
         try:
-            item = _claim_next()
+            # Homelab: paused by hand, by the time window or after throttling
+            item = None if queue_pause.blocked() else _claim_next()
             if not item:
                 finished = _after_item(None, finished)
                 time.sleep(IDLE_SECONDS)
@@ -191,6 +194,7 @@ def _process(item):
     db.update_queue_errors(queue_id, [])
     errors = []
     failed = []  # (index, entry) of episodes that failed on the first pass
+    last_error = []  # text of the failure of the episode just attempted
 
     def attempt(index, entry, *, last_try, shown=None):
         """Download one episode. True on success; records the failure if final."""
@@ -237,6 +241,7 @@ def _process(item):
             return True
         except Exception as exc:
             captcha._local.queue_id = None
+            last_error.append(str(exc))
             # A force cancel kills the download on purpose. Whatever it raised
             # on the way down is the cancel, not a failure worth showing.
             if db.cancel_flags(queue_id)[1]:
@@ -283,11 +288,41 @@ def _process(item):
     # A dropped connection or a hoster hiccup usually passes, so an episode
     # that fails gets one more try once the rest is done instead of being lost
     # in a queue item that still reads "completed".
+    def wait_while_paused():
+        """Homelab: hold between episodes while the queue is paused. A cancel
+        still gets through, stop_if_cancelled runs right after."""
+        while queue_pause.blocked() and not db.cancel_flags(queue_id)[0]:
+            time.sleep(_PAUSE_POLL)
+
     retry = True
+    throttled = 0  # throttled episodes in a row
+    pauses = 0  # throttle pauses taken in this item
     for index, entry in enumerate(entries):
+        wait_while_paused()
+        status = stop_if_cancelled(index - 1) if db.cancel_flags(queue_id)[0] else None
+        if status:
+            return status
+        last_error.clear()
         ok = attempt(index, entry, last_try=not retry)
         if not ok and retry and not db.cancel_flags(queue_id)[0]:
             failed.append((index, entry))
+        # Homelab: a site that throttles fails episode after episode. Back off
+        # instead of burning through the rest of the season.
+        if not ok and queue_pause.is_throttle_error(" ".join(last_error)):
+            throttled += 1
+            if throttled >= queue_pause.THROTTLE_STREAK and pauses < len(
+                queue_pause.THROTTLE_STEPS
+            ):
+                seconds = queue_pause.throttle(pauses, item.get("title") or "")
+                pauses += 1
+                throttled = 0
+                logger.warning(
+                    "Queue item %s looks throttled, pausing the queue for %d min",
+                    queue_id,
+                    seconds // 60,
+                )
+        else:
+            throttled = 0
         status = stop_if_cancelled(index)
         if status:
             return status
@@ -295,6 +330,7 @@ def _process(item):
     if failed:
         time.sleep(_RETRY_PAUSE)
         for index, entry in failed:
+            wait_while_paused()
             attempt(index, entry, last_try=True, shown=len(entries) - 1)
             status = stop_if_cancelled(len(entries) - 1)
             if status:

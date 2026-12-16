@@ -5,7 +5,7 @@ import threading
 from flask import Response, jsonify, request
 
 from ...logger import get_logger
-from .. import db, worker
+from .. import db, queue_pause, worker
 from ..media import SELF_HOSTED_LANGUAGES, mangafire_format
 from ..settings_store import english_sub_disabled
 
@@ -30,6 +30,8 @@ def register(bp):
     bp.add_url_rule(
         "/queue/<int:queue_id>/retry", view_func=retry_item, methods=["POST"]
     )
+    bp.add_url_rule("/queue/pause", view_func=pause_state)
+    bp.add_url_rule("/queue/pause", view_func=pause_update, methods=["POST"])
     bp.add_url_rule(
         "/queue/<int:queue_id>/resume",
         view_func=resume_failed,
@@ -200,6 +202,7 @@ def list_queue():
     return jsonify(
         {
             "items": items,
+            "pause": queue_pause.state(),
             "total": total,
             "limit": limit,
             "offset": offset,
@@ -274,6 +277,28 @@ def resume_failed(queue_id):
         return jsonify({"error": "Nothing failed in this item"}), 400
     worker.ensure_started()
     return jsonify({"ok": True, "queued": count})
+
+
+def pause_state():
+    """Homelab: is the queue held back, why and until when."""
+    return jsonify(queue_pause.state())
+
+
+def pause_update():
+    """Homelab: {"paused": bool} for the button, {"window": "HH:MM-HH:MM"|""} for
+    the daily window, {"run_now": true} to lift every pause for now."""
+    data = request.get_json(silent=True) or {}
+    if "window" in data:
+        window = data.get("window")
+        if not isinstance(window, str) or not queue_pause.valid_window(window.strip()):
+            return jsonify({"error": "window must be HH:MM-HH:MM or empty"}), 400
+        queue_pause.set_window(window.strip())
+    if "paused" in data:
+        queue_pause.set_paused(bool(data.get("paused")))
+    if data.get("run_now"):
+        queue_pause.run_now()
+    worker.ensure_started()
+    return jsonify(queue_pause.state())
 
 
 def clear_completed():

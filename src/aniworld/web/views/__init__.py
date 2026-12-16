@@ -54,6 +54,7 @@ ADMIN_ENDPOINTS = {
     "api.set_exclusion_state",
     "api.autosync_preview",
     "api.library_notify_toggle",
+    "api.pause_update",
     "api.list_api_keys",
     "api.create_api_key",
     "api.delete_api_key",
