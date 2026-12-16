@@ -263,6 +263,10 @@ _MIGRATIONS = {
         "cancel_requested": "INTEGER NOT NULL DEFAULT 0",
         "force_cancelled": "INTEGER NOT NULL DEFAULT 0",
         "started_at": "TEXT",
+        # Homelab: episodes waiting for a captcha nobody solved in time. A
+        # parked item stays "queued" but the worker leaves it alone.
+        "parked": "INTEGER NOT NULL DEFAULT 0",
+        "parked_from": "INTEGER",
     },
 }
 
@@ -578,8 +582,9 @@ _QUEUE_ORDER = (
 # Homelab: the queue page groups by what needs doing, so failures sit right
 # under the waiting downloads instead of somewhere among the finished ones.
 _QUEUE_SMART = (
-    "ORDER BY CASE WHEN status = 'running' THEN 0 WHEN status = 'queued' THEN 1 "
-    "WHEN status = 'failed' OR (status = 'completed' AND COALESCE(errors, '') NOT IN ('', '[]')) THEN 2 ELSE 3 END, "
+    "ORDER BY CASE WHEN status = 'running' THEN 0 "
+    "WHEN status = 'queued' AND parked = 0 THEN 1 "
+    "WHEN status = 'failed' OR (status = 'queued' AND parked = 1) OR (status = 'completed' AND COALESCE(errors, '') NOT IN ('', '[]')) THEN 2 ELSE 3 END, "
     "CASE WHEN status IN ('running', 'queued') THEN position END ASC, "
     "completed_at DESC, id DESC"
 )
@@ -616,7 +621,7 @@ _QUEUE_SLIM_COLUMNS = (
     "id, title, series_url, total_episodes, language, provider, username, status, "
     "position, current_episode, current_url, errors, custom_path_id, source, "
     "captcha_url, discord_user_id, cancel_requested, force_cancelled, "
-    "created_at, started_at, completed_at"
+    "created_at, started_at, completed_at, parked, parked_from"
 )
 
 
@@ -626,10 +631,17 @@ def _queue_filter(status=None, search=None):
     params = []
 
     if status == "failed":
-        # Homelab: "completed" with failed episodes needs a hand too
+        # Homelab: "completed" with failed episodes and parked captcha
+        # episodes need a hand too
         clauses.append(
-            "(status = 'failed' OR (status = 'completed' AND COALESCE(errors, '') NOT IN ('', '[]')))"
+            "(status = 'failed' OR (status = 'queued' AND parked = 1) OR (status = 'completed' AND COALESCE(errors, '') NOT IN ('', '[]')))"
         )
+    elif status in ("queued", "active"):
+        wanted = _STATUS_GROUPS.get(status, (status,))
+        clauses.append(
+            f"(status IN ({','.join('?' * len(wanted))}) AND NOT (status = 'queued' AND parked = 1))"
+        )
+        params.extend(wanted)
     elif status == "completed":
         clauses.append(
             "(status = 'completed' AND NOT (status = 'completed' AND COALESCE(errors, '') NOT IN ('', '[]')))"
@@ -686,15 +698,44 @@ def queue_counts():
             "SELECT COUNT(*) FROM download_queue WHERE (status = 'completed' AND COALESCE(errors, '') NOT IN ('', '[]'))"
         ).fetchone()[0]
 
+        parked = conn.execute(
+            "SELECT COUNT(*) FROM download_queue WHERE (status = 'queued' AND parked = 1)"
+        ).fetchone()[0]
+
     counts = {status: 0 for status in QUEUE_STATUSES}
     for row in rows:
         counts[row["status"]] = row["n"]
     counts["completed"] -= partial
-    counts["failed"] += partial
+    counts["queued"] -= parked
+    counts["failed"] += partial + parked
+    counts["parked"] = parked
     counts["active"] = counts["queued"] + counts["running"]
     counts["finished"] = counts["completed"] + counts["failed"] + counts["cancelled"]
     counts["all"] = counts["active"] + counts["finished"]
     return counts
+
+
+def episode_url_active(url):
+    """Homelab: whether any queued or running item still holds this episode."""
+    from ..providers import normalize_url
+
+    target = normalize_url(url or "")
+    if not target:
+        return False
+    with session() as conn:
+        rows = conn.execute(
+            "SELECT episodes FROM download_queue WHERE status IN ('queued', 'running')"
+        ).fetchall()
+    for row in rows:
+        try:
+            items = json.loads(row[0] or "[]")
+        except ValueError:
+            continue
+        for entry in items if isinstance(items, list) else []:
+            entry_url = entry.get("url") if isinstance(entry, dict) else entry
+            if normalize_url(str(entry_url or "")) == target:
+                return True
+    return False
 
 
 def is_series_queued_or_running(series_url):
@@ -741,7 +782,7 @@ def get_next_queued():
     with session() as conn:
         return _row(
             conn,
-            "SELECT * FROM download_queue WHERE status = 'queued' "
+            "SELECT * FROM download_queue WHERE status = 'queued' AND parked = 0 "
             "ORDER BY position ASC, id ASC LIMIT 1",
         )
 
@@ -798,7 +839,8 @@ def cancel_queue_item(queue_id, force=False):
         if item["status"] == "queued":
             conn.execute(
                 "UPDATE download_queue SET status = 'cancelled', cancel_requested = 1, "
-                "force_cancelled = ?, completed_at = datetime('now') WHERE id = ?",
+                "parked = 0, force_cancelled = ?, completed_at = datetime('now') "
+                "WHERE id = ?",
                 (1 if force else 0, queue_id),
             )
         elif force:
@@ -851,10 +893,71 @@ def requeue_item(queue_id):
             "UPDATE download_queue SET status = 'queued', errors = '[]', "
             "current_episode = 0, current_url = NULL, started_at = NULL, "
             "completed_at = NULL, cancel_requested = 0, force_cancelled = 0, "
-            "captcha_url = NULL WHERE id = ?",
+            "captcha_url = NULL, parked = 0 WHERE id = ?",
             (queue_id,),
         )
     return True
+
+
+def park_episodes(item, entries, whole_item=False):
+    """Homelab: set episodes aside that wait for a captcha nobody solved.
+
+    With ``whole_item`` the item itself becomes the parked one (nothing else
+    in it was downloaded). Otherwise a new parked item is created and the
+    original keeps the rest. Returns the id of the parked item.
+    """
+    if whole_item:
+        with session() as conn:
+            conn.execute(
+                "UPDATE download_queue SET status = 'queued', parked = 1, "
+                "episodes = ?, total_episodes = ?, errors = '[]', "
+                "current_episode = 0, current_url = NULL, started_at = NULL, "
+                "completed_at = NULL, captcha_url = NULL WHERE id = ?",
+                (json.dumps(entries), len(entries), item["id"]),
+            )
+        return item["id"]
+    parked_id = add_to_queue(
+        title=item["title"],
+        series_url=item.get("series_url") or "",
+        episodes=entries,
+        language=item["language"],
+        provider=item["provider"],
+        username=item.get("username"),
+        custom_path_id=item.get("custom_path_id"),
+        source=item.get("source") or "manual",
+        discord_user_id=item.get("discord_user_id"),
+    )
+    with session() as conn:
+        conn.execute(
+            "UPDATE download_queue SET parked = 1, parked_from = ? WHERE id = ?",
+            (item["id"], parked_id),
+        )
+    return parked_id
+
+
+def shrink_queue_item(queue_id, entries):
+    """Homelab: the item keeps only these episodes (the rest was parked)."""
+    with session() as conn:
+        conn.execute(
+            "UPDATE download_queue SET episodes = ?, total_episodes = ? WHERE id = ?",
+            (json.dumps(entries), len(entries), queue_id),
+        )
+
+
+def unpark_item(queue_id):
+    """Homelab: a parked item goes to the front of the queue. False if it is
+    not parked (any more)."""
+    with session() as conn:
+        row = conn.execute(
+            "SELECT MIN(position) FROM download_queue WHERE status = 'queued'"
+        ).fetchone()
+        front = (row[0] if row and row[0] is not None else 1) - 1
+        cur = conn.execute(
+            "UPDATE download_queue SET parked = 0, position = ? "
+            "WHERE id = ? AND status = 'queued' AND parked = 1",
+            (front, queue_id),
+        )
+        return cur.rowcount > 0
 
 
 def requeue_failed_episodes(queue_id):
@@ -896,8 +999,8 @@ def requeue_failed_episodes(queue_id):
             "UPDATE download_queue SET status = 'queued', episodes = ?, "
             "total_episodes = ?, errors = '[]', current_episode = 0, "
             "current_url = NULL, started_at = NULL, completed_at = NULL, "
-            "cancel_requested = 0, force_cancelled = 0, captcha_url = NULL "
-            "WHERE id = ?",
+            "cancel_requested = 0, force_cancelled = 0, captcha_url = NULL, "
+            "parked = 0 WHERE id = ?",
             (json.dumps(retry), len(retry), queue_id),
         )
     return len(retry)

@@ -30,6 +30,9 @@ def register(bp):
     bp.add_url_rule(
         "/queue/<int:queue_id>/retry", view_func=retry_item, methods=["POST"]
     )
+    bp.add_url_rule(
+        "/queue/<int:queue_id>/unpark", view_func=unpark_item, methods=["POST"]
+    )
     bp.add_url_rule("/queue/pause", view_func=pause_state)
     bp.add_url_rule("/queue/pause", view_func=pause_update, methods=["POST"])
     bp.add_url_rule(
@@ -277,6 +280,14 @@ def resume_failed(queue_id):
         return jsonify({"error": "Nothing failed in this item"}), 400
     worker.ensure_started()
     return jsonify({"ok": True, "queued": count})
+
+
+def unpark_item(queue_id):
+    """Homelab: someone is there to solve the captcha, run the parked item next."""
+    if not db.unpark_item(queue_id):
+        return jsonify({"error": "This item is not parked"}), 400
+    worker.ensure_started()
+    return jsonify({"ok": True})
 
 
 def pause_state():

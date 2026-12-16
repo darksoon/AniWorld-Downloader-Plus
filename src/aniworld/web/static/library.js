@@ -438,14 +438,32 @@
       data-folder="${esc(row.folder)}" data-where="${esc(row.where || "")}" aria-expanded="${open}">⚠ ${parts.join(" · ")} ${open ? "▴" : "▾"}</a>`;
   }
 
-  function fileLine(row, item, note) {
+  /* Homelab icons (drawn for this build), inline so they take the text colour */
+  const SVG = (body) =>
+    `<svg class="mf-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  const ICON = {
+    downloadAll: SVG(
+      '<path d="m12 3 8 4-8 4-8-4 8-4Z"/><path d="m4 11 8 4 8-4"/><path d="m4 15 8 4 8-4"/><line x1="12" y1="8" x2="12" y2="13"/><polyline points="9 11 12 14 15 11"/>'
+    ),
+    repair: SVG(
+      '<path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5"/><path d="M13 3v5h5"/><path d="M13 3 18 8"/><path d="M20 14a5 5 0 0 0-8.5-3.5"/><polyline points="11 8 11 11 14 11"/><path d="M12 17a5 5 0 0 0 8.5 3.5"/><polyline points="21 23 21 20 18 20"/>'
+    ),
+  };
+
+  function fileLine(row, item, note, repairable) {
     if (!item || typeof item.file !== "string") return "";
+    const repair = repairable
+      ? `<button type="button" class="btn btn-ghost btn-xs" data-action="file-repair"
+          data-folder="${esc(row.folder)}" data-where="${esc(row.where || "")}"
+          data-file="${esc(item.file)}" title="${esc(t("library.file_repair_hint", "Downloads the episode again. The old file is only removed once the new one reads fine."))}">${ICON.repair} ${t("library.file_repair", "Download again")}</button>`
+      : "";
     return `<div class="check-problem">
         <span class="check-problem-file" title="${esc(item.file)}">${esc(item.file.split("/").pop())}</span>
         <span class="check-problem-note">${esc([note, fileFacts(item)].filter(Boolean).join(" · "))}</span>
         <button type="button" class="btn btn-ghost btn-xs" data-action="file-delete"
           data-folder="${esc(row.folder)}" data-where="${esc(row.where || "")}"
           data-file="${esc(item.file)}">${t("library.file_delete", "Delete")}</button>
+        ${repair}
       </div>`;
   }
 
@@ -455,7 +473,7 @@
     const lines = problems.map((p) => {
       if (p.kind === "broken") {
         const why = (PROBLEM_REASONS[p.reason] || (() => p.reason))();
-        return `<div class="check-problem-group"><strong>${esc(p.episode)}</strong>${fileLine(row, p, why)}</div>`;
+        return `<div class="check-problem-group"><strong>${esc(p.episode)}</strong>${fileLine(row, p, why, Boolean(row.series_url))}</div>`;
       }
       return `<div class="check-problem-group"><strong>${esc(p.episode)}</strong> ${esc(
         t("library.file_twice", "twice")
@@ -712,12 +730,38 @@
           }</button>`
         : "");
 
+    // Homelab: queue everything, repairs in progress, automatic repair switch
+    const repairs = (state.repairs || []).length;
+    const tools =
+      `<div class="check-tools">` +
+      (report.missing_episodes
+        ? `<button type="button" class="btn btn-secondary btn-xs" data-action="queue-all">${ICON.downloadAll} ${t(
+            "library.queue_all",
+            "Download everything missing ({n})"
+          ).replace("{n}", report.missing_episodes)}</button>`
+        : "") +
+      `<button type="button" class="btn btn-ghost btn-xs" data-action="auto-repair" data-on="${state.auto_repair ? "1" : "0"}" title="${esc(
+        t(
+          "library.auto_repair_hint",
+          "After each check, files that cannot be read are downloaded again. The old file stays until the new one reads fine."
+        )
+      )}">${ICON.repair} ${
+        state.auto_repair
+          ? t("library.auto_repair_on", "Broken files: reload automatically")
+          : t("library.auto_repair_off", "Broken files: only show")
+      }</button>` +
+      (repairs
+        ? `<span class="check-tools-note">${t("library.repairs_pending", "{n} file(s) are being downloaded again").replace("{n}", repairs)}</span>`
+        : "") +
+      `</div>`;
+
     if (!rows.length) {
-      checkReport.innerHTML = `<div class="empty-state">${t("library.check_all_complete", "Every matched title is complete.")}</div>${toggle}`;
+      checkReport.innerHTML = `${tools}<div class="empty-state">${t("library.check_all_complete", "Every matched title is complete.")}</div>${toggle}`;
       return;
     }
 
     checkReport.innerHTML =
+      tools +
       rows
         .map((row) => {
           const cls = CHECK_STATUS_CLASS[row.status] || "status-queued";
@@ -861,6 +905,40 @@
         return;
       }
     }
+    if (action === "file-repair") {
+      const name = el.dataset.file.split("/").pop();
+      const question = t(
+        "library.file_repair_confirm",
+        "Download {file} again? The old file is kept until the new one reads fine."
+      ).replace("{file}", name);
+      if (!window.confirm(question)) return;
+    }
+    if (action === "queue-all") {
+      el.disabled = true;
+      let overview;
+      try {
+        overview = await apiFetch("/api/library/queue-all-missing");
+      } catch (error) {
+        showToast(error.message);
+        el.disabled = false;
+        return;
+      }
+      el.disabled = false;
+      const titles = overview.titles || [];
+      if (!titles.length) {
+        showToast(t("library.queue_all_none", "Nothing is missing"));
+        return;
+      }
+      const lines = titles.slice(0, 12).map((entry) => `• ${entry.title}: ${entry.missing}`);
+      if (titles.length > 12) lines.push(`… +${titles.length - 12}`);
+      const question =
+        t("library.queue_all_confirm", "Queue {n} episode(s) from {m} series?")
+          .replace("{n}", overview.episodes)
+          .replace("{m}", titles.length) +
+        "\n\n" +
+        lines.join("\n");
+      if (!window.confirm(question)) return;
+    }
     if (action === "episodes-toggle") {
       const folder = el.dataset.folder;
       if (openEpisodes.has(folder)) openEpisodes.delete(folder);
@@ -941,6 +1019,35 @@
         matchText.delete(el.dataset.folder);
         matchHits.delete(el.dataset.folder);
         showToast(t("library.match_saved", "Matched"));
+      } else if (action === "file-repair") {
+        const res = await apiSend("/api/library/file/repair", "POST", {
+          folder: el.dataset.folder,
+          where: el.dataset.where,
+          file: el.dataset.file,
+        });
+        showToast(
+          t("library.file_repair_started", "{episode} is being downloaded again").replace(
+            "{episode}",
+            res.episode || ""
+          )
+        );
+      } else if (action === "auto-repair") {
+        const enabled = el.dataset.on !== "1";
+        await apiSend("/api/library/auto-repair", "POST", { enabled });
+        showToast(
+          enabled
+            ? t("library.auto_repair_now_on", "Broken files are downloaded again after each check")
+            : t("library.auto_repair_now_off", "Broken files are only shown")
+        );
+      } else if (action === "queue-all") {
+        const res = await apiSend("/api/library/queue-all-missing", "POST", {}, { timeoutMs: 300000 });
+        showToast(
+          res.queued
+            ? t("library.queue_all_done", "{n} episode(s) from {m} series queued")
+                .replace("{n}", res.queued)
+                .replace("{m}", res.titles)
+            : t("library.queue_all_nothing", "Nothing new was queued")
+        );
       } else if (action === "file-delete") {
         await apiSend("/api/library/file/delete", "POST", {
           folder: el.dataset.folder,

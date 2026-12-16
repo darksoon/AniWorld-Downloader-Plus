@@ -39,6 +39,19 @@ def register(bp):
     bp.add_url_rule(
         "/library/queue-missing", view_func=library_queue_missing, methods=["POST"]
     )
+    # Homelab
+    bp.add_url_rule("/library/queue-all-missing", view_func=library_missing_overview)
+    bp.add_url_rule(
+        "/library/queue-all-missing",
+        view_func=library_queue_all_missing,
+        methods=["POST"],
+    )
+    bp.add_url_rule(
+        "/library/file/repair", view_func=library_file_repair, methods=["POST"]
+    )
+    bp.add_url_rule(
+        "/library/auto-repair", view_func=library_auto_repair, methods=["POST"]
+    )
 
 
 def _guard():
@@ -239,6 +252,56 @@ def library_file_delete():
     except OSError as exc:
         return jsonify({"error": f"Could not delete: {exc.strerror or exc}"}), 500
     return jsonify({"ok": True, "deleted": path})
+
+
+def library_file_repair():
+    """Homelab: download one file again that the check reported as broken."""
+    _guard()
+    if not _sent_as_json():
+        return jsonify({"error": "Send JSON"}), 415
+    data = _json_body()
+    folder = _text(data, "folder")
+    name = data.get("file") if isinstance(data.get("file"), str) else ""
+    if not folder or not name:
+        return jsonify({"error": "folder and file are required"}), 400
+    try:
+        result = completeness.repair_reported_file(folder, _text(data, "where"), name)
+    except completeness.StaleReport as exc:
+        return jsonify({"error": str(exc)}), 409
+    except LookupError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except OSError as exc:
+        return jsonify(
+            {"error": f"Could not move the file: {exc.strerror or exc}"}
+        ), 500
+    except Exception as exc:  # network or parser trouble on the series page
+        return jsonify({"error": f"Could not load the series: {exc}"}), 502
+    return jsonify({"ok": True, **result})
+
+
+def library_auto_repair():
+    """Homelab: switch the automatic re-download of broken files on or off."""
+    _guard()
+    data = _json_body()
+    completeness.set_auto_repair(bool(data.get("enabled")))
+    return jsonify({"ok": True, "auto_repair": completeness.auto_repair_enabled()})
+
+
+def library_missing_overview():
+    """Homelab: what "queue everything missing" would queue."""
+    _guard()
+    return jsonify(completeness.missing_overview())
+
+
+def library_queue_all_missing():
+    """Homelab: queue the missing episodes of every title in the report."""
+    _guard()
+    if completeness.is_running():
+        return jsonify({"error": "A check is running, try again when it is done"}), 409
+    try:
+        return jsonify({"ok": True, **completeness.queue_all_missing()})
+    except RuntimeError as exc:
+        return jsonify({"error": str(exc)}), 409
 
 
 def library_match():

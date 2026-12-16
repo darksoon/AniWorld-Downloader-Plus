@@ -753,3 +753,23 @@ button.sidebar-category {
   min-height: 40px;
 }
 .queue-window-hint { margin: 8px 0 0; font-size: 0.8rem; color: var(--text-muted); }
+
+/* Parked captcha episodes, homelab icons, empty queue */
+.mf-ico { width: 16px; height: 16px; vertical-align: -3px; flex: none; }
+.status-pill.status-parked { background: var(--warning-bg); color: var(--warning); }
+.queue-parked-note { margin: 8px 0 0; font-size: 0.82rem; color: var(--text-muted); }
+.empty-state .empty-art {
+  display: block;
+  width: 180px;
+  max-width: 60%;
+  margin: 0 auto 8px;
+  opacity: 0.5;
+  filter: invert(1);
+}
+html[data-theme="light"] .empty-state .empty-art { filter: none; }
+
+/* Check tools row (homelab): queue everything, automatic repair */
+.check-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.check-tools .btn { display: inline-flex; align-items: center; gap: 6px; }
+.check-tools-note { font-size: 0.82rem; color: var(--text-muted); }
+.check-problem .btn { display: inline-flex; align-items: center; gap: 4px; }

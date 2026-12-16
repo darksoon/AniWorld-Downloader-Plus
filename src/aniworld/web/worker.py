@@ -59,6 +59,19 @@ def _claim_next():
 
 
 _PAUSE_POLL = 2  # seconds between looks at the pause state
+_CAPTCHA_STREAK = 2  # unsolved captchas in a row before the rest is parked
+_CAPTCHA_MARKS = (
+    "player verification timed out",
+    "captcha timed out",
+    "sign-in timed out",
+)
+
+
+def _captcha_unsolved(error):
+    """A captcha was shown and nobody solved it before the time ran out."""
+    low = str(error or "").lower()
+    return any(mark in low for mark in _CAPTCHA_MARKS)
+
 
 # Homelab: the item the worker is inside right now, also after a force cancel
 current_item_id = None
@@ -82,6 +95,7 @@ def _run():
                 status = _process(item)
             finally:
                 current_item_id = None
+            _settle_repairs()
         except Exception:
             logger.exception("Queue worker error")
             if item:
@@ -91,6 +105,16 @@ def _run():
                     pass
             time.sleep(IDLE_SECONDS)
         finished = _after_item(status, finished)
+
+
+def _settle_repairs():
+    """Homelab: a broken file that was downloaded again gets settled now."""
+    try:
+        from . import completeness
+
+        completeness.settle_repairs()
+    except Exception:
+        logger.exception("Could not settle file repairs")
 
 
 def _after_item(status, finished):
@@ -195,6 +219,7 @@ def _process(item):
     errors = []
     failed = []  # (index, entry) of episodes that failed on the first pass
     last_error = []  # text of the failure of the episode just attempted
+    parked = {}  # index -> entry: a captcha nobody solved, set aside
 
     def attempt(index, entry, *, last_try, shown=None):
         """Download one episode. True on success; records the failure if final."""
@@ -247,6 +272,13 @@ def _process(item):
             if db.cancel_flags(queue_id)[1]:
                 logger.info("Download of %s stopped by force cancel", url)
                 return False
+            # Homelab: nobody solved the captcha in time. Trying again right
+            # away only waits again, so the episode is parked for later.
+            if _captcha_unsolved(exc) and not db.cancel_flags(queue_id)[0]:
+                logger.warning("Captcha not solved for %s, parking the episode", url)
+                remember("retry", exc)
+                parked[index] = entry
+                return False
             if not last_try and not db.cancel_flags(queue_id)[0]:
                 logger.warning(
                     "Download failed for %s: %s (will retry at the end)", url, exc
@@ -277,7 +309,11 @@ def _process(item):
         db.update_queue_progress(queue_id, done, "")
         # asking to stop after the last episode still leaves everything on disk
         everything_done = (
-            not forced and done >= len(entries) and not errors and not failed
+            not forced
+            and done >= len(entries)
+            and not errors
+            and not failed
+            and not parked
         )
         status = "completed" if everything_done else "cancelled"
         db.set_queue_status(queue_id, status)
@@ -294,17 +330,51 @@ def _process(item):
         while queue_pause.blocked() and not db.cancel_flags(queue_id)[0]:
             time.sleep(_PAUSE_POLL)
 
+    def finish_parked():
+        """Hand the parked episodes over. True when the whole item got parked."""
+        if not parked:
+            return False
+        waiting = [parked[i] for i in sorted(parked)]
+        whole = len(waiting) == len(entries)
+        try:
+            db.park_episodes(item, waiting, whole_item=whole)
+            if not whole:
+                db.shrink_queue_item(
+                    queue_id, [e for i, e in enumerate(entries) if i not in parked]
+                )
+        except Exception:
+            logger.exception("Could not park episodes of queue item %s", queue_id)
+            return False
+        logger.info(
+            "Queue item %s: %d episode(s) parked until the captcha is solved",
+            queue_id,
+            len(waiting),
+        )
+        return whole
+
     retry = True
     throttled = 0  # throttled episodes in a row
     pauses = 0  # throttle pauses taken in this item
+    unsolved = 0  # captchas in a row nobody solved
     for index, entry in enumerate(entries):
+        # Homelab: two captchas in a row went unsolved, nobody is there. Park
+        # the rest untried instead of waiting minutes per episode.
+        if unsolved >= _CAPTCHA_STREAK:
+            parked[index] = entry
+            continue
         wait_while_paused()
         status = stop_if_cancelled(index - 1) if db.cancel_flags(queue_id)[0] else None
         if status:
             return status
         last_error.clear()
         ok = attempt(index, entry, last_try=not retry)
-        if not ok and retry and not db.cancel_flags(queue_id)[0]:
+        unsolved = unsolved + 1 if index in parked else 0
+        if (
+            not ok
+            and retry
+            and index not in parked
+            and not db.cancel_flags(queue_id)[0]
+        ):
             failed.append((index, entry))
         # Homelab: a site that throttles fails episode after episode. Back off
         # instead of burning through the rest of the season.
@@ -336,8 +406,11 @@ def _process(item):
             if status:
                 return status
 
-    db.update_queue_progress(queue_id, len(entries), "")
-    status = "failed" if errors and len(errors) == len(entries) else "completed"
+    if finish_parked():
+        return "parked"
+    done = len(entries) - len(parked)
+    db.update_queue_progress(queue_id, done, "")
+    status = "failed" if errors and len(errors) == done else "completed"
     db.set_queue_status(queue_id, status)
 
     if status == "completed" and item.get("source") == "discord":

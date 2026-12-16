@@ -679,4 +679,5 @@ def test_counts_start_at_zero_for_every_status():
         "active": 0,
         "finished": 0,
         "all": 0,
+        "parked": 0,
     }

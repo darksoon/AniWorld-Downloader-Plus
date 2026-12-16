@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5"/>
+  <path d="M13 3v5h5"/>
+  <path d="M13 3 18 8"/>
+  <line x1="8" y1="12" x2="12" y2="12"/>
+  <line x1="8" y1="16" x2="11" y2="16"/>
+  <path d="M20 14a5 5 0 0 0-8.5-3.5"/>
+  <polyline points="11 8 11 11 14 11"/>
+  <path d="M12 17a5 5 0 0 0 8.5 3.5"/>
+  <polyline points="21 23 21 20 18 20"/>
+</svg>

@@ -202,7 +202,13 @@
 
   function renderActions(item) {
     const buttons = [];
-    if (item.status === "queued" && reorderable()) {
+    if (isParked(item)) {
+      const hint = t("queue.unpark_hint", "Starts it now and opens the captcha");
+      buttons.push(
+        `<button class="btn btn-ghost" data-action="unpark" data-id="${item.id}" title="${esc(hint)}">${ICON.parked} ${esc(t("queue.unpark", "Solve now"))}</button>`
+      );
+    }
+    if (item.status === "queued" && !isParked(item) && reorderable()) {
       buttons.push(
         `<button class="icon-btn" data-action="move" data-direction="up" data-id="${item.id}" title="Up">&uarr;</button>`,
         `<button class="icon-btn" data-action="move" data-direction="down" data-id="${item.id}" title="Down">&darr;</button>`
@@ -252,12 +258,16 @@
     const stopping = isStopping(item);
     const pill = stopping
       ? "status-cancelled"
-      : isPartial(item)
+      : isParked(item)
+        ? "status-parked"
+        : isPartial(item)
         ? "status-failed"
         : `status-${item.status}`;
     const label = stopping
       ? t("queue.status.stopping", "Stopping after this episode")
-      : isPartial(item)
+      : isParked(item)
+        ? t("queue.status.parked", "Waiting for captcha")
+        : isPartial(item)
         ? t("queue.status.partial", "{ok} of {total}, {failed} failed")
             .replace("{ok}", Math.max(0, (item.total_episodes || 0) - errorCount(item)))
             .replace("{total}", item.total_episodes || 0)
@@ -290,6 +300,7 @@
           <span data-progress-speed>${esc(speedLabel(item, ffmpeg))}</span>
         </div>
         ${captchaBtn ? `<div class="action-row">${captchaBtn}</div>` : ""}
+        ${isParked(item) ? `<p class="queue-parked-note">${esc(t("queue.parked_note", "Nobody solved the captcha in time. These episodes wait here while other downloads go on."))}</p>` : ""}
         ${renderErrors(item)}
         </div>
       </div>`;
@@ -333,12 +344,24 @@
     }
   }
 
+  /* Homelab icons (drawn for this build), inline so they take the text colour */
+  const ICON = {
+    parked:
+      '<svg class="mf-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h5.2a2.8 2.8 0 1 1 5.6 0H20v5.2a2.8 2.8 0 1 0 0 5.6V20h-5.2a2.8 2.8 0 1 1-5.6 0H4v-5.2a2.8 2.8 0 1 0 0-5.6V4Z"/></svg>'
+  };
+
+  /* Homelab: episodes whose captcha nobody solved wait here, the queue goes on */
+  function isParked(item) {
+    return item.status === "queued" && Boolean(item.parked);
+  }
+
   /* Homelab: "completed" with failed episodes still needs a hand */
   function isPartial(item) {
     return item.status === "completed" && errorCount(item) > 0;
   }
 
   function groupOf(item) {
+    if (isParked(item)) return "failed";
     if (item.status === "running" || item.status === "queued" || item.status === "failed") {
       return item.status;
     }
@@ -363,6 +386,7 @@
       item.title,
       item.status,
       item.status === "running" && Boolean(pauseState && pauseState.blocked),
+      Boolean(item.parked),
       isStopping(item),
       item.errors,
       item.captcha_url || "",
@@ -412,7 +436,11 @@
         state.status || state.q
           ? t("queue.no_matches", "Nothing here matches that filter.")
           : t("queue.empty", "The download queue is empty.");
-      renderNotice(`<div class="empty-state">${message}</div>`);
+      const art =
+        state.status || state.q
+          ? ""
+          : '<img class="empty-art" src="/static/mf/icons/empty-queue.svg" alt="" />';
+      renderNotice(`<div class="empty-state">${art}<p>${message}</p></div>`);
       return;
     }
 
@@ -520,6 +548,7 @@
       paintControls(data.counts);
       paintPause();
       openCaptchaFromLink(data.items || []);
+      openAwaitedCaptcha(data.items || []);
       loaded = true;
     } catch (error) {
       // Keep whatever is already on screen; only a first load has nothing to
@@ -585,6 +614,7 @@
   });
 
   const ENDPOINTS = {
+    unpark: (id) => [`/api/queue/${id}/unpark`, "POST"],
     cancel: (id) => [`/api/queue/${id}/cancel`, "POST"],
     force: (id) => [`/api/queue/${id}/force-cancel`, "POST"],
     retry: (id) => [`/api/queue/${id}/retry`, "POST"],
@@ -615,6 +645,8 @@
       } else {
         const [url, method] = ENDPOINTS[action](id);
         await apiSend(url, method);
+        // the viewer opens by itself as soon as the captcha shows up
+        if (action === "unpark") autoCaptcha = { id: Number(id), until: Date.now() + 240000 };
       }
       refresh();
     } catch (error) {
@@ -773,6 +805,23 @@
     document.getElementById("windowOffBtn").addEventListener("click", () => sendPause({ window: "" }));
   }
 
+  /* After "Solve now" the viewer opens as soon as the captcha is there */
+  let autoCaptcha = null;
+  function openAwaitedCaptcha(items) {
+    if (!autoCaptcha) return;
+    if (Date.now() > autoCaptcha.until) {
+      autoCaptcha = null;
+      return;
+    }
+    const item = items.find((entry) => entry.id === autoCaptcha.id);
+    if (!item || !["queued", "running"].includes(item.status)) {
+      autoCaptcha = null; // finished without a captcha, or gone
+    } else if (item.status === "running" && item.captcha_url && captchaId == null) {
+      autoCaptcha = null;
+      openCaptcha(item.id);
+    }
+  }
+
   /* A captcha push links to /queue#captcha=<id>: open the viewer right away */
   let captchaLinkDone = false;
   function openCaptchaFromLink(items) {
@@ -786,8 +835,19 @@
     const id = Number(match[1]);
     history.replaceState(null, "", window.location.pathname + window.location.search);
     const item = items.find((entry) => entry.id === id);
+    // the episodes may have been parked since the push was sent
+    const waiting = items.find(
+      (entry) => isParked(entry) && (entry.id === id || entry.parked_from === id)
+    );
     if (item && item.status === "running" && item.captcha_url) {
       openCaptcha(id);
+    } else if (waiting) {
+      apiSend(`/api/queue/${waiting.id}/unpark`, "POST")
+        .then(() => {
+          autoCaptcha = { id: waiting.id, until: Date.now() + 240000 };
+          refresh();
+        })
+        .catch((error) => showToast(error.message));
     } else {
       showToast(t("queue.captcha_gone", "This captcha is no longer open"));
     }

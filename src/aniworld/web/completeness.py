@@ -29,7 +29,7 @@ from ..models.common.numbering import downloaded_episode_owners
 from ..providers import normalize_url, resolve_provider
 from ..search import query as search_query
 from . import catalog, db, filehealth, notify_prefs, paths
-from .media import episode_files_in_folder, folder_matches_title
+from .media import EPISODE_RE, episode_files_in_folder, folder_matches_title
 
 logger = get_logger(__name__)
 
@@ -672,6 +672,11 @@ def run_check(limit=None, refresh=False):
             _state["report"] = report
             _state["running"] = False
         _save_report(report)
+        try:  # Homelab: finish older repairs, then start new ones
+            settle_repairs()
+            auto_repair(rows)
+        except Exception:  # pragma: no cover - the report matters more
+            logger.exception("completeness: automatic repair failed")
         logger.info(
             "Completeness check: %d checked, %d incomplete, %d missing episode(s)",
             report["checked"],
@@ -720,11 +725,17 @@ def state():
                 for row in report["results"]
             ],
         }
+    repairs = _load_repairs()
     with _state_lock:
         return {
             "running": _state["running"],
             "progress": _state["progress"],
             "report": report,
+            "auto_repair": repairs["auto"],
+            "repairs": [
+                {k: r.get(k) for k in ("folder", "where", "file", "episode")}
+                for r in repairs["pending"]
+            ],
         }
 
 
@@ -1000,3 +1011,339 @@ def settle_finished_queue(rows):
             len(settled),
         )
     return settled
+
+
+# ---------------------------------------------------------------------------
+# Homelab: queue everything that is missing, across all titles
+# ---------------------------------------------------------------------------
+
+_bulk_lock = threading.Lock()
+BULK_MAX_TITLES = 60
+
+
+def missing_overview():
+    """Titles of the last report that miss episodes in the folder's language."""
+    with _state_lock:
+        if _state["report"] is None and not _state["running"]:
+            _state["report"] = _load_report()
+        rows = list(((_state.get("report") or {}).get("results")) or [])
+    titles = [
+        {
+            "folder": row.get("folder"),
+            "where": row.get("where") or "",
+            "title": row.get("matched_title") or row.get("folder"),
+            "missing": int(row.get("missing") or 0),
+        }
+        for row in rows
+        if row.get("series_url") and int(row.get("missing") or 0) > 0
+    ]
+    titles.sort(key=lambda entry: (-entry["missing"], str(entry["title"]).lower()))
+    return {
+        "titles": titles,
+        "episodes": sum(entry["missing"] for entry in titles),
+    }
+
+
+def queue_all_missing():
+    """Queue the missing episodes of every title in the report.
+
+    Each title goes through the same path as its own "queue missing" button,
+    so ignored episodes, the folder's language and the duplicate check all
+    apply. One failing title does not stop the rest.
+    """
+    from . import autosync
+
+    if not _bulk_lock.acquire(blocking=False):
+        raise RuntimeError("Already queueing")
+    try:
+        overview = missing_overview()["titles"]
+        results = []
+        queued = 0
+        for entry in overview[:BULK_MAX_TITLES]:
+            result = {"folder": entry["folder"], "where": entry["where"], "queued": 0}
+            try:
+                row = autosync.queue_missing(entry["folder"], entry["where"] or None)
+                if row.get("status") == "queued":
+                    result["queued"] = int(row.get("episodes") or 0)
+                    queued += result["queued"]
+                else:
+                    result["reason"] = row.get("reason") or row.get("status")
+            except Exception as exc:
+                result["error"] = str(exc)
+            results.append(result)
+        return {
+            "queued": queued,
+            "titles": sum(1 for r in results if r["queued"]),
+            "skipped": len(overview) - len(overview[:BULK_MAX_TITLES]),
+            "results": results,
+        }
+    finally:
+        _bulk_lock.release()
+
+
+# ---------------------------------------------------------------------------
+# Homelab: download a broken file again
+# ---------------------------------------------------------------------------
+#
+# The broken file is moved aside (same name plus REPAIR_SUFFIX, which no
+# library scans), the episode is queued, and only once a readable file arrived
+# the old one is deleted. If the download does not work out, the old file goes
+# back. Nothing is deleted before there is something better.
+
+REPAIR_SUFFIX = ".defekt"
+REPAIR_FILE = "homelab_repairs.json"
+AUTO_REPAIR_MAX = 5  # per check
+_repair_lock = threading.Lock()
+
+
+def _repair_path():
+    return _report_path().with_name(REPAIR_FILE)
+
+
+def _load_repairs():
+    try:
+        data = json.loads(_repair_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    pending = data.get("pending")
+    return {
+        "auto": data.get("auto", True) is not False,
+        "pending": pending if isinstance(pending, list) else [],
+    }
+
+
+def _save_repairs(data):
+    path = _repair_path()
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def auto_repair_enabled():
+    return _load_repairs()["auto"]
+
+
+def set_auto_repair(enabled):
+    with _repair_lock:
+        data = _load_repairs()
+        data["auto"] = bool(enabled)
+        _save_repairs(data)
+
+
+def pending_repairs():
+    return [
+        {k: r.get(k) for k in ("folder", "where", "file", "episode")}
+        for r in _load_repairs()["pending"]
+    ]
+
+
+def _report_row(folder_name, where):
+    with _state_lock:
+        if _state["report"] is None and not _state["running"]:
+            _state["report"] = _load_report()
+        rows = ((_state.get("report") or {}).get("results")) or []
+        return next(
+            (
+                dict(r)
+                for r in rows
+                if r.get("folder") == folder_name
+                and (r.get("where") or "") == (where or "")
+            ),
+            None,
+        )
+
+
+def repair_reported_file(folder_name, where, name):
+    """Queue a fresh download for a file the last check reported as broken.
+
+    Same safety rules as deleting one: the file must be named in the saved
+    report, unchanged since the check, and still broken on a fresh probe. The
+    old file is only moved aside here. Returns {"episode", "url"}. Raises
+    LookupError (StaleReport when the report is outdated).
+    """
+    from . import autosync
+    from .library import VIDEO_EXTENSIONS
+
+    where = where or ""
+    with _delete_lock:
+        row = _report_row(folder_name, where)
+        problem, item = filehealth.find_reported((row or {}).get("problems"), name)
+        if item is None or problem.get("kind") != "broken":
+            raise LookupError("This file is not reported as broken")
+        if not row.get("series_url"):
+            raise LookupError("This folder is not matched to a series yet")
+
+        for folder, label, _path_id in _title_folders(paths.download_roots()):
+            if folder.name == folder_name and (label or "") == where:
+                break
+        else:
+            raise LookupError("The folder is gone")
+        base = folder.resolve()
+        target = (folder / name).resolve()
+        if target == base or base not in target.parents:
+            raise LookupError("This file is outside the title folder")
+        if target.suffix.lower() not in VIDEO_EXTENSIONS or not target.is_file():
+            raise LookupError("The file is gone already")
+        info = target.stat()
+        if (
+            item.get("size") != info.st_size
+            or abs((item.get("mtime") or 0) - info.st_mtime) > 1
+        ):
+            _refresh_row(folder_name, where)
+            raise StaleReport("The file changed since the check; check again")
+        if problem.get("reason") != "short" and not filehealth.still_broken(target):
+            db.file_health_forget(target)
+            _refresh_row(folder_name, where)
+            raise StaleReport("The file reads fine now")
+
+        backup = target.with_name(target.name + REPAIR_SUFFIX)
+        if backup.exists():
+            raise LookupError("This file is being downloaded again already")
+        before = set(row.get("missing_episodes") or [])
+        os.rename(target, backup)
+        try:
+            _refresh_row(folder_name, where)
+            after = _report_row(folder_name, where) or {}
+            fresh = [u for u in after.get("missing_episodes") or [] if u not in before]
+            if len(fresh) != 1:
+                raise LookupError(
+                    "This episode is not available online in the folder's language"
+                )
+            queued = autosync.queue_missing(folder_name, where or None, fresh)
+            if queued.get("status") != "queued":
+                raise LookupError(
+                    queued.get("reason") or "The episode could not be queued"
+                )
+        except BaseException:
+            # nothing was queued: the old file goes straight back
+            if backup.exists() and not target.exists():
+                os.rename(backup, target)
+            try:
+                _refresh_row(folder_name, where)
+            except Exception:  # pragma: no cover - the restore matters more
+                pass
+            raise
+
+        with _repair_lock:
+            data = _load_repairs()
+            data["pending"].append(
+                {
+                    "folder": folder_name,
+                    "where": where,
+                    "file": name,
+                    "episode": problem.get("episode"),
+                    "original": str(target),
+                    "backup": str(backup),
+                    "folder_path": str(folder),
+                    "url": fresh[0],
+                    "since": datetime.now(UTC).isoformat(timespec="seconds"),
+                }
+            )
+            _save_repairs(data)
+        logger.info("completeness: %s is downloaded again (%s)", target, fresh[0])
+        return {"episode": problem.get("episode"), "url": fresh[0]}
+
+
+def _duration(path):
+    try:
+        return float((filehealth.probe(path, fresh=True) or {}).get("duration") or 0)
+    except Exception:
+        return 0.0
+
+
+def settle_repairs():
+    """Finish repairs whose download is over: delete the old file once a
+    readable one is there, otherwise put the old file back. Returns
+    (replaced, restored). Safe to call any time; never raises."""
+    replaced = restored = 0
+    try:
+        with _repair_lock:
+            data = _load_repairs()
+            if not data["pending"]:
+                return 0, 0
+            keep = []
+            for repair in data["pending"]:
+                try:
+                    done = _settle_repair(repair)
+                except Exception:
+                    logger.exception("completeness: could not settle a repair")
+                    done = None
+                if done is None:
+                    keep.append(repair)
+                elif done:
+                    replaced += 1
+                else:
+                    restored += 1
+            data["pending"] = keep
+            _save_repairs(data)
+    except Exception:  # pragma: no cover - called from the worker loop
+        logger.exception("completeness: settling repairs failed")
+    if replaced or restored:
+        logger.info(
+            "completeness: %d broken file(s) replaced, %d put back", replaced, restored
+        )
+    return replaced, restored
+
+
+def _settle_repair(repair):
+    """True: replaced. False: old file is back (or gone). None: still downloading."""
+    backup = Path(repair["backup"])
+    original = Path(repair["original"])
+    if not backup.exists():
+        return False  # someone cleaned up by hand, nothing left to decide
+    match = _EPISODE_URL_RE.search(repair.get("url") or "")
+    label = EPISODE_RE.search(original.name)
+    keys = set()
+    if label:
+        keys.add((int(label.group(1)), int(label.group(2))))
+    if match:
+        keys.add((int(match.group(1)), int(match.group(2))))
+    found = episode_files_in_folder(Path(repair["folder_path"]))
+    files = [path for key in keys for path in found.get(key, [])]
+    if not filehealth.available():
+        return None  # cannot judge the new file right now
+    if any(not filehealth.still_broken(path) for path in files):
+        backup.unlink()
+        return True
+    if db.episode_url_active(repair.get("url") or ""):
+        return None
+    # The download is over and nothing readable arrived. Keep the longer one.
+    if original.exists():
+        if _duration(backup) > _duration(original):
+            os.replace(backup, original)
+        else:
+            backup.unlink()
+        return False
+    os.rename(backup, original)
+    return False
+
+
+def auto_repair(rows):
+    """After a check: download clearly broken files again, a few per run.
+
+    Only files ffprobe cannot read or that lack video or audio. "Probably cut
+    off" is a guess from the neighbours' length and stays a manual decision.
+    """
+    if not auto_repair_enabled():
+        return 0
+    started = 0
+    for row in rows:
+        for problem in row.get("problems") or []:
+            if started >= AUTO_REPAIR_MAX:
+                return started
+            if problem.get("kind") != "broken" or problem.get("reason") == "short":
+                continue
+            try:
+                repair_reported_file(
+                    row.get("folder"), row.get("where") or "", problem.get("file")
+                )
+                started += 1
+            except Exception as exc:
+                logger.info(
+                    "completeness: no automatic repair for %s: %s",
+                    problem.get("file"),
+                    exc,
+                )
+    return started
