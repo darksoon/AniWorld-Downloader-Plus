@@ -703,10 +703,28 @@ def state():
     with _state_lock:
         if _state["report"] is None and not _state["running"]:
             _state["report"] = _load_report()
+        report = _state["report"]
+    # Homelab: the bell always reflects the stored preference, also after a
+    # restart or while a check runs; the report itself is not rewritten
+    if report and report.get("results"):
+        muted = notify_prefs.muted()
+        report = {
+            **report,
+            "results": [
+                {
+                    **row,
+                    "notify": notify_prefs._norm(row.get("series_url")) not in muted,
+                }
+                if row.get("series_url")
+                else row
+                for row in report["results"]
+            ],
+        }
+    with _state_lock:
         return {
             "running": _state["running"],
             "progress": _state["progress"],
-            "report": _state["report"],
+            "report": report,
         }
 
 

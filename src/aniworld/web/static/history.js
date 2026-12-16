@@ -35,9 +35,9 @@
 
   function renderStats(data) {
     const weekly = data.weekly || [];
-    const last = weekly[weekly.length - 1];
-    el("statWeek").textContent = last
-      ? t("history.n_episodes", "{n} episodes", { n: last.episodes }) + " · " + formatSize(last.bytes)
+    const week = data.this_week || { episodes: 0, bytes: 0 };
+    el("statWeek").textContent = week.episodes
+      ? t("history.n_episodes", "{n} episodes", { n: week.episodes }) + " · " + formatSize(week.bytes)
       : "0";
     const total = data.total || {};
     el("statTotal").textContent =

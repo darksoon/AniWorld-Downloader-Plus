@@ -269,7 +269,8 @@ def _wire_captcha_hooks():
 
     # Homelab: also push to Telegram so the captcha gets solved in time
     captcha._on_captcha_start = captcha_push.on_captcha_start
-    captcha._on_captcha_end = db.clear_captcha_url
+    captcha._on_captcha_end = captcha_push.on_captcha_end
+    captcha._web_mode = True
 
 
 def _proxy_options():

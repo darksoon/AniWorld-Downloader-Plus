@@ -133,7 +133,9 @@ def file_status(path, started_wall):
         mtime = os.path.getmtime(str(path))
     except (OSError, TypeError):
         return "ok"
-    return "present" if mtime < started_wall - 1 else "ok"
+    # A generous margin: the pool sits on a network share whose clock can lag
+    # behind ours, a fresh download must never count as "already there"
+    return "present" if mtime < started_wall - 120 else "ok"
 
 
 def recent(*, limit=50, offset=0, search="", status="", series_url=""):
@@ -246,6 +248,15 @@ def stats(weeks=8):
                 " FROM homelab_download_history WHERE status = 'ok'"
             ).fetchone()
         )
+        # Homelab: Monday-based current week, empty when nothing came in yet
+        this_week = dict(
+            conn.execute(
+                "SELECT COUNT(*) AS episodes, COALESCE(SUM(size), 0) AS bytes"
+                " FROM homelab_download_history WHERE status = 'ok'"
+                " AND date(finished_at, 'localtime') >="
+                " date('now', 'localtime', '-6 days', 'weekday 1')"
+            ).fetchone()
+        )
         failed_30 = conn.execute(
             "SELECT COUNT(*) FROM homelab_download_history WHERE status = 'failed'"
             " AND finished_at >= datetime('now', '-30 days')"
@@ -257,6 +268,7 @@ def stats(weeks=8):
     total["failed_30d"] = failed_30
     return {
         "weekly": weekly,
+        "this_week": this_week,
         "hosters": hosters,
         "total": total,
         "hevc": _hevc_stats(),

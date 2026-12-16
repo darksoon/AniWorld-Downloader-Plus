@@ -43,13 +43,9 @@ def message(queue_id):
     item = db.get_queue_item(queue_id) or {}
     title = item.get("title") or f"Auftrag {queue_id}"
     base = os.getenv("ANIWORLD_PUBLIC_URL", "http://aniworld.lan").rstrip("/")
-    try:
-        minutes = max(1, int(os.getenv("ANIWORLD_CAPTCHA_TIMEOUT", "") or 120) // 60)
-    except ValueError:
-        minutes = 2
     return (
         f"🧩 Captcha bei {title}\n"
-        f"Der Download wartet etwa {minutes} Min. darauf.\n"
+        "Der Download wartet darauf, nur wenige Minuten.\n"
         f"Lösen: {base}/queue → „Captcha lösen“"
     )
 
@@ -67,10 +63,17 @@ def _send(text):
         logger.warning("Captcha push failed: %s", exc)
 
 
-def notify(queue_id):
-    """Send the push in the background, never raises."""
-    now = time.monotonic()
+# Most player checks solve themselves within seconds, only push when one is
+# still open after this delay
+DELAY_SECONDS = 25
+_pending = {}
+
+
+def _fire(queue_id):
     with _last_lock:
+        if _pending.pop(queue_id, None) is None:
+            return
+        now = time.monotonic()
         last = _last_push.get(queue_id)
         if last is not None and now - last < REPEAT_SECONDS:
             return
@@ -80,9 +83,33 @@ def notify(queue_id):
     except Exception:
         logger.exception("Captcha push text failed")
         return
-    threading.Thread(target=_send, args=(text,), daemon=True).start()
+    _send(text)
+
+
+def notify(queue_id):
+    """Push after DELAY_SECONDS unless the captcha ended first. Never raises."""
+    timer = threading.Timer(DELAY_SECONDS, _fire, args=(queue_id,))
+    timer.daemon = True
+    with _last_lock:
+        old = _pending.pop(queue_id, None)
+        if old is not None:
+            old.cancel()
+        _pending[queue_id] = timer
+    timer.start()
+
+
+def cancel(queue_id):
+    with _last_lock:
+        timer = _pending.pop(queue_id, None)
+    if timer is not None:
+        timer.cancel()
 
 
 def on_captcha_start(queue_id, url):
     db.set_captcha_url(queue_id, url)
     notify(queue_id)
+
+
+def on_captcha_end(queue_id):
+    cancel(queue_id)
+    db.clear_captcha_url(queue_id)

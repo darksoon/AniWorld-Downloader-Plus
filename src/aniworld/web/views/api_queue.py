@@ -1,5 +1,7 @@
 """Download queue and captcha endpoints."""
 
+import threading
+
 from flask import Response, jsonify, request
 
 from ...logger import get_logger
@@ -35,6 +37,9 @@ def register(bp):
     )
 
 
+_enqueue_lock = threading.Lock()
+
+
 def start_download():
     data = request.get_json(silent=True) or {}
     episodes = data.get("episodes") or []
@@ -54,14 +59,38 @@ def start_download():
     if provider == "MangaFire":
         episodes = _tag_mangafire(episodes, data.get("mangafire_format"))
 
+    if not all(
+        isinstance(e, str) or (isinstance(e, dict) and isinstance(e.get("url"), str))
+        for e in episodes
+    ):
+        return jsonify({"error": "episodes must be URLs"}), 400
+
+    try:
+        custom_path_id = data.get("custom_path_id")
+        custom_path_id = (
+            int(custom_path_id) if custom_path_id not in (None, "") else None
+        )
+    except (TypeError, ValueError):
+        return jsonify({"error": "custom_path_id must be a number"}), 400
+
+    with _enqueue_lock:
+        return _enqueue(data, episodes, language, provider, custom_path_id)
+
+
+def _enqueue(data, episodes, language, provider, custom_path_id):
+    """Check for duplicates and insert under one lock, so two tabs cannot both pass."""
+    from ...providers import normalize_url
+
     # A double click or a second tab must not queue the same episodes twice
-    active = db.active_episode_urls(data.get("series_url", ""))
+    active = db.active_episode_urls(
+        data.get("series_url", ""), language, custom_path_id
+    )
     skipped = 0
     if active:
         fresh = [
             e
             for e in episodes
-            if (e.get("url") if isinstance(e, dict) else e) not in active
+            if normalize_url(e.get("url") if isinstance(e, dict) else e) not in active
         ]
         skipped = len(episodes) - len(fresh)
         episodes = fresh
@@ -81,12 +110,14 @@ def start_download():
 
     queue_id = db.add_to_queue(
         title=data.get("title", "Unknown"),
-        series_url=data.get("series_url", ""),
+        # Homelab: stored normalized, like AutoSync does, so the duplicate check
+        # and the per-series Telegram mute see one form of the URL
+        series_url=normalize_url(data.get("series_url", "") or ""),
         episodes=episodes,
         language=language,
         provider=provider,
         username=current_username(),
-        custom_path_id=data.get("custom_path_id"),
+        custom_path_id=custom_path_id,
     )
     worker.ensure_started()
     return jsonify({"queue_id": queue_id, "queued": len(episodes), "skipped": skipped})

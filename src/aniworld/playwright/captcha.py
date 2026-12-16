@@ -523,12 +523,43 @@ def _notify(callback, *args):
             logger.exception("Could not update CAPTCHA queue status")
 
 
+# Homelab: who holds the captcha browser, for the waiting log and /api/health
+_captcha_holder = None
+# Set by the web app: there a captcha outside a download cannot be solved
+_web_mode = False
+
+
+def captcha_holder():
+    holder = _captcha_holder
+    return dict(holder) if holder else None
+
+
+def _acquire_captcha_lock(url):
+    """Take the browser lock, logging who blocks it instead of waiting silently."""
+    started = time.monotonic()
+    warned = False
+    while not _captcha_lock.acquire(timeout=5):
+        waited = time.monotonic() - started
+        if not warned and waited >= 30:
+            holder = captcha_holder() or {}
+            logger.warning(
+                "Waiting %ds for the CAPTCHA browser, held by %s since %ds (%s)",
+                int(waited),
+                holder.get("url", "?"),
+                int(time.time() - holder.get("since", time.time())),
+                "download" if holder.get("queue_id") is not None else "web request",
+            )
+            warned = True
+
+
 @contextmanager
 def _solving(url):
-    global _captcha_state
+    global _captcha_state, _captcha_holder
 
-    with _captcha_lock:
+    _acquire_captcha_lock(url)
+    try:
         queue_id = getattr(_local, "queue_id", None)
+        _captcha_holder = {"url": url, "since": time.time(), "queue_id": queue_id}
         session = CaptchaSession() if queue_id is not None else None
         with _captcha_state_lock:
             _captcha_state = {"url": url, "started_at": time.time(), "solved": False}
@@ -547,6 +578,19 @@ def _solving(url):
                     _active_sessions.pop(queue_id, None)
             with _captcha_state_lock:
                 _captcha_state = None
+    finally:
+        _captcha_holder = None
+        _captcha_lock.release()
+
+
+def _web_captcha_timeout():
+    """Homelab: a captcha outside a download has no viewer and no push, nobody can
+    solve it. Keep it short so it never blocks the download queue for minutes."""
+    try:
+        seconds = int(os.getenv("ANIWORLD_CAPTCHA_WEB_TIMEOUT", "") or 30)
+    except ValueError:
+        return 30
+    return max(5, seconds)
 
 
 def _is_provider_url(candidate, source):
@@ -627,6 +671,8 @@ def _solve(
         _solving(url) as session,
         _browser(url, offscreen=session is not None) as (context, page),
     ):
+        if session is None and _web_mode:
+            timeout = min(timeout, _web_captcha_timeout())
         page.goto(url, wait_until="domcontentloaded", timeout=30000)
         submitted = False
         challenge_submitted = False

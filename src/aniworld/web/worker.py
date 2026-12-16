@@ -187,6 +187,12 @@ def _process(item):
         episode = None
         started_mono, started_wall = time.monotonic(), time.time()
 
+        def episode_path():
+            try:
+                return getattr(episode, "_episode_path", None)
+            except Exception:
+                return None
+
         def remember(status, error=None):
             # Homelab: download history / statistics, never fatal
             history.record(
@@ -196,9 +202,7 @@ def _process(item):
                 status=status,
                 hoster=getattr(episode, "selected_provider", "") or "",
                 error=error,
-                path=getattr(episode, "_episode_path", None)
-                if status in ("ok", "present")
-                else None,
+                path=episode_path() if status in ("ok", "present") else None,
                 seconds=time.monotonic() - started_mono,
             )
 
@@ -217,11 +221,7 @@ def _process(item):
                 episode.download()
             finally:
                 captcha._local.queue_id = None
-            remember(
-                history.file_status(
-                    getattr(episode, "_episode_path", None), started_wall
-                )
-            )
+            remember(history.file_status(episode_path(), started_wall))
             return True
         except Exception as exc:
             captcha._local.queue_id = None

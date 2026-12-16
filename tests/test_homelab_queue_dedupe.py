@@ -46,3 +46,44 @@ def test_finished_items_do_not_block(client):
     assert (
         _post(client, ["https://s.to/serie/x/staffel-1/episode-1"]).status_code == 200
     )
+
+
+def test_other_language_or_library_is_a_new_copy(client):
+    ep = "https://s.to/serie/x/staffel-1/episode-1"
+    _post(client, [ep])
+    res = client.post(
+        "/api/download",
+        json={
+            "episodes": [ep],
+            "title": "X",
+            "series_url": "https://s.to/serie/x",
+            "language": "English Dub",
+        },
+    )
+    assert res.status_code == 200
+
+
+def test_trailing_slash_does_not_bypass(client):
+    ep = "https://s.to/serie/x/staffel-1/episode-1"
+    _post(client, [ep])
+    res = client.post(
+        "/api/download",
+        json={
+            "episodes": [ep + "/"],
+            "title": "X",
+            "series_url": "https://s.to/serie/x/",
+        },
+    )
+    assert res.status_code == 409
+
+
+def test_bad_episode_entries_are_400(client):
+    res = client.post(
+        "/api/download",
+        json={
+            "episodes": [["nested"]],
+            "title": "X",
+            "series_url": "https://s.to/serie/x",
+        },
+    )
+    assert res.status_code == 400

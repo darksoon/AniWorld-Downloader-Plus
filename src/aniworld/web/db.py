@@ -481,26 +481,38 @@ def remove_custom_path(path_id):
 # ---------------------------------------------------------------------------
 # Download queue
 # ---------------------------------------------------------------------------
-def active_episode_urls(series_url):
-    """Episode URLs of this series that are already queued or downloading."""
-    if not series_url:
+def active_episode_urls(series_url, language=None, custom_path_id=None):
+    """Normalized episode URLs of this copy of a series that are queued or running.
+
+    A copy is series + language + target library, like is_copy_queued_or_running:
+    the same episode in another language or library is a different download.
+    """
+    from ..providers import normalize_url
+
+    target = normalize_url(series_url or "")
+    if not target:
         return set()
     with session() as conn:
         rows = conn.execute(
-            "SELECT episodes FROM download_queue "
-            "WHERE series_url = ? AND status IN ('queued', 'running')",
-            (series_url,),
+            "SELECT series_url, language, custom_path_id, episodes FROM download_queue "
+            "WHERE status IN ('queued', 'running')"
         ).fetchall()
     urls = set()
     for row in rows:
+        if normalize_url(row[0] or "") != target:
+            continue
+        if language is not None and row[1] != language:
+            continue
+        if row[2] != custom_path_id:
+            continue
         try:
-            items = json.loads(row[0] or "[]")
+            items = json.loads(row[3] or "[]")
         except ValueError:
             continue
         for item in items:
             url = item.get("url") if isinstance(item, dict) else item
-            if url:
-                urls.add(url)
+            if isinstance(url, str) and url:
+                urls.add(normalize_url(url))
     return urls
 
 

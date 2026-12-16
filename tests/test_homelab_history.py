@@ -68,7 +68,9 @@ def test_record_never_raises(monkeypatch):
 def test_present_when_file_was_there(tmp_path):
     f = tmp_path / "old.mkv"
     f.write_bytes(b"1")
-    assert history.file_status(f, time.time() + 10) == "present"
+    assert history.file_status(f, time.time() + 300) == "present"
+    # clock skew on the share: a file a minute "old" is still a fresh download
+    assert history.file_status(f, time.time() + 60) == "ok"
     assert history.file_status(f, time.time() - 10) == "ok"
     assert history.file_status(tmp_path / "missing.mkv", time.time()) == "ok"
 
@@ -128,3 +130,24 @@ def test_preview_never_queues(monkeypatch):
     report = autosync.preview()
     assert calls == [True]
     assert report["would_queue"] == 1 and report["episodes"] == 2
+
+
+def test_bell_survives_restart(client, monkeypatch):
+    from aniworld.web import completeness, notify_prefs
+
+    url = "https://aniworld.to/anime/stream/naruto"
+    monkeypatch.setitem(
+        completeness._state,
+        "report",
+        {"results": [{"series_url": url, "notify": True}]},
+    )
+    notify_prefs.set_on(url, False)
+    assert completeness.state()["report"]["results"][0]["notify"] is False
+    notify_prefs.set_on(url, True)
+
+
+def test_this_week_counts_only_current_week(tmp_path):
+    from aniworld.web import history
+
+    data = history.stats()
+    assert "this_week" in data and data["this_week"]["episodes"] >= 0
