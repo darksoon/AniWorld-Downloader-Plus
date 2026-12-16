@@ -357,7 +357,10 @@ def _missing_episodes(
                 missing.append(episode.url)
             elif ambiguous_urls is not None:
                 ambiguous_urls.add(episode.url)
-    return missing
+    # Homelab: never queue what the user ignored in the completeness check
+    from . import ignored_episodes
+
+    return ignored_episodes.split(missing)[0]
 
 
 def _announced_episodes(episode_urls, have, *, ambiguous_urls=None):

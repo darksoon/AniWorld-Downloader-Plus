@@ -639,3 +639,17 @@ button.sidebar-category {
     min-height: 40px;
   }
 }
+
+/* Ignorierte Folgen im Check */
+.check-ignored {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.check-ignored-chip {
+  font-size: 0.75rem;
+  opacity: 0.75;
+}

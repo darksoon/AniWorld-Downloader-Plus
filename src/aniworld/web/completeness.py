@@ -600,6 +600,11 @@ def _check_folder(folder, where, refresh=False, sites=None, cached_files=False):
     # and they often belong with the movies or are numbered differently.
     missing = [url for url in loadable if not is_extra_url(url)]
     extras = [url for url in loadable if is_extra_url(url)]
+    # Homelab: episodes the user ignored count neither as missing nor extra
+    from . import ignored_episodes
+
+    missing, ignored_missing = ignored_episodes.split(missing)
+    extras, ignored_extras = ignored_episodes.split(extras)
     return {
         **row,
         "series_url": series_url,
@@ -611,6 +616,7 @@ def _check_folder(folder, where, refresh=False, sites=None, cached_files=False):
         "waiting": len(waiting),
         "unreleased": len(unreleased),
         "extras": extras,
+        "ignored_episodes": ignored_missing + ignored_extras,
         "status": "complete" if not missing else "incomplete",
     }
 

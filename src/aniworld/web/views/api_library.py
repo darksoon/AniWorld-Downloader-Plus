@@ -18,6 +18,9 @@ def register(bp):
     bp.add_url_rule("/library/poster", view_func=library_poster)
     bp.add_url_rule("/library/delete", view_func=delete_library_item, methods=["POST"])
     bp.add_url_rule("/library/check", view_func=library_check, methods=["POST"])
+    bp.add_url_rule(
+        "/library/check/ignore", view_func=library_check_ignore, methods=["POST"]
+    )
     bp.add_url_rule("/library/check/status", view_func=library_check_status)
     bp.add_url_rule(
         "/library/cache/clear", view_func=library_cache_clear, methods=["POST"]
@@ -322,3 +325,23 @@ def library_queue_missing():
             **{k: row.get(k) for k in ("status", "episodes", "language", "reason")},
         }
     )
+
+
+def library_check_ignore():
+    """Homelab: ignore (or un-ignore) episodes of one folder, then refresh its row."""
+    from .. import ignored_episodes
+
+    _guard()
+    data = request.get_json(silent=True) or {}
+    urls = data.get("episodes")
+    if (
+        not isinstance(urls, list)
+        or not urls
+        or not all(isinstance(url, str) for url in urls)
+    ):
+        return jsonify({"error": "episodes must be a non-empty list of URLs"}), 400
+    count = ignored_episodes.set_ignored(urls, bool(data.get("ignore", True)))
+    folder = data.get("folder")
+    if isinstance(folder, str) and folder:
+        completeness._refresh_row(folder, data.get("where") or None)
+    return jsonify({"ignored": count, **completeness.state()})

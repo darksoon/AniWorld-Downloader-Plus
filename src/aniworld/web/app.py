@@ -195,6 +195,31 @@ def create_app(auth_enabled=False, sso_enabled=False, force_sso=False):
         return response
 
     @app.before_request
+    def block_cross_site_writes():
+        """Homelab (idea from MediaForge): no writes from other websites.
+
+        The UI runs without a login, so a page open in the same browser could
+        otherwise fire body-less POSTs (start a check, retry, cancel). Browsers
+        send Sec-Fetch-Site / Origin; scripts with an API key are let through.
+        """
+        if request.method in ("GET", "HEAD", "OPTIONS"):
+            return None
+        if apikeys.current():
+            return None
+        site = request.headers.get("Sec-Fetch-Site")
+        if site is not None:
+            if site in ("same-origin", "none"):
+                return None
+            return jsonify({"error": "Cross-site request blocked"}), 403
+        origin = request.headers.get("Origin")
+        if origin and origin not in ("null",):
+            from urllib.parse import urlsplit
+
+            if urlsplit(origin).netloc != request.host:
+                return jsonify({"error": "Cross-site request blocked"}), 403
+        return None
+
+    @app.before_request
     def require_json_body():
         """Block form-encoded writes to the API so they can't bypass CSRF."""
         if request.method not in ("POST", "PUT", "DELETE"):

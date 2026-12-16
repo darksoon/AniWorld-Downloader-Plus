@@ -487,8 +487,12 @@
     if (extras) {
       parts.push(t("library.check_extras_n", "+{n} films/specials").replace("{n}", extras));
     }
+    const ignoredCount = (row.ignored_episodes || []).length;
+    if (ignoredCount) {
+      parts.push(t("library.check_ignored_n", "{n} ignored").replace("{n}", ignoredCount));
+    }
     const text = parts.join(" · ");
-    if (!pickableEpisodes(row).length) return text;
+    if (!pickableEpisodes(row).length && !ignoredCount) return text;
     const open = openEpisodes.has(row.folder);
     return `<a href="#" class="check-missing-toggle" data-action="episodes-toggle"
       data-folder="${esc(row.folder)}" aria-expanded="${open}">${text} ${open ? "▴" : "▾"}</a>`;
@@ -496,7 +500,8 @@
 
   function episodePicker(row) {
     const urls = pickableEpisodes(row);
-    if (!openEpisodes.has(row.folder) || !urls.length) return "";
+    const ignoredUrls = row.ignored_episodes || [];
+    if (!openEpisodes.has(row.folder) || (!urls.length && !ignoredUrls.length)) return "";
     let picked = pickedEpisodes.get(row.folder);
     if (!picked) {
       // Regular episodes start ticked, films and specials are opt-in.
@@ -519,7 +524,20 @@
           <button type="button" class="btn btn-primary btn-xs" data-action="queue-picked"
             data-folder="${esc(row.folder)}" data-where="${esc(row.where || "")}"
             ${picked.size ? "" : "disabled"}>${t("library.queue_picked", "Download {n} picked").replace("{n}", picked.size)}</button>
+          <button type="button" class="btn btn-ghost btn-xs" data-action="ignore-picked"
+            data-folder="${esc(row.folder)}" data-where="${esc(row.where || "")}"
+            ${picked.size ? "" : "disabled"}>${t("library.ignore_picked", "Ignore {n} picked").replace("{n}", picked.size)}</button>
         </div>
+        ${ignoredUrls.length ? `<div class="check-ignored">
+          <span class="sync-row-detail">${esc(t("library.ignored_list", "Ignored"))}:</span>
+          ${ignoredUrls
+            .map(
+              (url) => `<button type="button" class="chip check-ignored-chip" data-action="unignore"
+                data-folder="${esc(row.folder)}" data-where="${esc(row.where || "")}" data-url="${esc(url)}"
+                title="${esc(t("library.unignore", "Show again"))}">${esc(episodeLabel(url))} ✕</button>`
+            )
+            .join("")}
+        </div>` : ""}
       </div>`;
   }
 
@@ -904,6 +922,23 @@
           file: el.dataset.file,
         });
         showToast(t("library.file_deleted", "Deleted"));
+      } else if (action === "ignore-picked" || action === "unignore") {
+        const ignore = action === "ignore-picked";
+        const episodes = ignore
+          ? [...(pickedEpisodes.get(el.dataset.folder) || [])]
+          : [el.dataset.url];
+        await apiSend("/api/library/check/ignore", "POST", {
+          folder: el.dataset.folder,
+          where: el.dataset.where,
+          episodes,
+          ignore,
+        });
+        pickedEpisodes.delete(el.dataset.folder);
+        showToast(
+          ignore
+            ? t("library.ignored_now", "{n} episode(s) ignored").replace("{n}", episodes.length)
+            : t("library.unignored_now", "Shown again")
+        );
       } else if (action === "match-clear") {
         await apiSend("/api/library/match/clear", "POST", { folder: el.dataset.folder });
       }
