@@ -180,7 +180,7 @@ def _process(item):
     errors = []
     failed = []  # (index, entry) of episodes that failed on the first pass
 
-    def attempt(index, entry, *, last_try):
+    def attempt(index, entry, *, last_try, shown=None):
         """Download one episode. True on success; records the failure if final."""
         url, extra = _episode_request(entry)
         provider = None
@@ -203,7 +203,9 @@ def _process(item):
             )
 
         try:
-            db.update_queue_progress(queue_id, index, url)
+            # Homelab: the retry pass keeps the bar at the end instead of
+            # jumping back to the failed episode's position
+            db.update_queue_progress(queue_id, index if shown is None else shown, url)
             # Homelab: a whole season can fill the disk part way through
             no_room = disk_guard.check(selected_path)
             if no_room:
@@ -281,7 +283,7 @@ def _process(item):
     if failed:
         time.sleep(_RETRY_PAUSE)
         for index, entry in failed:
-            attempt(index, entry, last_try=True)
+            attempt(index, entry, last_try=True, shown=len(entries) - 1)
             status = stop_if_cancelled(len(entries) - 1)
             if status:
                 return status
