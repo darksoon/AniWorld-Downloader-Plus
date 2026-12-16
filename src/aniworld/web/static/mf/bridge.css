@@ -712,3 +712,6 @@ button.sidebar-category {
   .hist-bar-row { grid-template-columns: 44px 1fr; }
   .hist-bar-value { grid-column: 2; }
 }
+
+/* Toasts must sit above the series modal and the shell layers */
+.toast { z-index: 5000; }

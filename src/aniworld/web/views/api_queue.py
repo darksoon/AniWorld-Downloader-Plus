@@ -54,6 +54,29 @@ def start_download():
     if provider == "MangaFire":
         episodes = _tag_mangafire(episodes, data.get("mangafire_format"))
 
+    # A double click or a second tab must not queue the same episodes twice
+    active = db.active_episode_urls(data.get("series_url", ""))
+    skipped = 0
+    if active:
+        fresh = [
+            e
+            for e in episodes
+            if (e.get("url") if isinstance(e, dict) else e) not in active
+        ]
+        skipped = len(episodes) - len(fresh)
+        episodes = fresh
+        if not episodes:
+            return (
+                jsonify(
+                    {
+                        "error": "already_queued",
+                        "message": "These episodes are already in the queue",
+                        "skipped": skipped,
+                    }
+                ),
+                409,
+            )
+
     from ..auth import current_username
 
     queue_id = db.add_to_queue(
@@ -66,7 +89,7 @@ def start_download():
         custom_path_id=data.get("custom_path_id"),
     )
     worker.ensure_started()
-    return jsonify({"queue_id": queue_id})
+    return jsonify({"queue_id": queue_id, "queued": len(episodes), "skipped": skipped})
 
 
 def _tag_mangafire(episodes, requested_format):

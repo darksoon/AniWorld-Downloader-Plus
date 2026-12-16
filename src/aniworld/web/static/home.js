@@ -876,44 +876,69 @@
     }));
   }
 
+  let downloadBusy = false;
+
   async function startDownload(all) {
-    if (all) {
-      episodeSpinner.classList.add("active");
-      await loadAllSeasons();
-      episodeSpinner.classList.remove("active");
-    }
-
-    const episodes = collectEpisodes(all);
-    if (!episodes.length) {
-      showToast(
-        all
-          ? t("index.no_episodes", "No episodes available.")
-          : t("index.no_episodes_selected", "No episodes selected.")
-      );
-      return;
-    }
-
-    const fixed = fixedStream(seriesUrl);
-    const manga = isMangaFire(seriesUrl);
-    const body = {
-      episodes,
-      title: seriesTitle,
-      series_url: seriesUrl,
-      language: fixed ? fixed.language : manga ? "MangaFire" : languageSelect.value,
-      provider: fixed ? fixed.provider : manga ? "MangaFire" : providerSelect.value
-    };
-    if (manga) body.mangafire_format = el("mangaFireFormat").value;
-    if (customPathSelect.value) body.custom_path_id = Number(customPathSelect.value);
-
+    // Lock first: loading all seasons takes a while and a second click would
+    // otherwise queue everything twice
+    if (downloadBusy) return;
+    downloadBusy = true;
     downloadAllBtn.disabled = true;
     downloadSelectedBtn.disabled = true;
     try {
-      await apiSend("/api/download", "POST", body);
-      showToast(t("index.queued", "Added to download queue"));
-      if (window.refreshQueue) window.refreshQueue();
-    } catch (error) {
-      showToast(error.message);
+      if (all) {
+        episodeSpinner.classList.add("active");
+        await loadAllSeasons();
+        episodeSpinner.classList.remove("active");
+      }
+
+      const episodes = collectEpisodes(all);
+      if (!episodes.length) {
+        showToast(
+          all
+            ? t("index.no_episodes", "No episodes available.")
+            : t("index.no_episodes_selected", "No episodes selected.")
+        );
+        return;
+      }
+
+      const fixed = fixedStream(seriesUrl);
+      const manga = isMangaFire(seriesUrl);
+      const body = {
+        episodes,
+        title: seriesTitle,
+        series_url: seriesUrl,
+        language: fixed ? fixed.language : manga ? "MangaFire" : languageSelect.value,
+        provider: fixed ? fixed.provider : manga ? "MangaFire" : providerSelect.value
+      };
+      if (manga) body.mangafire_format = el("mangaFireFormat").value;
+      if (customPathSelect.value) body.custom_path_id = Number(customPathSelect.value);
+
+      try {
+        const res = await apiSend("/api/download", "POST", body);
+        const skipped = (res && res.skipped) || 0;
+        const queued = (res && res.queued) || episodes.length;
+        showToast(
+          skipped
+            ? t("index.queued_partial", "{queued} added, {skipped} were already in the queue")
+                .replace("{queued}", queued)
+                .replace("{skipped}", skipped)
+            : t("index.queued_count", "{count} added to the download queue").replace(
+                "{count}",
+                queued
+              )
+        );
+        if (window.refreshQueue) window.refreshQueue();
+      } catch (error) {
+        showToast(
+          error.message === "already_queued"
+            ? t("index.already_queued", "Already in the queue, nothing added")
+            : error.message
+        );
+      }
     } finally {
+      episodeSpinner.classList.remove("active");
+      downloadBusy = false;
       downloadAllBtn.disabled = false;
       downloadSelectedBtn.disabled = false;
     }

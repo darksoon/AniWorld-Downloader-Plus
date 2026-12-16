@@ -481,6 +481,29 @@ def remove_custom_path(path_id):
 # ---------------------------------------------------------------------------
 # Download queue
 # ---------------------------------------------------------------------------
+def active_episode_urls(series_url):
+    """Episode URLs of this series that are already queued or downloading."""
+    if not series_url:
+        return set()
+    with session() as conn:
+        rows = conn.execute(
+            "SELECT episodes FROM download_queue "
+            "WHERE series_url = ? AND status IN ('queued', 'running')",
+            (series_url,),
+        ).fetchall()
+    urls = set()
+    for row in rows:
+        try:
+            items = json.loads(row[0] or "[]")
+        except ValueError:
+            continue
+        for item in items:
+            url = item.get("url") if isinstance(item, dict) else item
+            if url:
+                urls.add(url)
+    return urls
+
+
 def add_to_queue(
     title,
     series_url,
