@@ -87,3 +87,17 @@ def test_bad_episode_entries_are_400(client):
         },
     )
     assert res.status_code == 400
+
+
+def test_resume_requeues_only_failed_episodes(client):
+    import json
+
+    eps = [f"https://s.to/serie/x/staffel-1/episode-{i}" for i in (1, 2, 3)]
+    qid = _post(client, eps).get_json()["queue_id"]
+    db.update_queue_errors(qid, [{"url": eps[1], "error": "boom"}])
+    db.set_queue_status(qid, "completed")
+    res = client.post(f"/api/queue/{qid}/resume")
+    assert res.status_code == 200 and res.get_json()["queued"] == 1
+    item = db.get_queue_item(qid)
+    assert item["status"] == "queued" and json.loads(item["episodes"]) == [eps[1]]
+    assert client.post(f"/api/queue/{qid}/resume").status_code == 400

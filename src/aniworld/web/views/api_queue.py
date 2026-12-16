@@ -30,6 +30,11 @@ def register(bp):
     bp.add_url_rule(
         "/queue/<int:queue_id>/retry", view_func=retry_item, methods=["POST"]
     )
+    bp.add_url_rule(
+        "/queue/<int:queue_id>/resume",
+        view_func=resume_failed,
+        methods=["POST"],
+    )
     bp.add_url_rule("/captcha/<int:queue_id>/screenshot", view_func=captcha_screenshot)
     bp.add_url_rule("/captcha/<int:queue_id>/status", view_func=captcha_status)
     bp.add_url_rule(
@@ -249,6 +254,15 @@ def retry_item(queue_id):
         return jsonify({"error": "Item not found or not retryable"}), 400
     worker.ensure_started()
     return jsonify({"ok": True})
+
+
+def resume_failed(queue_id):
+    """Homelab: download only the episodes that failed in this item again."""
+    count = db.requeue_failed_episodes(queue_id)
+    if not count:
+        return jsonify({"error": "Nothing failed in this item"}), 400
+    worker.ensure_started()
+    return jsonify({"ok": True, "queued": count})
 
 
 def clear_completed():

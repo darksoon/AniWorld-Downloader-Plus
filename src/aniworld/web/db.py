@@ -843,6 +843,44 @@ def requeue_item(queue_id):
     return True
 
 
+def requeue_failed_episodes(queue_id):
+    """Homelab: re-queue only the episodes that failed in a finished item.
+
+    A season that ends "completed" with a few failed episodes keeps its id and
+    downloads just those again, the rest is already on disk.
+    """
+    with session() as conn:
+        item = _row(
+            conn,
+            "SELECT status, episodes, errors FROM download_queue WHERE id = ?",
+            (queue_id,),
+        )
+        if not item or item["status"] not in ("completed", "failed", "cancelled"):
+            return 0
+        try:
+            errors = json.loads(item["errors"] or "[]")
+            episodes = json.loads(item["episodes"] or "[]")
+        except ValueError:
+            return 0
+        failed_urls = {e.get("url") for e in errors if isinstance(e, dict)}
+        retry = [
+            e
+            for e in episodes
+            if (e.get("url") if isinstance(e, dict) else e) in failed_urls
+        ]
+        if not retry:
+            return 0
+        conn.execute(
+            "UPDATE download_queue SET status = 'queued', episodes = ?, "
+            "total_episodes = ?, errors = '[]', current_episode = 0, "
+            "current_url = NULL, started_at = NULL, completed_at = NULL, "
+            "cancel_requested = 0, force_cancelled = 0, captcha_url = NULL "
+            "WHERE id = ?",
+            (json.dumps(retry), len(retry), queue_id),
+        )
+    return len(retry)
+
+
 def remove_from_queue(queue_id):
     with session() as conn:
         item = _row(conn, "SELECT status FROM download_queue WHERE id = ?", (queue_id,))

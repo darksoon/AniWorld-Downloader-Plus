@@ -218,7 +218,16 @@
           title="${label}" aria-label="${label}">&times;</button>`
       );
     } else {
-      if (item.status === "failed" || item.status === "cancelled") {
+      if (errorCount(item) && (isPartial(item) || item.status === "failed")) {
+        const label = t("queue.resume_failed", "Download the {n} failed episodes again").replace(
+          "{n}",
+          errorCount(item)
+        );
+        buttons.push(
+          `<button class="btn btn-ghost" data-action="resume" data-id="${item.id}" title="${esc(label)}">&#8635; ${esc(t("queue.resume_short", "Retry failed"))}</button>`
+        );
+      }
+      if ((item.status === "failed" && !errorCount(item)) || item.status === "cancelled") {
         buttons.push(
           `<button class="icon-btn" data-action="retry" data-id="${item.id}" title="${t("common.retry", "Retry")}">&#8635;</button>`
         );
@@ -240,10 +249,19 @@
         : "";
 
     const stopping = isStopping(item);
-    const pill = stopping ? "status-cancelled" : `status-${item.status}`;
+    const pill = stopping
+      ? "status-cancelled"
+      : isPartial(item)
+        ? "status-failed"
+        : `status-${item.status}`;
     const label = stopping
       ? t("queue.status.stopping", "Stopping after this episode")
-      : statusLabel(item.status);
+      : isPartial(item)
+        ? t("queue.status.partial", "{ok} of {total}, {failed} failed")
+            .replace("{ok}", Math.max(0, (item.total_episodes || 0) - errorCount(item)))
+            .replace("{total}", item.total_episodes || 0)
+            .replace("{failed}", errorCount(item))
+        : statusLabel(item.status);
 
     const hero = item.status === "running";
     const poster = hero
@@ -303,11 +321,25 @@
     done: ["queue.group.done", "Finished"]
   };
 
+  function errorCount(item) {
+    try {
+      const errors = JSON.parse(item.errors || "[]");
+      return Array.isArray(errors) ? errors.length : 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  /* Homelab: "completed" with failed episodes still needs a hand */
+  function isPartial(item) {
+    return item.status === "completed" && errorCount(item) > 0;
+  }
+
   function groupOf(item) {
     if (item.status === "running" || item.status === "queued" || item.status === "failed") {
       return item.status;
     }
-    return "done";
+    return isPartial(item) ? "failed" : "done";
   }
 
   function groupHeader(key) {
@@ -549,6 +581,7 @@
     cancel: (id) => [`/api/queue/${id}/cancel`, "POST"],
     force: (id) => [`/api/queue/${id}/force-cancel`, "POST"],
     retry: (id) => [`/api/queue/${id}/retry`, "POST"],
+    resume: (id) => [`/api/queue/${id}/resume`, "POST"],
     remove: (id) => [`/api/queue/${id}`, "DELETE"]
   };
 
