@@ -87,6 +87,7 @@
       "library.queue_all_done": "{n} Folge(n) aus {m} Serien eingereiht",
       "library.queue_all_nothing": "Es wurde nichts Neues eingereiht",
       "library.queue_all_none": "Es fehlt nichts",
+      "library.queue_all_skipped": "{n} weitere Serien kommen mit dem nächsten Klick dran",
       "library.file_repair": "Neu laden",
       "library.file_repair_hint": "Lädt die Folge neu. Die alte Datei wird erst entfernt, wenn die neue lesbar ist.",
       "library.file_repair_confirm": "{file} neu laden? Die alte Datei bleibt, bis die neue lesbar ist.",

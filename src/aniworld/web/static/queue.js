@@ -646,7 +646,7 @@
         const [url, method] = ENDPOINTS[action](id);
         await apiSend(url, method);
         // the viewer opens by itself as soon as the captcha shows up
-        if (action === "unpark") autoCaptcha = { id: Number(id), until: Date.now() + 240000 };
+        if (action === "unpark") autoCaptcha = { id: Number(id), until: Date.now() + 900000 };
       }
       refresh();
     } catch (error) {
@@ -813,12 +813,23 @@
       autoCaptcha = null;
       return;
     }
-    const item = items.find((entry) => entry.id === autoCaptcha.id);
-    if (!item || !["queued", "running"].includes(item.status)) {
-      autoCaptcha = null; // finished without a captcha, or gone
-    } else if (item.status === "running" && item.captcha_url && captchaId == null) {
+    const id = autoCaptcha.id;
+    const item = items.find((entry) => entry.id === id);
+    if (item && !["queued", "running"].includes(item.status)) {
+      autoCaptcha = null; // finished without a captcha
+    } else if (item && item.status === "running" && item.captcha_url && captchaId == null) {
       autoCaptcha = null;
-      openCaptcha(item.id);
+      openCaptcha(id);
+    } else if (!item && captchaId == null) {
+      // not on this page or behind a filter: ask for this one item directly
+      apiFetch(`/api/captcha/${id}/status`, { timeoutMs: TIMEOUT })
+        .then((status) => {
+          if (status.active && !status.done && autoCaptcha && autoCaptcha.id === id) {
+            autoCaptcha = null;
+            openCaptcha(id);
+          }
+        })
+        .catch(() => {});
     }
   }
 
@@ -844,7 +855,7 @@
     } else if (waiting) {
       apiSend(`/api/queue/${waiting.id}/unpark`, "POST")
         .then(() => {
-          autoCaptcha = { id: waiting.id, until: Date.now() + 240000 };
+          autoCaptcha = { id: waiting.id, until: Date.now() + 900000 };
           refresh();
         })
         .catch((error) => showToast(error.message));

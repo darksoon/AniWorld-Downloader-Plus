@@ -710,8 +710,11 @@ def queue_counts():
     counts["failed"] += partial + parked
     counts["parked"] = parked
     counts["active"] = counts["queued"] + counts["running"]
-    counts["finished"] = counts["completed"] + counts["failed"] + counts["cancelled"]
-    counts["all"] = counts["active"] + counts["finished"]
+    # parked items show under "failed" (they need a hand) but are not finished
+    counts["finished"] = (
+        counts["completed"] + counts["failed"] + counts["cancelled"] - counts["parked"]
+    )
+    counts["all"] = counts["active"] + counts["finished"] + counts["parked"]
     return counts
 
 
@@ -743,7 +746,7 @@ def is_series_queued_or_running(series_url):
     with session() as conn:
         row = conn.execute(
             "SELECT COUNT(*) AS n FROM download_queue "
-            "WHERE series_url = ? AND status IN ('queued','running')",
+            "WHERE series_url = ? AND status IN ('queued','running') AND parked = 0",
             (series_url,),
         ).fetchone()
         return row["n"] > 0
@@ -760,7 +763,7 @@ def is_copy_queued_or_running(series_url, language, custom_path_id=None):
         row = conn.execute(
             "SELECT COUNT(*) AS n FROM download_queue "
             "WHERE series_url = ? AND language = ? "
-            "AND custom_path_id IS ? AND status IN ('queued','running')",
+            "AND custom_path_id IS ? AND status IN ('queued','running') AND parked = 0",
             (series_url, language, custom_path_id),
         ).fetchone()
         return row["n"] > 0
@@ -1036,6 +1039,7 @@ def move_queue_item(queue_id, direction):
         neighbour = _row(
             conn,
             f"SELECT id, position FROM download_queue WHERE status = 'queued' "
+            f"AND parked = 0 "
             f"AND position {comparison} ? ORDER BY position {order} LIMIT 1",
             (item["position"],),
         )

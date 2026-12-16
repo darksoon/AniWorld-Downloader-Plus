@@ -62,7 +62,6 @@ _PAUSE_POLL = 2  # seconds between looks at the pause state
 _CAPTCHA_STREAK = 2  # unsolved captchas in a row before the rest is parked
 _CAPTCHA_MARKS = (
     "player verification timed out",
-    "captcha timed out",
     "sign-in timed out",
 )
 
@@ -344,6 +343,19 @@ def _process(item):
                 )
         except Exception:
             logger.exception("Could not park episodes of queue item %s", queue_id)
+            # never lose them silently: they show as failed episodes instead
+            for entry in waiting:
+                errors.append(
+                    {
+                        "url": _episode_request(entry)[0],
+                        "error": "Captcha was not solved in time",
+                    }
+                )
+            parked.clear()
+            try:
+                db.update_queue_errors(queue_id, errors)
+            except Exception:
+                logger.exception("Could not store errors of queue item %s", queue_id)
             return False
         logger.info(
             "Queue item %s: %d episode(s) parked until the captcha is solved",
@@ -400,8 +412,12 @@ def _process(item):
     if failed:
         time.sleep(_RETRY_PAUSE)
         for index, entry in failed:
+            if unsolved >= _CAPTCHA_STREAK:
+                parked[index] = entry
+                continue
             wait_while_paused()
             attempt(index, entry, last_try=True, shown=len(entries) - 1)
+            unsolved = unsolved + 1 if index in parked else 0
             status = stop_if_cancelled(len(entries) - 1)
             if status:
                 return status

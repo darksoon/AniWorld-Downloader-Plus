@@ -1021,48 +1021,63 @@ _bulk_lock = threading.Lock()
 BULK_MAX_TITLES = 60
 
 
-def missing_overview():
-    """Titles of the last report that miss episodes in the folder's language."""
+def _missing_titles():
     with _state_lock:
         if _state["report"] is None and not _state["running"]:
             _state["report"] = _load_report()
         rows = list(((_state.get("report") or {}).get("results")) or [])
-    titles = [
-        {
-            "folder": row.get("folder"),
-            "where": row.get("where") or "",
-            "title": row.get("matched_title") or row.get("folder"),
-            "missing": int(row.get("missing") or 0),
-        }
-        for row in rows
-        if row.get("series_url") and int(row.get("missing") or 0) > 0
-    ]
+    titles = []
+    for row in rows:
+        urls = [u for u in row.get("missing_episodes") or [] if isinstance(u, str)]
+        if row.get("series_url") and urls:
+            titles.append(
+                {
+                    "folder": row.get("folder"),
+                    "where": row.get("where") or "",
+                    "title": row.get("matched_title") or row.get("folder"),
+                    "missing": len(urls),
+                    "urls": urls,
+                }
+            )
     titles.sort(key=lambda entry: (-entry["missing"], str(entry["title"]).lower()))
+    return titles
+
+
+def missing_overview():
+    """What "queue everything missing" would queue: exactly the episodes the
+    report lists as missing in each folder's language (no films or specials)."""
+    titles = _missing_titles()
+    shown = titles[:BULK_MAX_TITLES]
     return {
-        "titles": titles,
-        "episodes": sum(entry["missing"] for entry in titles),
+        "titles": [{k: v for k, v in t.items() if k != "urls"} for t in shown],
+        "episodes": sum(t["missing"] for t in shown),
+        "skipped": len(titles) - len(shown),
     }
 
 
 def queue_all_missing():
     """Queue the missing episodes of every title in the report.
 
-    Each title goes through the same path as its own "queue missing" button,
-    so ignored episodes, the folder's language and the duplicate check all
-    apply. One failing title does not stop the rest.
+    Each title goes through the same path as its own "queue missing" button
+    with exactly the episodes the report lists, so ignored episodes, the
+    folder's language and the duplicate check all apply. One failing title
+    does not stop the rest.
     """
     from . import autosync
 
     if not _bulk_lock.acquire(blocking=False):
         raise RuntimeError("Already queueing")
     try:
-        overview = missing_overview()["titles"]
+        titles = _missing_titles()
         results = []
         queued = 0
-        for entry in overview[:BULK_MAX_TITLES]:
+        for entry in titles[:BULK_MAX_TITLES]:
             result = {"folder": entry["folder"], "where": entry["where"], "queued": 0}
             try:
-                row = autosync.queue_missing(entry["folder"], entry["where"] or None)
+                _pace()
+                row = autosync.queue_missing(
+                    entry["folder"], entry["where"] or None, entry["urls"]
+                )
                 if row.get("status") == "queued":
                     result["queued"] = int(row.get("episodes") or 0)
                     queued += result["queued"]
@@ -1074,7 +1089,7 @@ def queue_all_missing():
         return {
             "queued": queued,
             "titles": sum(1 for r in results if r["queued"]),
-            "skipped": len(overview) - len(overview[:BULK_MAX_TITLES]),
+            "skipped": max(0, len(titles) - BULK_MAX_TITLES),
             "results": results,
         }
     finally:
@@ -1108,9 +1123,12 @@ def _load_repairs():
     if not isinstance(data, dict):
         data = {}
     pending = data.get("pending")
+    tried = data.get("tried")
     return {
         "auto": data.get("auto", True) is not False,
         "pending": pending if isinstance(pending, list) else [],
+        # path -> unix time of the last automatic attempt
+        "tried": tried if isinstance(tried, dict) else {},
     }
 
 
@@ -1155,13 +1173,40 @@ def _report_row(folder_name, where):
         )
 
 
+def _drop_problem(folder_name, where, name):
+    """Take one file out of the saved report row (it is being replaced)."""
+    with _state_lock:
+        report = _state.get("report")
+        for row in (report or {}).get("results") or []:
+            if row.get("folder") != folder_name or (row.get("where") or "") != where:
+                continue
+            row["problems"] = [
+                p
+                for p in row.get("problems") or []
+                if not (p.get("kind") == "broken" and p.get("file") == name)
+            ]
+        if report:
+            _recount(report)
+    if report:
+        _save_report(report)
+
+
+def _forget_repair(backup):
+    with _repair_lock:
+        data = _load_repairs()
+        data["pending"] = [r for r in data["pending"] if r.get("backup") != str(backup)]
+        _save_repairs(data)
+
+
 def repair_reported_file(folder_name, where, name):
     """Queue a fresh download for a file the last check reported as broken.
 
     Same safety rules as deleting one: the file must be named in the saved
     report, unchanged since the check, and still broken on a fresh probe. The
-    old file is only moved aside here. Returns {"episode", "url"}. Raises
-    LookupError (StaleReport when the report is outdated).
+    episode is the one the file name says (season and episode), nothing is
+    guessed. The old file is only moved aside here, and the repair is written
+    down before that so a crash never leaves it unknown. Returns
+    {"episode", "url"}. Raises LookupError (StaleReport when outdated).
     """
     from . import autosync
     from .library import VIDEO_EXTENSIONS
@@ -1186,46 +1231,26 @@ def repair_reported_file(folder_name, where, name):
             raise LookupError("This file is outside the title folder")
         if target.suffix.lower() not in VIDEO_EXTENSIONS or not target.is_file():
             raise LookupError("The file is gone already")
+        marker = EPISODE_RE.search(target.name)
+        if not marker or int(marker.group(1)) == 0:
+            raise LookupError("Only numbered episodes can be downloaded again")
+        key = int(marker.group(1)), int(marker.group(2))
+        url = normalize_url(
+            f"{str(row['series_url']).rstrip('/')}/staffel-{key[0]}/episode-{key[1]}"
+        )
         info = target.stat()
         if (
             item.get("size") != info.st_size
             or abs((item.get("mtime") or 0) - info.st_mtime) > 1
         ):
-            _refresh_row(folder_name, where)
             raise StaleReport("The file changed since the check; check again")
         if problem.get("reason") != "short" and not filehealth.still_broken(target):
             db.file_health_forget(target)
-            _refresh_row(folder_name, where)
-            raise StaleReport("The file reads fine now")
+            raise StaleReport("The file reads fine now; check again")
 
         backup = target.with_name(target.name + REPAIR_SUFFIX)
         if backup.exists():
             raise LookupError("This file is being downloaded again already")
-        before = set(row.get("missing_episodes") or [])
-        os.rename(target, backup)
-        try:
-            _refresh_row(folder_name, where)
-            after = _report_row(folder_name, where) or {}
-            fresh = [u for u in after.get("missing_episodes") or [] if u not in before]
-            if len(fresh) != 1:
-                raise LookupError(
-                    "This episode is not available online in the folder's language"
-                )
-            queued = autosync.queue_missing(folder_name, where or None, fresh)
-            if queued.get("status") != "queued":
-                raise LookupError(
-                    queued.get("reason") or "The episode could not be queued"
-                )
-        except BaseException:
-            # nothing was queued: the old file goes straight back
-            if backup.exists() and not target.exists():
-                os.rename(backup, target)
-            try:
-                _refresh_row(folder_name, where)
-            except Exception:  # pragma: no cover - the restore matters more
-                pass
-            raise
-
         with _repair_lock:
             data = _load_repairs()
             data["pending"].append(
@@ -1237,27 +1262,69 @@ def repair_reported_file(folder_name, where, name):
                     "original": str(target),
                     "backup": str(backup),
                     "folder_path": str(folder),
-                    "url": fresh[0],
+                    "url": url,
+                    "key": list(key),
                     "since": datetime.now(UTC).isoformat(timespec="seconds"),
                 }
             )
             _save_repairs(data)
-        logger.info("completeness: %s is downloaded again (%s)", target, fresh[0])
-        return {"episode": problem.get("episode"), "url": fresh[0]}
+        try:
+            os.rename(target, backup)
+            # only this one episode; the queue refuses it if the site does not
+            # list it for the folder's language or numbers it differently
+            queued = autosync.queue_missing(folder_name, where or None, [url])
+            if queued.get("status") != "queued":
+                raise LookupError(
+                    queued.get("reason")
+                    or "This episode is not available online in the folder's language"
+                )
+        except BaseException:
+            # nothing was queued: the old file goes straight back
+            if backup.exists() and not target.exists():
+                os.rename(backup, target)
+            _forget_repair(backup)
+            raise
+        _drop_problem(folder_name, where, name)
+        logger.info("completeness: %s is downloaded again (%s)", target, url)
+        return {"episode": problem.get("episode"), "url": url}
+
+
+def _probe_fresh(path):
+    try:
+        return filehealth.probe(path, fresh=True) or {}
+    except Exception:
+        return {"error": "probe failed"}
 
 
 def _duration(path):
     try:
-        return float((filehealth.probe(path, fresh=True) or {}).get("duration") or 0)
-    except Exception:
+        return float(_probe_fresh(path).get("duration") or 0)
+    except (TypeError, ValueError):
         return 0.0
+
+
+def _reads_fine(path):
+    """True/False for a file ffprobe could judge, None when it could not."""
+    result = _probe_fresh(path)
+    if (
+        result.get("error") in filehealth._UNKNOWN
+        or result.get("error") == "probe failed"
+    ):
+        return None
+    return bool(
+        not result.get("error")
+        and result.get("has_video")
+        and result.get("has_audio")
+        and float(result.get("duration") or 0) > 0
+    )
 
 
 def settle_repairs():
     """Finish repairs whose download is over: delete the old file once a
-    readable one is there, otherwise put the old file back. Returns
-    (replaced, restored). Safe to call any time; never raises."""
+    readable one of at least its length is there, otherwise put the old file
+    back. Returns (replaced, restored). Safe to call any time; never raises."""
     replaced = restored = 0
+    touched = []
     try:
         with _repair_lock:
             data = _load_repairs()
@@ -1272,7 +1339,9 @@ def settle_repairs():
                     done = None
                 if done is None:
                     keep.append(repair)
-                elif done:
+                    continue
+                touched.append(repair)
+                if done:
                     replaced += 1
                 else:
                     restored += 1
@@ -1284,34 +1353,51 @@ def settle_repairs():
         logger.info(
             "completeness: %d broken file(s) replaced, %d put back", replaced, restored
         )
+    for repair in touched:  # the report shows the outcome without a new check
+        try:
+            if not is_running():
+                _refresh_row(repair.get("folder"), repair.get("where") or "")
+        except Exception:  # pragma: no cover - cosmetic
+            logger.debug("completeness: could not refresh %s", repair.get("folder"))
     return replaced, restored
 
 
+# A new file this much shorter than the old one is no improvement
+REPAIR_MIN_SHARE = 0.9
+
+
 def _settle_repair(repair):
-    """True: replaced. False: old file is back (or gone). None: still downloading."""
+    """True: replaced. False: old file is back (or gone). None: undecided."""
     backup = Path(repair["backup"])
     original = Path(repair["original"])
+    folder = Path(repair["folder_path"])
     if not backup.exists():
+        if not folder.is_dir() or not original.parent.is_dir():
+            return None  # the library is not mounted right now, ask again later
         return False  # someone cleaned up by hand, nothing left to decide
-    match = _EPISODE_URL_RE.search(repair.get("url") or "")
-    label = EPISODE_RE.search(original.name)
-    keys = set()
-    if label:
-        keys.add((int(label.group(1)), int(label.group(2))))
-    if match:
-        keys.add((int(match.group(1)), int(match.group(2))))
-    found = episode_files_in_folder(Path(repair["folder_path"]))
-    files = [path for key in keys for path in found.get(key, [])]
+    key = tuple(repair.get("key") or ())
+    if len(key) != 2:
+        marker = EPISODE_RE.search(original.name)
+        if not marker:
+            return None
+        key = int(marker.group(1)), int(marker.group(2))
+    files = episode_files_in_folder(folder).get(key, [])
     if not filehealth.available():
         return None  # cannot judge the new file right now
-    if any(not filehealth.still_broken(path) for path in files):
-        backup.unlink()
-        return True
-    if db.episode_url_active(repair.get("url") or ""):
+    old_length = _duration(backup)
+    undecided = False
+    for path in files:
+        fine = _reads_fine(path)
+        if fine is None:
+            undecided = True
+        elif fine and _duration(path) >= old_length * REPAIR_MIN_SHARE:
+            backup.unlink()
+            return True
+    if undecided or db.episode_url_active(repair.get("url") or ""):
         return None
-    # The download is over and nothing readable arrived. Keep the longer one.
+    # The download is over and nothing better arrived. Keep the longer one.
     if original.exists():
-        if _duration(backup) > _duration(original):
+        if old_length > _duration(original):
             os.replace(backup, original)
         else:
             backup.unlink()
@@ -1320,24 +1406,48 @@ def _settle_repair(repair):
     return False
 
 
+AUTO_REPAIR_PAUSE = 7 * 24 * 3600  # one automatic attempt per file and week
+
+
 def auto_repair(rows):
     """After a check: download clearly broken files again, a few per run.
 
-    Only files ffprobe cannot read or that lack video or audio. "Probably cut
+    Only files ffprobe cannot read or that lack video or audio; "probably cut
     off" is a guess from the neighbours' length and stays a manual decision.
+    Only in folders tied to their series by hand or by an earlier button
+    press, never on a loose search match. Each file gets one attempt a week.
     """
     if not auto_repair_enabled():
         return 0
+    now = time.time()
     started = 0
-    for row in rows:
-        for problem in row.get("problems") or []:
+    for row in list(rows):
+        folder_name = row.get("folder")
+        if not row.get("series_url") or not (
+            row.get("manual") or db.get_folder_match(folder_name)
+        ):
+            continue
+        for problem in list(row.get("problems") or []):
             if started >= AUTO_REPAIR_MAX:
                 return started
             if problem.get("kind") != "broken" or problem.get("reason") == "short":
                 continue
+            token = f"{folder_name}|{row.get('where') or ''}|{problem.get('file')}"
+            with _repair_lock:
+                data = _load_repairs()
+                last = data["tried"].get(token) or 0
+                if now - last < AUTO_REPAIR_PAUSE:
+                    continue
+                data["tried"] = {
+                    k: v
+                    for k, v in data["tried"].items()
+                    if now - (v or 0) < 4 * AUTO_REPAIR_PAUSE
+                }
+                data["tried"][token] = now
+                _save_repairs(data)
             try:
                 repair_reported_file(
-                    row.get("folder"), row.get("where") or "", problem.get("file")
+                    folder_name, row.get("where") or "", problem.get("file")
                 )
                 started += 1
             except Exception as exc:

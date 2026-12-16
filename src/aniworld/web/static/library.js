@@ -931,6 +931,14 @@
       }
       const lines = titles.slice(0, 12).map((entry) => `• ${entry.title}: ${entry.missing}`);
       if (titles.length > 12) lines.push(`… +${titles.length - 12}`);
+      if (overview.skipped) {
+        lines.push(
+          t("library.queue_all_skipped", "{n} more series come with the next click").replace(
+            "{n}",
+            overview.skipped
+          )
+        );
+      }
       const question =
         t("library.queue_all_confirm", "Queue {n} episode(s) from {m} series?")
           .replace("{n}", overview.episodes)

@@ -149,6 +149,12 @@ def _report(monkeypatch, rows):
 
 
 def test_overview_and_bulk_queue(monkeypatch, client):
+    def urls(n):
+        return [
+            f"https://aniworld.to/anime/stream/t/staffel-1/episode-{i}"
+            for i in range(n)
+        ]
+
     _report(
         monkeypatch,
         [
@@ -157,21 +163,45 @@ def test_overview_and_bulk_queue(monkeypatch, client):
                 "where": "",
                 "series_url": "u1",
                 "missing": 3,
+                "missing_episodes": urls(3),
                 "matched_title": "Alpha",
             },
             {"folder": "B", "where": "Lib", "series_url": "u2", "missing": 0},
-            {"folder": "C", "where": "", "series_url": None, "missing": 5},
-            {"folder": "D", "where": "", "series_url": "u4", "missing": 7},
-            {"folder": "E", "where": "", "series_url": "u5", "missing": 1},
+            {
+                "folder": "C",
+                "where": "",
+                "series_url": None,
+                "missing": 5,
+                "missing_episodes": urls(5),
+            },
+            {
+                "folder": "D",
+                "where": "",
+                "series_url": "u4",
+                "missing": 7,
+                "missing_episodes": urls(7),
+            },
+            {
+                "folder": "E",
+                "where": "",
+                "series_url": "u5",
+                "missing": 1,
+                "missing_episodes": urls(1),
+            },
         ],
     )
+    monkeypatch.setattr(completeness, "_pace", lambda: None)
     overview = client.get("/api/library/queue-all-missing").get_json()
-    assert overview["episodes"] == 11
+    assert overview["episodes"] == 11 and overview["skipped"] == 0
     assert [t["folder"] for t in overview["titles"]] == ["D", "A", "E"]
+    assert "urls" not in overview["titles"][0]
 
     from aniworld.web import autosync
 
+    asked = {}
+
     def fake(folder, where=None, episodes=None):
+        asked[folder] = episodes
         if folder == "A":
             raise RuntimeError("site down")
         if folder == "E":
@@ -181,6 +211,7 @@ def test_overview_and_bulk_queue(monkeypatch, client):
     monkeypatch.setattr(autosync, "queue_missing", fake)
     res = client.post("/api/library/queue-all-missing", json={}).get_json()
     assert res["queued"] == 7 and res["titles"] == 1
+    assert asked["D"] == urls(7), "only the episodes the report lists, no extras"
     by = {r["folder"]: r for r in res["results"]}
     assert by["A"]["error"] == "site down" and by["E"]["reason"] == "Already queued"
 
@@ -275,23 +306,94 @@ def test_repair_refuses_a_file_that_is_not_reported(broken):
         completeness.repair_reported_file("Show", "", "../../etc/passwd")
 
 
+def _lengths(monkeypatch, old, new, fine=True):
+    monkeypatch.setattr(completeness, "_reads_fine", lambda path: fine)
+    monkeypatch.setattr(
+        completeness,
+        "_duration",
+        lambda path: old if str(path).endswith(".defekt") else new,
+    )
+
+
+def test_the_report_row_survives_a_refused_repair(broken, monkeypatch):
+    from aniworld.web import autosync
+
+    monkeypatch.setattr(
+        autosync, "queue_missing", lambda *a, **k: {"status": "skipped", "reason": "x"}
+    )
+    with pytest.raises(LookupError):
+        completeness.repair_reported_file("Show", "", "Season 1/Show S01E02.mkv")
+    assert len(broken["row"]["problems"]) == 1
+
+
+def test_a_crash_after_the_move_still_knows_the_repair(broken, monkeypatch):
+    from aniworld.web import autosync
+
+    seen = {}
+
+    def crash(*a, **k):
+        seen["pending"] = completeness.pending_repairs()
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(autosync, "queue_missing", crash)
+    with pytest.raises(KeyboardInterrupt):
+        completeness.repair_reported_file("Show", "", "Season 1/Show S01E02.mkv")
+    assert seen["pending"], "written down before the file is moved"
+    assert broken["bad"].exists()
+
+
 def test_settle_deletes_the_old_file_once_a_good_one_arrived(broken, monkeypatch):
     completeness.repair_reported_file("Show", "", "Season 1/Show S01E02.mkv")
     backup = broken["bad"].parent / "Show S01E02.mkv.defekt"
     monkeypatch.setattr(completeness.db, "episode_url_active", lambda url: True)
+    _lengths(monkeypatch, 600.0, 0.0, fine=False)
     assert completeness.settle_repairs() == (0, 0), "still downloading"
     assert backup.exists()
     broken["bad"].write_bytes(b"good" * 10)
-    monkeypatch.setattr(filehealth, "still_broken", lambda path: False)
+    _lengths(monkeypatch, 600.0, 1400.0)
     assert completeness.settle_repairs() == (1, 0)
     assert not backup.exists() and broken["bad"].exists()
     assert not completeness.pending_repairs()
+
+
+def test_a_probe_that_cannot_judge_never_deletes_the_old_file(broken, monkeypatch):
+    completeness.repair_reported_file("Show", "", "Season 1/Show S01E02.mkv")
+    backup = broken["bad"].parent / "Show S01E02.mkv.defekt"
+    broken["bad"].write_bytes(b"new")
+    monkeypatch.setattr(completeness.db, "episode_url_active", lambda url: False)
+    _lengths(monkeypatch, 600.0, 600.0, fine=None)
+    assert completeness.settle_repairs() == (0, 0)
+    assert backup.exists() and completeness.pending_repairs()
+
+
+def test_a_readable_but_shorter_download_does_not_replace_the_old_file(
+    broken, monkeypatch
+):
+    completeness.repair_reported_file("Show", "", "Season 1/Show S01E02.mkv")
+    backup = broken["bad"].parent / "Show S01E02.mkv.defekt"
+    broken["bad"].write_bytes(b"short-new")
+    monkeypatch.setattr(completeness.db, "episode_url_active", lambda url: False)
+    _lengths(monkeypatch, 840.0, 120.0)
+    assert completeness.settle_repairs() == (0, 1)
+    assert broken["bad"].read_bytes() == b"x" * 10 and not backup.exists()
+
+
+def test_an_unmounted_library_keeps_the_repair_open(broken, monkeypatch):
+    completeness.repair_reported_file("Show", "", "Season 1/Show S01E02.mkv")
+    backup = broken["bad"].parent / "Show S01E02.mkv.defekt"
+    hidden = broken["folder"].with_name("Show-away")
+    broken["folder"].rename(hidden)
+    assert completeness.settle_repairs() == (0, 0)
+    assert completeness.pending_repairs()
+    hidden.rename(broken["folder"])
+    assert backup.exists()
 
 
 def test_settle_puts_the_old_file_back_when_the_download_failed(broken, monkeypatch):
     completeness.repair_reported_file("Show", "", "Season 1/Show S01E02.mkv")
     backup = broken["bad"].parent / "Show S01E02.mkv.defekt"
     monkeypatch.setattr(completeness.db, "episode_url_active", lambda url: False)
+    _lengths(monkeypatch, 600.0, 0.0, fine=False)
     assert completeness.settle_repairs() == (0, 1)
     assert broken["bad"].exists() and not backup.exists()
     assert broken["bad"].read_bytes() == b"x" * 10
@@ -304,21 +406,46 @@ def test_settle_keeps_the_longer_file_when_the_new_one_is_broken_too(
     backup = broken["bad"].parent / "Show S01E02.mkv.defekt"
     broken["bad"].write_bytes(b"new-but-broken")
     monkeypatch.setattr(completeness.db, "episode_url_active", lambda url: False)
-    monkeypatch.setattr(
-        completeness,
-        "_duration",
-        lambda path: 600.0 if str(path).endswith(".defekt") else 30.0,
-    )
+    _lengths(monkeypatch, 600.0, 30.0, fine=False)
     assert completeness.settle_repairs() == (0, 1)
     assert broken["bad"].read_bytes() == b"x" * 10 and not backup.exists()
 
 
-def test_automatic_repair_skips_guessed_problems_and_can_be_switched_off(broken):
-    broken["row"]["problems"][0]["reason"] = "short"
-    assert completeness.auto_repair([broken["row"]]) == 0
-    broken["row"]["problems"][0]["reason"] = "unreadable"
+def test_automatic_repair_rules(broken, monkeypatch):
+    row = broken["row"]
+    row["problems"][0]["reason"] = "short"
+    assert completeness.auto_repair([row]) == 0, "a guess stays a manual decision"
+    row["problems"][0]["reason"] = "unreadable"
     completeness.set_auto_repair(False)
-    assert completeness.auto_repair([broken["row"]]) == 0
+    assert completeness.auto_repair([row]) == 0
     completeness.set_auto_repair(True)
-    assert completeness.auto_repair([broken["row"]]) == 1
+    row["manual"] = False
+    monkeypatch.setattr(completeness.db, "get_folder_match", lambda name: None)
+    assert completeness.auto_repair([row]) == 0, "never on a loose search match"
+    row["manual"] = True
+    assert completeness.auto_repair([dict(row)]) == 1
     assert os.path.exists(str(broken["bad"]) + ".defekt")
+    assert completeness.auto_repair([dict(row)]) == 0, "one attempt per file and week"
+
+
+# ------------------------------------------------- audit: parking details
+
+
+def test_a_parked_item_does_not_block_autosync_for_the_series(process):
+    qid = _queue()
+    process(qid, lambda url: TIMEOUT)
+    assert not db.is_series_queued_or_running("https://s.to/serie/x")
+    counts = db.queue_counts()
+    assert counts["finished"] == 0 and counts["all"] == 1
+
+
+def test_episodes_are_not_lost_when_parking_itself_fails(process, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(db, "park_episodes", boom)
+    qid = _queue()
+    status, _ = process(qid, lambda url: TIMEOUT if url == EPS[1] else None)
+    item = db.get_queue_item(qid)
+    assert status == "completed"
+    assert [e["url"] for e in json.loads(item["errors"])] == [EPS[1]]
