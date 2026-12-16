@@ -773,3 +773,10 @@ html[data-theme="light"] .empty-state .empty-art { filter: none; }
 .check-tools .btn { display: inline-flex; align-items: center; gap: 6px; }
 .check-tools-note { font-size: 0.82rem; color: var(--text-muted); }
 .check-problem .btn { display: inline-flex; align-items: center; gap: 4px; }
+
+/* Queue rows on a phone: the status pill and text buttons wrap under the title */
+@media (max-width: 640px) {
+  .queue-item-head { flex-wrap: wrap; }
+  .queue-item-actions { flex-wrap: wrap; flex-shrink: 1; align-items: center; }
+  .queue-item-actions .btn { white-space: nowrap; }
+}
