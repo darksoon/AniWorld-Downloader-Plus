@@ -81,6 +81,10 @@
           <span data-i18n="nav.queue">Queue</span>
           <span class="queue-badge" id="queueBadge" hidden>0</span>
         </a>
+        <a href="{{ url_for('pages.history') }}" class="sidebar-link" data-page="history">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
+          <span data-i18n="nav.history">History</span>
+        </a>
       </div></div>
       {% if nav_admin %}
       <button type="button" class="sidebar-category" aria-expanded="true" data-i18n="nav.cat.manage">Manage</button>

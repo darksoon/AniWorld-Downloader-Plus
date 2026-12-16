@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+
+{% block title %}History - AniWorld Downloader{% endblock %}
+
+{% block content %}
+{# Homelab: download history and statistics #}
+<div class="container container-narrow">
+  <div class="page-head">
+    <h1 data-i18n="history.title">History</h1>
+  </div>
+
+  <section class="card">
+    <h2 data-i18n="history.stats_title">Statistics</h2>
+    <div class="sync-stats" id="histTotals">
+      <div><div class="ip-label" data-i18n="history.week">This week</div><div class="sync-value" id="statWeek">-</div></div>
+      <div><div class="ip-label" data-i18n="history.total">Total</div><div class="sync-value" id="statTotal">-</div></div>
+      <div><div class="ip-label" data-i18n="history.failed_30">Failed (30 days)</div><div class="sync-value" id="statFailed">-</div></div>
+      <div><div class="ip-label" data-i18n="history.hevc_saved">Saved by HEVC</div><div class="sync-value" id="statHevc">-</div></div>
+    </div>
+    <h3 class="hist-sub" data-i18n="history.weekly">Per week</h3>
+    <div class="hist-bars" id="histWeekly"></div>
+    <h3 class="hist-sub" data-i18n="history.hosters">Hosters (30 days)</h3>
+    <div id="histHosters"></div>
+  </section>
+
+  <section class="card">
+    <div class="hist-head">
+      <h2 data-i18n="history.list_title">Downloads</h2>
+      <div class="queue-tools">
+        <input type="search" id="histSearch" class="queue-search" autocomplete="off"
+          data-i18n-placeholder="history.search" placeholder="Title, episode or hoster" />
+        <select id="histStatus" class="queue-sort" aria-label="Status">
+          <option value="" data-i18n="history.filter.all">All</option>
+          <option value="ok" data-i18n="history.status.ok">Loaded</option>
+          <option value="retry" data-i18n="history.status.retry">Retried</option>
+          <option value="failed" data-i18n="history.status.failed">Failed</option>
+          <option value="present" data-i18n="history.status.present">Already there</option>
+        </select>
+      </div>
+    </div>
+    <div id="histList" class="hist-list"></div>
+    <div class="hist-more"><button type="button" class="btn btn-ghost" id="histMore" hidden data-i18n="history.more">Show more</button></div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='history.js') }}?v={{ app_version }}"></script>
+{% endblock %}

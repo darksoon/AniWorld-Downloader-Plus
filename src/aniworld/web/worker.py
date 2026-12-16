@@ -10,7 +10,7 @@ import time
 
 from ..logger import get_logger
 from ..providers import normalize_url, resolve_provider
-from . import db, disk_guard, paths, webhook
+from . import db, disk_guard, history, paths, webhook
 from .media import mangafire_format
 
 logger = get_logger(__name__)
@@ -184,6 +184,24 @@ def _process(item):
         """Download one episode. True on success; records the failure if final."""
         url, extra = _episode_request(entry)
         provider = None
+        episode = None
+        started_mono, started_wall = time.monotonic(), time.time()
+
+        def remember(status, error=None):
+            # Homelab: download history / statistics, never fatal
+            history.record(
+                queue_id=queue_id,
+                item=item,
+                episode_url=url,
+                status=status,
+                hoster=getattr(episode, "selected_provider", "") or "",
+                error=error,
+                path=getattr(episode, "_episode_path", None)
+                if status in ("ok", "present")
+                else None,
+                seconds=time.monotonic() - started_mono,
+            )
+
         try:
             db.update_queue_progress(queue_id, index, url)
             # Homelab: a whole season can fill the disk part way through
@@ -197,6 +215,11 @@ def _process(item):
                 episode.download()
             finally:
                 captcha._local.queue_id = None
+            remember(
+                history.file_status(
+                    getattr(episode, "_episode_path", None), started_wall
+                )
+            )
             return True
         except Exception as exc:
             captcha._local.queue_id = None
@@ -209,8 +232,10 @@ def _process(item):
                 logger.warning(
                     "Download failed for %s: %s (will retry at the end)", url, exc
                 )
+                remember("retry", exc)
                 return False
             logger.error("Download failed for %s: %s", url, exc)
+            remember("failed", exc)
             failure = {"url": url, "error": str(exc)}
             page_url = _captcha_hint(provider, exc)
             if page_url:

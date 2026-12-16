@@ -557,6 +557,23 @@
       data-on="${on ? "1" : "0"}" title="${esc(label)}" aria-label="${esc(label)}">${on ? CLOUD_ON : CLOUD_OFF}</button>`;
   }
 
+  // Homelab: Telegram "new episodes" message per series
+  const BELL_ON =
+    '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11a6 6 0 0 0-5-5.92V4a1 1 0 1 0-2 0v1.08A6 6 0 0 0 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>';
+  const BELL_OFF =
+    '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M18 16V11a6 6 0 0 0-9.2-5.06M6 11v5l-2 2h13M10 20a2 2 0 0 0 4 0"/><path stroke="currentColor" stroke-width="1.8" d="M3 3l18 18"/></svg>';
+
+  function bellButton(row) {
+    if (!row.series_url) return "";
+    const on = row.notify !== false;
+    const label = on
+      ? t("library.bell_on", "Telegram: a message when new episodes arrive. Click to mute.")
+      : t("library.bell_off", "Telegram muted for this series. Click to turn on.");
+    return `<button type="button" class="cloud-btn bell-btn ${on ? "is-on" : "is-off"}" data-action="bell"
+      data-url="${esc(row.series_url)}" data-on="${on ? "1" : "0"}"
+      title="${esc(label)}" aria-label="${esc(label)}">${on ? BELL_ON : BELL_OFF}</button>`;
+  }
+
   function rowActions(row) {
     const parts = [];
     if (row.status === "incomplete") {
@@ -567,6 +584,7 @@
       parts.push(`<button type="button" class="btn btn-ghost btn-xs" data-action="match-open"
         data-folder="${esc(row.folder)}">${t("library.match", "Match")}</button>`);
     }
+    parts.push(bellButton(row));
     parts.push(cloudButton(row));
     return `<div class="check-actions">${parts.join("")}</div>`;
   }
@@ -878,7 +896,15 @@
     }
     el.disabled = true;
     try {
-      if (action === "cloud") {
+      if (action === "bell") {
+        const enabled = el.dataset.on !== "1";
+        await apiSend("/api/library/notify", "POST", { series_url: el.dataset.url, enabled });
+        showToast(
+          enabled
+            ? t("library.bell_now_on", "Telegram: you get a message for new episodes")
+            : t("library.bell_now_off", "Telegram: no more messages for this series")
+        );
+      } else if (action === "cloud") {
         const enabled = el.dataset.on !== "1";
         await apiSend("/api/library/autosync", "POST", {
           series_url: el.dataset.url,

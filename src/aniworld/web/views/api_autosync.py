@@ -14,6 +14,8 @@ logger = get_logger(__name__)
 def register(bp):
     bp.add_url_rule("/autosync/status", view_func=autosync_status)
     bp.add_url_rule("/autosync/run", view_func=autosync_run, methods=["POST"])
+    # Homelab: dry run, lists what the next run would queue
+    bp.add_url_rule("/autosync/preview", view_func=autosync_preview, methods=["POST"])
     bp.add_url_rule("/autosync/exclusions", view_func=list_exclusions)
     bp.add_url_rule("/autosync/exclusions", view_func=add_exclusion, methods=["POST"])
     bp.add_url_rule(
@@ -48,6 +50,17 @@ def autosync_run():
         target=_run_quietly, name="aniworld-autosync-manual", daemon=True
     ).start()
     return jsonify({"ok": True, "started": True})
+
+
+def autosync_preview():
+    _guard()
+    try:
+        return jsonify(autosync.preview())
+    except RuntimeError as exc:
+        return jsonify({"error": str(exc)}), 409
+    except Exception as exc:
+        logger.exception("AutoSync preview failed")
+        return jsonify({"error": str(exc)[:200]}), 500
 
 
 def _run_quietly():

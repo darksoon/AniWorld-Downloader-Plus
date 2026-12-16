@@ -93,6 +93,12 @@ def autosync():
     )
 
 
+@bp.route("/history")
+def history():
+    """Homelab: download history and statistics."""
+    return render_template("history.html")
+
+
 @bp.route("/settings")
 def settings():
     return render_template("settings.html", env_path=_display_env_path())

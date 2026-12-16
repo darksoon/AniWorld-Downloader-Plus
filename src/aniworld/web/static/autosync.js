@@ -15,6 +15,7 @@
 
   const STATUS_CLASS = {
     queued: "status-completed",
+    "would-queue": "status-completed",
     "up-to-date": "status-queued",
     skipped: "status-cancelled",
     error: "status-failed"
@@ -22,6 +23,7 @@
 
   const STATUS_LABELS = {
     queued: "Queued",
+    "would-queue": "Would download",
     "up-to-date": "Up to date",
     skipped: "Skipped",
     error: "Error"
@@ -135,6 +137,54 @@
     } catch (error) {
       showToast(error.message);
       syncNowBtn.disabled = false;
+    }
+  });
+
+  /* ===== Homelab: preview of the next run ===== */
+  const previewBtn = el("syncPreviewBtn");
+  previewBtn.addEventListener("click", async () => {
+    previewBtn.disabled = true;
+    previewBtn.textContent = t("autosync.preview_running", "Checking...");
+    const card = el("previewCard");
+    card.hidden = false;
+    el("previewSummary").textContent = t(
+      "autosync.preview_wait",
+      "Asking the sites what is new. This can take half a minute."
+    );
+    el("previewReport").innerHTML = "";
+    try {
+      const data = await apiSend("/api/autosync/preview", "POST", undefined, { timeoutMs: 240000 });
+      el("previewSummary").textContent = data.would_queue
+        ? t("autosync.preview_summary", "{series} series, {episodes} episodes would be queued. Nothing has been queued.", {
+          series: data.would_queue,
+          episodes: data.episodes
+        })
+        : t("autosync.preview_nothing", "The next run would not queue anything.");
+      const rows = (data.results || []).slice().sort(
+        (a, b) => (a.status === "would-queue" ? 0 : 1) - (b.status === "would-queue" ? 0 : 1)
+      );
+      el("previewReport").innerHTML = rows
+        .map((row) => {
+          const labels = (row.labels || []).join(", ");
+          const more = row.episodes > (row.labels || []).length ? " …" : "";
+          const detail = row.status === "would-queue"
+            ? `${esc(row.language || "")}: ${esc(labels)}${more}`
+            : esc(row.reason || row.language || "");
+          const where = row.where ? `<span class="sync-row-where">${esc(row.where)}</span>` : "";
+          return `<div class="sync-row">
+            <div class="sync-row-main">
+              <span class="sync-row-title">${esc(row.title)}${where}</span>
+              <span class="sync-row-detail">${detail}</span>
+            </div>
+            <span class="status-pill ${STATUS_CLASS[row.status] || "status-queued"}">${esc(statusLabel(row.status))}</span>
+          </div>`;
+        })
+        .join("");
+    } catch (error) {
+      el("previewSummary").textContent = error.message;
+    } finally {
+      previewBtn.disabled = false;
+      previewBtn.textContent = t("autosync.preview", "Preview");
     }
   });
 

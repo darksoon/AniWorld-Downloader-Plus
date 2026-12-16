@@ -28,7 +28,7 @@ from ..logger import get_logger
 from ..models.common.numbering import downloaded_episode_owners
 from ..providers import normalize_url, resolve_provider
 from ..search import query as search_query
-from . import catalog, db, filehealth, paths
+from . import catalog, db, filehealth, notify_prefs, paths
 from .media import episode_files_in_folder, folder_matches_title
 
 logger = get_logger(__name__)
@@ -588,6 +588,7 @@ def _check_folder(folder, where, refresh=False, sites=None, cached_files=False):
         return {**row, "status": reason or "no-match"}
     row["manual"] = _is_manual(folder.name)
     row["autosync"] = not _is_excluded(series_url)
+    row["notify"] = notify_prefs.is_on(series_url)
 
     try:
         total, by_url = _coverage(series_url, have, refresh=refresh)
@@ -738,6 +739,18 @@ def set_autosync(series_url, enabled, title=""):
         for row in report.get("results") or []:
             if row.get("series_url") == series_url:
                 row["autosync"] = bool(enabled)
+    if report:
+        _save_report(report)
+
+
+def set_notify(series_url, enabled):
+    """Homelab: the bell toggle, mirrored into the last report."""
+    series_url = normalize_url(series_url)
+    with _state_lock:
+        report = _state.get("report") or {}
+        for row in report.get("results") or []:
+            if row.get("series_url") == series_url:
+                row["notify"] = bool(enabled)
     if report:
         _save_report(report)
 

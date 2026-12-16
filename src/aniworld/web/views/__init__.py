@@ -8,6 +8,7 @@ from flask import Blueprint
 
 from . import (
     api_autosync,
+    api_history,
     api_keys,
     api_library,
     api_media,
@@ -51,6 +52,8 @@ ADMIN_ENDPOINTS = {
     "api.delete_exclusion",
     "api.exclusion_state",
     "api.set_exclusion_state",
+    "api.autosync_preview",
+    "api.library_notify_toggle",
     "api.list_api_keys",
     "api.create_api_key",
     "api.delete_api_key",
@@ -68,6 +71,7 @@ def register_blueprints(app):
         api_library,
         api_autosync,
         api_keys,
+        api_history,
     ):
         module.register(api)
     app.register_blueprint(api)

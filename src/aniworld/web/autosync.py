@@ -392,7 +392,7 @@ def _announced_episodes(episode_urls, have, *, ambiguous_urls=None):
     return missing
 
 
-def _handle(candidate, provider_name):
+def _handle(candidate, provider_name, dry=False):
     """Resolve one copy into a queue entry. Returns a report row.
 
     Reasons are shown verbatim on the Auto-Sync page, so they read as sentences.
@@ -485,6 +485,19 @@ def _handle(candidate, provider_name):
     if not missing:
         status = "skipped" if ambiguous else "up-to-date"
         return {**report, "status": status, "language": language}
+
+    if dry:
+        # Homelab: the preview lists what a real run would queue
+        from .history import episode_label
+
+        return {
+            **report,
+            "title": series.title or title,
+            "status": "would-queue",
+            "language": language,
+            "episodes": len(missing),
+            "labels": [episode_label(url) for url in missing[:40]],
+        }
 
     queue_id = db.add_to_queue(
         title=series.title or title,
@@ -705,6 +718,55 @@ def run_cycle():
 
             worker.ensure_started()
         return report
+    finally:
+        _run_lock.release()
+
+
+def preview():
+    """Homelab: what the next run would queue, without queueing anything.
+
+    Same candidates and the same per-copy decisions as ``run_cycle``, but no
+    queue entries and no backfill bookkeeping, so it can run any time.
+    """
+    if not _run_lock.acquire(blocking=False):
+        raise RuntimeError("A sync is already running")
+    started = _now()
+    try:
+        provider_name = _default_provider()
+        candidates = find_candidates()
+        if autosync_backfill():
+            try:
+                candidates += backfill_candidates(
+                    skip_folders={c["folder"] for c in candidates}
+                )
+            except Exception as exc:
+                logger.error("AutoSync preview: could not collect gaps: %s", exc)
+        rows = []
+        for candidate in candidates:
+            try:
+                rows.append(_handle(candidate, provider_name, dry=True))
+            except Exception as exc:
+                rows.append(
+                    {
+                        "title": candidate["title"],
+                        "series_url": candidate["series_url"],
+                        "where": _where(candidate),
+                        "status": "error",
+                        "reason": str(exc)[:200],
+                    }
+                )
+        upcoming = next_run_at()
+        return {
+            "started_at": started.isoformat(),
+            "finished_at": _now().isoformat(),
+            "checked": len(candidates),
+            "would_queue": sum(1 for r in rows if r["status"] == "would-queue"),
+            "episodes": sum(
+                r.get("episodes", 0) for r in rows if r["status"] == "would-queue"
+            ),
+            "next_run": upcoming.isoformat() if upcoming else None,
+            "results": rows,
+        }
     finally:
         _run_lock.release()
 

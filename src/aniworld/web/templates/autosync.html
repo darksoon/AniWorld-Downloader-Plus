@@ -6,7 +6,10 @@
 <div class="container container-narrow">
   <div class="page-head">
     <h1 data-i18n="autosync.title">Auto-Sync</h1>
-    <button class="btn btn-primary" id="syncNowBtn" data-i18n="autosync.sync_now">Sync now</button>
+    <div class="page-head-actions">
+      <button class="btn btn-ghost" id="syncPreviewBtn" data-i18n="autosync.preview">Preview</button>
+      <button class="btn btn-primary" id="syncNowBtn" data-i18n="autosync.sync_now">Sync now</button>
+    </div>
   </div>
 
   <section class="card">
@@ -75,6 +78,12 @@
       </div>
     </div>
     <div id="syncReport" class="sync-report"></div>
+  </section>
+
+  <section class="card" id="previewCard" hidden>
+    <h2 data-i18n="autosync.preview_title">Preview of the next run</h2>
+    <p class="muted" id="previewSummary"></p>
+    <div id="previewReport" class="sync-report"></div>
   </section>
 
   <section class="card">
