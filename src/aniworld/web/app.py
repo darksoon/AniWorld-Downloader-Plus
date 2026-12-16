@@ -265,8 +265,10 @@ def _start_background_services():
 def _wire_captcha_hooks():
     """Let the playwright captcha module report into the queue without importing us."""
     from ..playwright import captcha
+    from . import captcha_push
 
-    captcha._on_captcha_start = db.set_captcha_url
+    # Homelab: also push to Telegram so the captcha gets solved in time
+    captcha._on_captcha_start = captcha_push.on_captcha_start
     captcha._on_captcha_end = db.clear_captcha_url
 
 
