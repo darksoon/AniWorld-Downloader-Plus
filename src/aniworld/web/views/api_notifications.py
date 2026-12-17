@@ -138,7 +138,7 @@ def _queue_events(conn):
     rows = db._rows(
         conn,
         "SELECT id, title, status, total_episodes, errors, captcha_url, parked, "
-        "created_at, started_at, completed_at FROM download_queue "
+        "parked_at, created_at, started_at, completed_at FROM download_queue "
         "WHERE (status IN ('completed', 'failed') AND completed_at IS NOT NULL) "
         "OR (status = 'queued' AND parked = 1) "
         "OR (status = 'running' AND captcha_url IS NOT NULL AND captcha_url != '') "
@@ -168,7 +168,7 @@ def _queue_events(conn):
                     "captcha",
                     f"{title} · {waiting} "
                     f"{_plural(waiting, 'episode waits', 'episodes wait')} for a captcha",
-                    time_=_iso(row["created_at"]),
+                    time_=_iso(row["parked_at"] or row["created_at"]),
                     link="/queue",
                     params={"title": title, "n": waiting},
                     ongoing=True,

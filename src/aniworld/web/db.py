@@ -267,6 +267,8 @@ _MIGRATIONS = {
         # parked item stays "queued" but the worker leaves it alone.
         "parked": "INTEGER NOT NULL DEFAULT 0",
         "parked_from": "INTEGER",
+        # when it was parked last; the bell shows a re-parked item as new
+        "parked_at": "TEXT",
     },
 }
 
@@ -932,6 +934,7 @@ def park_episodes(item, entries, whole_item=False):
         with session() as conn:
             conn.execute(
                 "UPDATE download_queue SET status = 'queued', parked = 1, "
+                "parked_at = datetime('now'), "
                 "episodes = ?, total_episodes = ?, errors = '[]', "
                 "current_episode = 0, current_url = NULL, started_at = NULL, "
                 "completed_at = NULL, captcha_url = NULL WHERE id = ?",
@@ -951,7 +954,8 @@ def park_episodes(item, entries, whole_item=False):
     )
     with session() as conn:
         conn.execute(
-            "UPDATE download_queue SET parked = 1, parked_from = ? WHERE id = ?",
+            "UPDATE download_queue SET parked = 1, parked_from = ?, "
+            "parked_at = datetime('now') WHERE id = ?",
             (item["id"], parked_id),
         )
     return parked_id

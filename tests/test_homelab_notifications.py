@@ -469,3 +469,18 @@ def test_the_saved_login_fallback_is_recorded(monkeypatch):
             site_hosts=("serienstream.to",),
         )
     assert http.saved_login_fallbacks()["serienstream.to"]["count"] == 1
+
+
+def test_a_parked_item_carries_the_time_it_was_parked(client, queue_item):
+    """The bell treats a re-parked item as new by its time."""
+    queue_id = queue_item("Solo Leveling", episodes=_episodes(2, "solo"))
+    item = db.get_queue_item(queue_id)
+    with db.session() as conn:
+        conn.execute(
+            "UPDATE download_queue SET created_at = '2026-01-01 00:00:00' WHERE id = ?",
+            (queue_id,),
+        )
+    db.park_episodes(item, json.loads(item["episodes"]), whole_item=True)
+    [event] = _events(client)
+    assert event["id"] == f"parked:{queue_id}"
+    assert not event["time"].startswith("2026-01-01")
