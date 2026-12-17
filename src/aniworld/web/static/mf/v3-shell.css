@@ -346,6 +346,7 @@
   background:
     radial-gradient(520px 420px at 6% 4%, rgba(124, 58, 237, 0.22), transparent 70%),
     radial-gradient(520px 420px at 96% 92%, rgba(124, 58, 237, 0.18), transparent 70%),
+    url("../art/auth-bg.webp") center bottom / cover no-repeat fixed,
     var(--bg-base);
   color: var(--text-primary);
 }

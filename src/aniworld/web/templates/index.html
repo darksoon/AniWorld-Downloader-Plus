@@ -8,7 +8,7 @@
 {% block content %}
 <div class="container v3home">
   {# Hero: title, the one search of the app and the site it searches. The
-  backdrop is pure CSS (v3-home.css), no artwork. #}
+  backdrop is a painted scene (static/art/hero-home*.webp, set in v3-home.css). #}
   <section class="v3home-hero" aria-labelledby="homeHeading">
     <div class="v3home-hero-art" aria-hidden="true">
       <span class="v3home-hero-sun"></span>
@@ -79,6 +79,13 @@
           <span data-i18n="index.random">Random</span>
         </button>
       </div>
+
+      {# Queue, pause state and free space at a glance; a quiet line, not a
+      floating bar. Filled by home.js #}
+      <a class="v3home-status" id="homeStatus" href="{{ url_for('pages.queue') }}" hidden>
+        <span class="v3home-status-icon" id="homeStatusIcon" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
+        <span class="v3home-status-parts" id="homeStatusParts"></span>
+      </a>
     </div>
   </section>
 
@@ -186,11 +193,6 @@
     {% endif %}
   </div>
 
-  {# Queue, pause state and free space at a glance; filled by home.js #}
-  <a class="v3home-status" id="homeStatus" href="{{ url_for('pages.queue') }}" hidden>
-    <span class="v3home-status-icon" id="homeStatusIcon" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
-    <span class="v3home-status-parts" id="homeStatusParts"></span>
-  </a>
 </div>
 
 <div class="overlay" id="seriesOverlay" data-close-on-backdrop>

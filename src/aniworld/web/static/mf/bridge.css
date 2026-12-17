@@ -767,6 +767,15 @@ button.sidebar-category {
   filter: invert(1);
 }
 html[data-theme="light"] .empty-state .empty-art { filter: none; }
+.empty-state .empty-art.is-painted {
+  width: 170px;
+  height: 170px;
+  object-fit: cover;
+  border-radius: 50%;
+  opacity: 1;
+  filter: none;
+  mask-image: radial-gradient(circle, #000 55%, transparent 72%);
+}
 
 /* Check tools row: queue everything, automatic repair */
 .check-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }

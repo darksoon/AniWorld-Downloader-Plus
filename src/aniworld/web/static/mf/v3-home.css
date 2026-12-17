@@ -28,6 +28,13 @@
   inset: 0;
   z-index: -1;
   pointer-events: none;
+  background: url("../art/hero-home.webp") right center / cover no-repeat;
+}
+
+/* the painted scene replaces the CSS sun and ridges */
+.v3home-hero-sun,
+.v3home-hero-ridge {
+  display: none;
 }
 
 /* faint stars on the right half */
@@ -643,22 +650,18 @@
 
 /* ===== Status strip ===== */
 .v3home-status {
-  position: sticky;
-  bottom: 12px;
-  z-index: 5;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 12px;
-  margin-top: 8px;
-  padding: 12px 18px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
-  backdrop-filter: blur(10px);
-  box-shadow: var(--shadow-md);
-  color: var(--text-primary);
+  gap: 10px;
+  margin-top: 18px;
+  padding: 6px 12px 6px 6px;
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg-base) 55%, transparent);
+  color: var(--text-secondary);
   text-decoration: none;
-  font-size: 0.95rem;
+  font-size: 0.85rem;
+  max-width: 100%;
 }
 
 .v3home-status[hidden] {
@@ -678,12 +681,12 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   background: var(--success);
   color: #06210f;
-  font-size: 0.85rem;
+  font-size: 0.7rem;
 }
 
 .v3home-status[data-tone="pause"] .v3home-status-icon,
@@ -833,12 +836,10 @@
     flex-basis: min(280px, 78vw);
   }
 
-  /* the tab bar owns the bottom of the screen, the strip just ends the page */
   .v3home-status {
-    position: static;
     align-items: flex-start;
-    padding: 12px 14px;
-    font-size: 0.88rem;
+    border-radius: var(--radius-md);
+    font-size: 0.8rem;
   }
 
   .v3home-status-parts {
@@ -871,4 +872,31 @@
 
 .v3home .genre-list {
   justify-content: flex-start;
+}
+
+/* ===== Painted art (Codex illustrations) ===== */
+@media (max-width: 720px) {
+  .v3home-hero-art {
+    background-image: url("../art/hero-home-mobile.webp");
+    background-position: center top;
+    background-size: 100% auto;
+  }
+
+  .v3home-hero-art::after {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--bg-surface) 45%, transparent) 0%, color-mix(in srgb, var(--bg-surface) 85%, transparent) 40%, var(--bg-surface) 70%);
+  }
+}
+
+html[data-theme="light"] .v3home-hero-art {
+  opacity: 0.35;
+}
+
+.v3home-libnote-art {
+  display: block;
+  width: 140px;
+  height: 140px;
+  margin: 0 auto 8px;
+  border-radius: 50%;
+  object-fit: cover;
+  mask-image: radial-gradient(circle, #000 55%, transparent 72%);
 }
