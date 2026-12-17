@@ -1438,7 +1438,12 @@ def _settle_repair(repair):
         if not marker:
             return None
         key = int(marker.group(1)), int(marker.group(2))
-    files = episode_files_in_folder(folder).get(key, [])
+    # only a single-episode file can stand in for the one moved aside
+    files = [
+        f
+        for f in episode_files_in_folder(folder).get(key, [])
+        if len(episode_keys(f.name)) == 1
+    ]
     active = db.episode_url_active(repair.get("url") or "")
     if not files and active:
         return None  # still downloading, no need to probe anything yet
@@ -1518,6 +1523,8 @@ def auto_repair(rows):
                 return started
             if problem.get("kind") != "broken" or problem.get("reason") == "short":
                 continue
+            if len(episode_keys(Path(problem.get("file") or "").name)) > 1:
+                continue  # never downloaded again one by one
             token = f"{folder_name}|{row.get('where') or ''}|{problem.get('file')}"
             with _repair_lock:
                 data = _load_repairs()

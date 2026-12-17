@@ -191,13 +191,16 @@ EPISODE_RE = re.compile(r"S(\d{2,})E(\d{2,})(?!\d)", re.IGNORECASE)
 # Right after the first marker: more episodes in the same file
 # ("S01E01E02", "S01E01-E02") or a range ("S01E01-E03", "S01E01-03").
 _MORE_EPISODES_RE = re.compile(r"(?:-?E\d{2,}(?!\d))+", re.IGNORECASE)
-_RANGE_END_RE = re.compile(r"-(\d{2,})(?![\dpPkK])")
+# Without an "E" only a short range that ends at a separator counts:
+# "-10bit", "-24fps", "-10th" or a date "-02-2024" stay one episode.
+_RANGE_END_RE = re.compile(r"-(\d{2,})(?=$|[ ._\])\[]|-(?!\d))")
+_MAX_PLAIN_RANGE = 3
 _MAX_EPISODES_PER_FILE = 10
 
 
-def _episode_range(first, last):
+def _episode_range(first, last, limit=_MAX_EPISODES_PER_FILE):
     """first..last when that is a believable range, else just first."""
-    if first < last <= first + _MAX_EPISODES_PER_FILE:
+    if first < last and last - first + 1 <= limit:
         return list(range(first, last + 1))
     return [first]
 
@@ -225,11 +228,13 @@ def episode_keys(name):
     else:
         tail = _RANGE_END_RE.match(rest)
         if tail:
-            numbers = _episode_range(first, int(tail.group(1)))
+            numbers = _episode_range(first, int(tail.group(1)), limit=_MAX_PLAIN_RANGE)
     last = first
     keys = []
     for number in numbers:
-        if keys and not last < number <= first + _MAX_EPISODES_PER_FILE:
+        if keys and not (
+            last < number and number - first + 1 <= _MAX_EPISODES_PER_FILE
+        ):
             break  # not a believable continuation: keep what is sure
         keys.append((season, number))
         last = number

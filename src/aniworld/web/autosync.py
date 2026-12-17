@@ -167,7 +167,8 @@ def detect_languages(folder, lang_folder=None):
                 return {label}
 
     # Homelab: several files, not just the first: a folder may mix a dub and
-    # a subbed release. The languages most of them carry win.
+    # a subbed release. The languages most of them carry win, on a tie the
+    # newest download decides (what you collect now).
     samples = _sample_video_files(folder)
     if not samples:
         sample = _first_video_file(folder)
@@ -180,34 +181,64 @@ def detect_languages(folder, lang_folder=None):
         for label in labels:
             counts[label] = counts.get(label, 0) + 1
     majority = {label for label, n in counts.items() if n * 2 > len(found)}
-    if majority:
-        return majority
-    return max(found, key=lambda labels: sum(counts[label] for label in labels))
+    return majority or found[-1]
 
 
 _SAMPLE_PER_FOLDER = 6
+_EXTRA_FOLDERS = {
+    "extras",
+    "extra",
+    "trailers",
+    "trailer",
+    "featurettes",
+    "behind the scenes",
+    "deleted scenes",
+    "interviews",
+    "shorts",
+    "other",
+    "specials",
+    "season 00",
+    "season 0",
+}
 _language_cache = {}  # (path, size, mtime) -> labels; files rarely change
 
 
 def _sample_video_files(folder):
-    """One file per season folder (newest last), at most a handful."""
-    from .library import VIDEO_EXTENSIONS
+    """One episode file per season folder plus the newest, oldest first.
 
+    Extras and trailers never vote: they are often in another language.
+    """
+    from .library import VIDEO_EXTENSIONS
+    from .media import EPISODE_RE
+
+    stamped = []
     try:
-        files = sorted(
-            f
-            for f in folder.rglob("*")
-            if f.is_file() and f.suffix.lower() in VIDEO_EXTENSIONS
-        )
+        for file in folder.rglob("*"):
+            if file.suffix.lower() not in VIDEO_EXTENSIONS:
+                continue
+            if not EPISODE_RE.search(file.name):
+                continue
+            if any(
+                part.lower() in _EXTRA_FOLDERS
+                for part in file.relative_to(folder).parts[:-1]
+            ):
+                continue
+            try:
+                if not file.is_file():
+                    continue
+                stamped.append((file.stat().st_mtime, file))
+            except OSError:
+                continue
     except OSError:
         return []
+    if not stamped:
+        return []
     picked = {}
-    for file in files:
+    for _mtime, file in sorted(stamped, key=lambda item: str(item[1])):
         picked.setdefault(file.parent, file)
-    sample = list(picked.values())[: _SAMPLE_PER_FOLDER - 1]
-    if files and files[-1] not in sample:
-        sample.append(files[-1])  # the newest download says what you collect now
-    return sample
+    newest = max(stamped)[1]
+    sample = [f for f in picked.values() if f != newest][: _SAMPLE_PER_FOLDER - 1]
+    return [*sample, newest]  # the newest last: it breaks a tie
 
 
 def _cached_languages(path):
@@ -216,11 +247,14 @@ def _cached_languages(path):
     except OSError:
         return set()
     key = (str(path), info.st_size, info.st_mtime)
-    if key not in _language_cache:
-        if len(_language_cache) > 20000:
-            _language_cache.clear()
-        _language_cache[key] = frozenset(languages_from_probe(path))
-    return set(_language_cache[key])
+    labels = _language_cache.get(key)
+    if labels is None:
+        labels = frozenset(languages_from_probe(path))
+        if labels:  # an empty probe may be a passing storage hiccup
+            if len(_language_cache) > 20000:
+                _language_cache.clear()
+            _language_cache[key] = labels
+    return set(labels)
 
 
 def _preferred(labels):

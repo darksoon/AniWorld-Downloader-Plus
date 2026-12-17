@@ -202,11 +202,11 @@ def folder_problems(folder, files_by_key, cached_only=False):
 
     # A double episode file sits under each of its numbers: judge it once and
     # leave it out of the typical length, it is twice as long by design.
-    seen_keys = {}
-    for files in files_by_key.values():
+    keys_of = {}
+    for key, files in files_by_key.items():
         for path in files:
-            seen_keys[path] = seen_keys.get(path, 0) + 1
-    multi = {path for path, count in seen_keys.items() if count > 1}
+            keys_of.setdefault(path, set()).add(key)
+    multi = {path for path, keys in keys_of.items() if len(keys) > 1}
     judged = set()
 
     # Typical length per season, from every readable file but each one's own
@@ -228,11 +228,12 @@ def folder_problems(folder, files_by_key, cached_only=False):
             judged.add(path)
             result = probes[path]
             reason = _reason(result)
-            if reason is None and key[0] != 0 and path not in multi:
+            if reason is None and key[0] != 0:
                 peers = [d for p, d in by_season.get(key[0], []) if p != path]
                 duration = result.get("duration")
                 if duration and len(peers) >= MIN_PEERS:
-                    typical = statistics.median(peers)
+                    # a file holding n episodes should be about n times as long
+                    typical = statistics.median(peers) * len(keys_of[path])
                     if (
                         typical >= MIN_TYPICAL_SECONDS
                         and duration < typical * SHORT_SHARE
@@ -251,27 +252,33 @@ def folder_problems(folder, files_by_key, cached_only=False):
                         "duration": result.get("duration"),
                     }
                 )
-        durations = [probes[path].get("duration") for path in files]
-        if (
-            len(files) > 1
-            and not any(_PART_RE.search(path.name) for path in files)
-            and all(_same_length(durations[0], d) for d in durations[1:])
-        ):
-            problems.append(
-                {
-                    "kind": "duplicate",
-                    "episode": _label(key),
-                    "files": [
-                        {
-                            "file": rel(path),
-                            "size": _stamp(path)[0],
-                            "mtime": _stamp(path)[1],
-                            "duration": probes[path].get("duration"),
-                        }
-                        for path in sorted(files, key=lambda p: p.name)
-                    ],
-                }
-            )
+        # Only copies of exactly the same episodes are duplicates: a double
+        # episode next to a single one is not, and deleting it would lose one.
+        by_keys = {}
+        for path in files:
+            by_keys.setdefault(frozenset(keys_of[path]), []).append(path)
+        for covered, group in by_keys.items():
+            if len(group) < 2 or min(covered) != key:
+                continue  # a double file's group is reported at its first number
+            durations = [probes[path].get("duration") for path in group]
+            if not any(_PART_RE.search(path.name) for path in group) and all(
+                _same_length(durations[0], d) for d in durations[1:]
+            ):
+                problems.append(
+                    {
+                        "kind": "duplicate",
+                        "episode": "+".join(_label(k) for k in sorted(covered)),
+                        "files": [
+                            {
+                                "file": rel(path),
+                                "size": _stamp(path)[0],
+                                "mtime": _stamp(path)[1],
+                                "duration": probes[path].get("duration"),
+                            }
+                            for path in sorted(group, key=lambda p: p.name)
+                        ],
+                    }
+                )
     return problems
 
 
