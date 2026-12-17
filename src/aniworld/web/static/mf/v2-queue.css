@@ -799,6 +799,11 @@
   z-index: 200;
   min-width: 220px;
   max-width: min(320px, calc(100vw - 16px));
+  /* a long menu on a short phone screen scrolls instead of running off it */
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 6px;
   box-sizing: border-box;
   border: 1px solid var(--border);

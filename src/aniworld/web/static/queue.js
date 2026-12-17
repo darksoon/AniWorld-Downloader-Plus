@@ -1100,6 +1100,8 @@
     const left = Math.min(Math.max(8, rect.right - width), vw - width - 8);
     let top = rect.bottom + 6;
     if (top + height > vh - 8 && rect.top - height - 6 >= 8) top = rect.top - height - 6;
+    // fits neither below nor above: pin it so its own scrollbar shows all of it
+    if (top + height > vh - 8) top = Math.max(8, vh - height - 8);
     menu.style.left = `${Math.max(8, left)}px`;
     menu.style.top = `${Math.max(8, top)}px`;
   }
