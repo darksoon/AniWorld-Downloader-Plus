@@ -2,18 +2,169 @@
 
 {% block title %}Auto-Sync - AniWorld Downloader{% endblock %}
 
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='mf/v3-autosync.css') }}?v={{ app_version }}" />
+<script src="{{ url_for('static', filename='i18n/autosync.de.js') }}?v={{ app_version }}"></script>
+{% endblock %}
+
 {% block content %}
-<div class="container container-narrow">
-  <div class="page-head">
+<div class="container as-page" id="autosyncPage" data-settings-url="{{ url_for('pages.settings') }}">
+  <header class="as-head">
     <h1 data-i18n="autosync.title">Auto-Sync</h1>
-    <div class="page-head-actions">
-      <button class="btn btn-ghost" id="syncPreviewBtn" data-i18n="autosync.preview">Preview</button>
-      <button class="btn btn-primary" id="syncNowBtn" data-i18n="autosync.sync_now">Sync now</button>
+    <p class="as-sub" data-i18n="autosync.v3.subtitle">
+      Checks the series in your library for new episodes and queues them for download.
+    </p>
+  </header>
+
+  {# The three facts at the top: on/off, when next, how often #}
+  <div class="as-cards">
+    <label class="as-card as-card-switch" for="asEnabled">
+      <span class="as-card-icon is-green"><i class="fa-solid fa-cloud" aria-hidden="true"></i></span>
+      <span class="as-card-text">
+        <span class="as-card-label" data-i18n="autosync.title">Auto-Sync</span>
+        <span class="as-card-value as-ok" data-i18n="autosync.v3.enabled">Enabled</span>
+      </span>
+      <input type="checkbox" role="switch" id="asEnabled" class="as-switch-input" checked
+        aria-label="Auto-Sync" data-i18n-aria="autosync.title" />
+      <span class="as-switch-track" aria-hidden="true"><span class="as-switch-thumb"></span></span>
+    </label>
+    <div class="as-card">
+      <span class="as-card-icon"><i class="fa-regular fa-calendar" aria-hidden="true"></i></span>
+      <span class="as-card-text">
+        <span class="as-card-label" data-i18n="autosync.next_run">Next run</span>
+        <span class="as-card-value as-time" id="nextRun">-</span>
+        <span class="as-card-note" id="lastRun"></span>
+      </span>
     </div>
+    <a class="as-card as-card-link" href="{{ url_for('pages.settings') }}#autosync"
+      title="Change the schedule in the settings" data-i18n-title="autosync.v3.change_schedule">
+      <span class="as-card-icon"><i class="fa-solid fa-rotate" aria-hidden="true"></i></span>
+      <span class="as-card-text">
+        <span class="as-card-label" data-i18n="autosync.schedule">Schedule</span>
+        <span class="as-card-value" id="scheduleValue">-</span>
+      </span>
+      <i class="fa-solid fa-chevron-right as-card-chev" aria-hidden="true"></i>
+    </a>
   </div>
 
-  <section class="card">
-    <h2 data-i18n="autosync.how_title">How it works</h2>
+  <div class="as-layout">
+    <section class="as-main" aria-labelledby="asListTitle">
+      <div class="as-list-head">
+        <h2 id="asListTitle"><span data-i18n="autosync.v3.followed">Followed series</span>
+          <span class="as-count" id="asCount"></span></h2>
+        <div class="as-list-actions">
+          <a class="btn btn-ghost as-follow" href="{{ url_for('pages.index') }}"
+            title="Auto-Sync follows every series in your library: download one to follow it"
+            data-i18n-title="autosync.v3.follow_hint"
+            aria-label="Follow series" data-i18n-aria="autosync.v3.follow">
+            <i class="fa-solid fa-plus" aria-hidden="true"></i>
+            <span data-i18n="autosync.v3.follow">Follow series</span>
+          </a>
+          <div class="as-menu-wrap">
+            <button type="button" class="btn btn-ghost as-more" id="asMoreBtn" aria-haspopup="menu"
+              aria-expanded="false" aria-controls="asMoreMenu" aria-label="More" data-i18n-aria="autosync.v3.more">
+              <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
+            </button>
+            <div class="as-menu" id="asMoreMenu" role="menu" hidden>
+              <button type="button" role="menuitem" class="as-menu-item" data-menu="preview">
+                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                <span data-i18n="autosync.v3.preview_all">Preview the next run</span>
+              </button>
+              <button type="button" role="menuitem" class="as-menu-item" data-menu="report">
+                <i class="fa-solid fa-list-check" aria-hidden="true"></i>
+                <span data-i18n="autosync.v3.last_report">Result of the last run</span>
+              </button>
+              <button type="button" role="menuitem" class="as-menu-item" data-menu="exclusions">
+                <i class="fa-solid fa-ban" aria-hidden="true"></i>
+                <span data-i18n="autosync.excluded_title">Excluded titles</span>
+              </button>
+              <button type="button" role="menuitem" class="as-menu-item" data-menu="how">
+                <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+                <span data-i18n="autosync.how_title">How it works</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+
+      {# Empty, loading and error texts live next to the list, not in it:
+         a role=list may only hold listitems #}
+      <div class="empty-state" id="asListEmpty" role="status" data-i18n="common.loading">Loading...</div>
+      <div class="as-list" id="asList" role="list" hidden></div>
+      <p class="as-list-foot" id="asListFoot"></p>
+      {# Only worth saying when the setting that solves it is off. #}
+      {% if not lang_separation %}
+      <div class="notice as-notice">
+        <span data-i18n="autosync.mixed_languages">
+          Keep one language per folder. Without language separation, Auto-Sync works out a title's language by reading
+          a single file, the first episode it finds, and treats the whole title as that language. If a folder holds
+          episodes in more than one language, the other languages are invisible to it and never get new episodes.
+        </span>
+        <div class="notice-line">
+          <a href="{{ url_for('pages.settings') }}#downloads" data-i18n="autosync.turn_on_separation">
+            Turn on "Separate languages into their own folders" in the settings
+          </a>
+        </div>
+      </div>
+      {% endif %}
+    </section>
+
+    <aside class="as-panel" id="asPanel" aria-label="Selected series"
+      data-i18n-aria="autosync.v3.selected">
+      <div class="empty-state" data-i18n="autosync.v3.pick">Pick a series to see what the next run would queue.</div>
+    </aside>
+  </div>
+
+  {# Everything the old page had, folded away below the list #}
+  <details class="as-fold" id="foldReport">
+    <summary><i class="fa-solid fa-list-check" aria-hidden="true"></i>
+      <span data-i18n="autosync.v3.last_report">Result of the last run</span>
+      <span class="as-fold-note" id="lastResult"></span></summary>
+    <div id="syncReport" class="sync-report"></div>
+  </details>
+
+  <details class="as-fold" id="foldPreview">
+    <summary><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+      <span data-i18n="autosync.preview_title">Preview of the next run</span>
+      <span class="as-fold-note" id="previewWhen"></span></summary>
+    <div class="as-fold-actions">
+      <button type="button" class="btn btn-ghost" id="syncPreviewBtn" data-i18n="autosync.preview">Preview</button>
+    </div>
+    <p class="muted" id="previewSummary"></p>
+    <div id="previewReport" class="sync-report"></div>
+  </details>
+
+  <details class="as-fold" id="foldExclusions">
+    <summary><i class="fa-solid fa-ban" aria-hidden="true"></i>
+      <span data-i18n="autosync.excluded_title">Excluded titles</span>
+      <span class="as-fold-note" id="exclusionCount"></span></summary>
+    <p class="hint" data-i18n="autosync.excluded_hint">
+      Excluded titles are never queued by Auto-Sync, even if you have them in your library. You can also tick
+      "Exclude from Auto-Sync" in the download dialog of any title.
+    </p>
+    <div class="inline-form">
+      <input type="text" id="excludeSearch" placeholder="Search a title to exclude..."
+        data-i18n-placeholder="autosync.search_placeholder" aria-label="Search a title to exclude"
+        data-i18n-aria="autosync.search_placeholder" />
+      <button class="btn btn-primary" id="excludeSearchBtn" data-i18n="index.search">Search</button>
+    </div>
+    <div id="excludeResults" class="exclude-results"></div>
+    <table class="data-table stacked-table">
+      <thead>
+        <tr>
+          <th data-i18n="autosync.title_column">Title</th>
+          <th data-i18n="autosync.url_column">URL</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="exclusionsBody"></tbody>
+    </table>
+  </details>
+
+  <details class="as-fold" id="foldHow">
+    <summary><i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+      <span data-i18n="autosync.how_title">How it works</span></summary>
     <ol class="explainer">
       <li data-i18n="autosync.how_1">
         On the schedule you set (once a day unless you change it) it pulls the newest episodes list from aniworld.to.
@@ -39,78 +190,7 @@
       There is no list of titles to maintain. Your library is the list, and anything you exclude below is skipped.
       Only aniworld.to titles are covered, since the newest-episodes list is specific to that site.
     </p>
-
-    {# Only worth saying when the setting that solves it is off. #}
-    {% if not lang_separation %}
-    <div class="notice">
-      <span data-i18n="autosync.mixed_languages">
-        Keep one language per folder. Without language separation, Auto-Sync works out a title's language by reading
-        a single file, the first episode it finds, and treats the whole title as that language. If a folder holds
-        episodes in more than one language, the other languages are invisible to it and never get new episodes.
-      </span>
-      <div class="notice-line">
-        <a href="{{ url_for('pages.settings') }}#downloads" data-i18n="autosync.turn_on_separation">
-          Turn on "Separate languages into their own folders" in the settings
-        </a>
-      </div>
-    </div>
-    {% endif %}
-  </section>
-
-  <section class="card">
-    <h2 data-i18n="autosync.status_title">Status</h2>
-    <div class="sync-stats">
-      <div>
-        <div class="ip-label" data-i18n="autosync.schedule">Schedule</div>
-        <div class="sync-value" id="scheduleValue">-</div>
-      </div>
-      <div>
-        <div class="ip-label" data-i18n="autosync.last_run">Last run</div>
-        <div class="sync-value" id="lastRun">-</div>
-      </div>
-      <div>
-        <div class="ip-label" data-i18n="autosync.next_run">Next run</div>
-        <div class="sync-value" id="nextRun">-</div>
-      </div>
-      <div>
-        <div class="ip-label" data-i18n="autosync.last_result">Last result</div>
-        <div class="sync-value" id="lastResult">-</div>
-      </div>
-    </div>
-    <div id="syncReport" class="sync-report"></div>
-  </section>
-
-  <section class="card" id="previewCard" hidden>
-    <h2 data-i18n="autosync.preview_title">Preview of the next run</h2>
-    <p class="muted" id="previewSummary"></p>
-    <div id="previewReport" class="sync-report"></div>
-  </section>
-
-  <section class="card">
-    <h2 data-i18n="autosync.excluded_title">Excluded titles</h2>
-    <p class="hint" data-i18n="autosync.excluded_hint">
-      Excluded titles are never queued by Auto-Sync, even if you have them in your library. You can also tick
-      "Exclude from Auto-Sync" in the download dialog of any title.
-    </p>
-
-    <div class="inline-form">
-      <input type="text" id="excludeSearch" placeholder="Search a title to exclude..."
-        data-i18n-placeholder="autosync.search_placeholder" />
-      <button class="btn btn-primary" id="excludeSearchBtn" data-i18n="index.search">Search</button>
-    </div>
-    <div id="excludeResults" class="exclude-results"></div>
-
-    <table class="data-table stacked-table">
-      <thead>
-        <tr>
-          <th data-i18n="autosync.title_column">Title</th>
-          <th data-i18n="autosync.url_column">URL</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody id="exclusionsBody"></tbody>
-    </table>
-  </section>
+  </details>
 </div>
 {% endblock %}
 

@@ -211,6 +211,11 @@ def test_a_plain_user_cannot_manage_api_keys(auth_client, plain_user):
     assert auth_client.post("/api/keys", json={"name": "x"}).status_code == 403
 
 
+def test_a_plain_user_cannot_list_the_autosync_series(auth_client, plain_user):
+    login(auth_client, "bob")
+    assert auth_client.get("/api/autosync/series").status_code == 403
+
+
 def test_the_download_queue_stays_open_to_plain_users(auth_client, plain_user):
     login(auth_client, "bob")
     response = auth_client.post("/api/download", json={"episodes": ["https://x/ep1"]})

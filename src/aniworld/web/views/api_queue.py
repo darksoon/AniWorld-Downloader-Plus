@@ -45,6 +45,10 @@ def register(bp):
     bp.add_url_rule(
         "/captcha/<int:queue_id>/click", view_func=captcha_click, methods=["POST"]
     )
+    # Homelab: "Skip for now" in the viewer parks the episode right away
+    bp.add_url_rule(
+        "/captcha/<int:queue_id>/skip", view_func=captcha_skip, methods=["POST"]
+    )
 
 
 _enqueue_lock = threading.Lock()
@@ -401,7 +405,14 @@ def captcha_status(queue_id):
     session = _captcha_session(queue_id)
     if not session:
         return jsonify({"active": False})
-    return jsonify({"active": True, "done": session.done})
+    body = {"active": True, "done": session.done}
+    # Homelab: when the browser opened for this item, for the "open for" clock
+    from ...playwright.captcha import captcha_holder
+
+    holder = captcha_holder() or {}
+    if holder.get("queue_id") == queue_id and holder.get("since"):
+        body["since"] = holder["since"]
+    return jsonify(body)
 
 
 def captcha_click(queue_id):
@@ -418,4 +429,15 @@ def captcha_click(queue_id):
     if not session:
         return jsonify({"error": "No active captcha session"}), 404
     session.enqueue_click(x, y)
+    return jsonify({"ok": True})
+
+
+def captcha_skip(queue_id):
+    """Give up on the open captcha now. The waiting browser ends its wait on
+    its next pass (about half a second) and the worker parks the episode, the
+    same as when nobody solves it in time, so the queue goes on."""
+    session = _captcha_session(queue_id)
+    if not session:
+        return jsonify({"error": "No active captcha session"}), 404
+    session.abandon()
     return jsonify({"ok": True})

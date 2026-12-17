@@ -4,28 +4,131 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Setup - AniWorld Downloader</title>
+  <title>Setup - AniWorld-Downloader Plus</title>
   {% set meta_title = 'Setup' %}
   {% include "head_meta.html" %}
+  <script>
+    (function () {
+      try { document.documentElement.setAttribute("data-theme", localStorage.getItem("aw-theme") || "dark"); } catch (e) { }
+    })();
+  </script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='mf/variables.css') }}?v={{ app_version }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ app_version }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='mf/v3-shell.css') }}?v={{ app_version }}" />
+  <script>
+    window.UI_LANGUAGE = {{ ui_language | tojson }};
+  </script>
+  <script src="{{ url_for('static', filename='i18n.js') }}?v={{ app_version }}"></script>
+  <script src="{{ url_for('static', filename='i18n/shell.de.js') }}?v={{ app_version }}"></script>
 </head>
 
-<body class="auth-body">
-  <div class="auth-card">
-    <h1>Create admin account</h1>
-    <p class="auth-hint">This is the first start, pick the account you want to administer the Web UI with.</p>
-    {% if error %}<div class="auth-error">{{ error }}</div>{% endif %}
+<body class="auth-body auth-v3">
+  {# The first start only creates the admin account; that is all the server
+  stores here. Download folder, language and notifications live in Settings,
+  so step 3 points there instead of asking for things nothing would keep. #}
+  <main class="auth-card auth-card-wide">
+    <img class="auth-logo" src="{{ url_for('static', filename='mf/logo.svg') }}?v={{ app_version }}" alt="" width="72" height="72" />
+    <h1 class="auth-title" data-i18n="auth.setup_title">Welcome to AniWorld-Downloader Plus</h1>
+    <p class="auth-hint" data-i18n="auth.setup_hint">First start: create the account you want to administer the Web UI with.</p>
 
-    <form method="post" class="auth-form">
+    <ol class="auth-steps" id="setupSteps">
+      <li class="auth-stepper is-current" data-step="1"><span class="auth-stepper-dot">1</span><span class="auth-stepper-label" data-i18n="auth.step_account">Account</span></li>
+      <li class="auth-stepper" data-step="2"><span class="auth-stepper-dot">2</span><span class="auth-stepper-label" data-i18n="auth.step_password">Password</span></li>
+      <li class="auth-stepper" data-step="3"><span class="auth-stepper-dot">3</span><span class="auth-stepper-label" data-i18n="auth.step_settings">Settings</span></li>
+    </ol>
+
+    {% if error %}<div class="auth-error" role="alert">{{ error }}</div>{% endif %}
+
+    <form method="post" class="auth-form auth-setup" id="setupForm">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-      <input type="text" name="username" placeholder="Username" autocomplete="username" autofocus required />
-      <input type="password" name="password" placeholder="Password (min. 8 characters)" autocomplete="new-password"
-        required />
-      <input type="password" name="confirm" placeholder="Repeat password" autocomplete="new-password" required />
-      <button type="submit" class="btn btn-primary btn-block">Create account</button>
+
+      <section class="auth-section" data-step="1" aria-labelledby="setupAccountTitle">
+        <span class="auth-section-num" aria-hidden="true">1</span>
+        <div class="auth-section-body">
+          <h2 class="auth-section-title" id="setupAccountTitle" data-i18n="auth.account_title">Administrator account</h2>
+          <p class="auth-section-hint" id="setupUserHint" data-i18n="auth.account_hint">Letters, digits, dots, hyphens and underscores.</p>
+          <input type="text" name="username" placeholder="Username" data-i18n-placeholder="auth.username"
+            aria-label="Username" aria-describedby="setupUserHint" autocomplete="username"
+            pattern="[A-Za-z0-9._\-]+" maxlength="64" autofocus required />
+        </div>
+      </section>
+
+      <section class="auth-section" data-step="2" aria-labelledby="setupPasswordTitle">
+        <span class="auth-section-num" aria-hidden="true">2</span>
+        <div class="auth-section-body">
+          <h2 class="auth-section-title" id="setupPasswordTitle" data-i18n="auth.password_title">Choose a password</h2>
+          <p class="auth-section-hint" id="setupPassHint" data-i18n="auth.password_hint">At least 8 characters.</p>
+          <div class="auth-pair">
+            <input type="password" name="password" id="setupPassword" placeholder="Password (min. 8 characters)"
+              data-i18n-placeholder="auth.password_new" aria-label="Password" aria-describedby="setupPassHint"
+              autocomplete="new-password" minlength="8" required />
+            <input type="password" name="confirm" id="setupConfirm" placeholder="Repeat password"
+              data-i18n-placeholder="auth.password_repeat" aria-label="Repeat password" autocomplete="new-password" required />
+          </div>
+        </div>
+      </section>
+
+      <section class="auth-section auth-section-info" data-step="3" aria-labelledby="setupSettingsTitle">
+        <span class="auth-section-num" aria-hidden="true">3</span>
+        <div class="auth-section-body">
+          <h2 class="auth-section-title" id="setupSettingsTitle" data-i18n="auth.settings_title">Then in Settings</h2>
+          <p class="auth-section-hint" data-i18n="auth.settings_hint">After signing in, set the download folder, language and notifications under Settings.</p>
+        </div>
+      </section>
+
+      <button type="submit" class="btn btn-primary btn-block auth-submit"><span data-i18n="auth.create">Create account</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></button>
     </form>
-  </div>
+  </main>
+  <script>
+    /* Step indicator follows the form: a step is done once its fields are
+       valid, the one being filled in is the current one. */
+    document.addEventListener("DOMContentLoaded", function () {
+      // runs after i18n.js has translated the placeholders
+      var form = document.getElementById("setupForm");
+      var pass = document.getElementById("setupPassword");
+      var confirm = document.getElementById("setupConfirm");
+      var steps = document.querySelectorAll("#setupSteps .auth-stepper");
+      if (!form || !pass || !confirm) return;
+      ["username", "password", "confirm"].forEach(function (name) {
+        var field = form.elements[name];
+        if (field) field.setAttribute("aria-label", field.placeholder || field.getAttribute("aria-label"));
+      });
+
+      function sectionDone(n) {
+        var section = form.querySelector('.auth-section[data-step="' + n + '"]');
+        if (!section) return false;
+        var fields = section.querySelectorAll("input");
+        if (!fields.length) return false;
+        return Array.prototype.every.call(fields, function (f) { return f.value && f.checkValidity(); });
+      }
+
+      function paint() {
+        confirm.setCustomValidity(
+          confirm.value && confirm.value !== pass.value
+            ? t("auth.password_mismatch", "Passwords do not match.")
+            : ""
+        );
+        var focused = document.activeElement && document.activeElement.closest
+          ? document.activeElement.closest(".auth-section")
+          : null;
+        var current = focused ? Number(focused.dataset.step) : sectionDone(1) ? (sectionDone(2) ? 3 : 2) : 1;
+        steps.forEach(function (step) {
+          var n = Number(step.dataset.step);
+          var done = n < 3 && sectionDone(n);
+          step.classList.toggle("is-done", done);
+          step.classList.toggle("is-current", n === current);
+          if (n === current) step.setAttribute("aria-current", "step");
+          else step.removeAttribute("aria-current");
+        });
+      }
+
+      form.addEventListener("input", paint);
+      form.addEventListener("focusin", paint);
+      paint();
+    });
+  </script>
 </body>
 
 </html>

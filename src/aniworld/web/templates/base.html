@@ -31,6 +31,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='mf/mf_components.css') }}?v={{ app_version }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='mf/bridge.css') }}?v={{ app_version }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='mf/v2-shell.css') }}?v={{ app_version }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='mf/v3-shell.css') }}?v={{ app_version }}" />
   {# ?nocss=1 is the way back in when a theme hides the settings page #}
   {% if custom_css_version and request.args.get('nocss') != '1' %}
   <link rel="stylesheet" data-custom-css href="{{ url_for('pages.custom_css') }}?v={{ custom_css_version }}" />
@@ -126,9 +127,12 @@
         <section class="app-pop app-notif" id="notifPanel" aria-labelledby="notifTitle" tabindex="-1" hidden>
           <header class="app-pop-head">
             <h2 class="app-pop-title" id="notifTitle" data-i18n="shell.notif.title">Notifications</h2>
-            <button type="button" class="app-pop-link" id="notifReadAll" data-i18n="shell.notif.read_all">Mark all as read</button>
+            <span class="app-notif-count" id="notifCount" hidden></span>
           </header>
           <ul class="app-notif-list" id="notifList" aria-live="polite" aria-busy="true"></ul>
+          <footer class="app-notif-foot">
+            <button type="button" class="app-notif-readall" id="notifReadAll" data-i18n="shell.notif.read_all">Mark all as read</button>
+          </footer>
         </section>
       </div>
       {# Account menu: who is signed in, settings, theme and the way out #}
@@ -226,6 +230,19 @@
       {% endif %}
     </nav>
     <div class="sidebar-footer">
+      {# Filled by shell.js from /api/storage; stays hidden when the disk cannot be read #}
+      <div class="sidebar-storage" id="sidebarStorage" hidden>
+        <span class="sidebar-storage-icon" aria-hidden="true"><i class="fa-solid fa-database"></i></span>
+        <div class="sidebar-storage-body">
+          <span class="sidebar-storage-title" data-i18n="shell.storage.title">Storage</span>
+          <span class="sidebar-storage-amount" id="sidebarStorageAmount"></span>
+          <div class="sidebar-storage-row">
+            <div class="sidebar-storage-bar" id="sidebarStorageBar" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+              aria-label="Storage used" data-i18n-aria="shell.storage.used"><span id="sidebarStorageFill"></span></div>
+            <span class="sidebar-storage-pct" id="sidebarStoragePct"></span>
+          </div>
+        </div>
+      </div>
       {% if auth_enabled and current_user %}
       <div class="sidebar-user">
         <div class="sidebar-user-avatar">{{ current_user.username[0]|upper }}</div>

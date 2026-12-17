@@ -21,13 +21,13 @@
     done: "fa-circle-check",
     partial: "fa-triangle-exclamation",
     failed: "fa-circle-xmark",
-    captcha: "fa-puzzle-piece",
+    captcha: "fa-robot",
     pause: "fa-circle-pause",
-    throttle: "fa-gauge-simple-high",
-    disk: "fa-hard-drive",
+    throttle: "fa-circle-pause",
+    disk: "fa-database",
     problem: "fa-circle-exclamation",
-    library: "fa-book-open",
-    library_missing: "fa-book-open"
+    library: "fa-list-check",
+    library_missing: "fa-list-check"
   };
   var TONES = {
     done: "ok",
@@ -38,8 +38,8 @@
     throttle: "warn",
     disk: "bad",
     problem: "bad",
-    library: "ok",
-    library_missing: "warn"
+    library: "info",
+    library_missing: "info"
   };
 
   var escHtml =
@@ -194,6 +194,51 @@
     return date.toLocaleTimeString(window.UI_LANGUAGE || undefined, { hour: "2-digit", minute: "2-digit" });
   }
 
+  /* Today's events show their clock time, older ones how long ago they were */
+  function whenText(iso, nowMs) {
+    if (!iso) return t("shell.notif.ongoing", "Now");
+    var then = new Date(iso);
+    if (isNaN(then.getTime())) return "";
+    if (then.toDateString() === new Date(nowMs).toDateString() && nowMs - then.getTime() >= 60000) {
+      return clock(iso);
+    }
+    return relTime(iso, nowMs);
+  }
+
+  /* Bold first line of an event: what happened, in a few words */
+  function eventTitle(ev) {
+    var p = ev.params || {};
+    switch (ev.kind) {
+      case "done":
+        return t("shell.notif.t_done", "Download finished");
+      case "partial":
+        return t("shell.notif.t_partial", "Download partly failed");
+      case "failed":
+        return t("shell.notif.t_failed", "Download failed");
+      case "captcha":
+        if (ev.id.indexOf("parked:") === 0) return t("shell.notif.t_captcha", "Captcha waiting");
+        return t("shell.notif.t_captcha_now", "Captcha needed now");
+      case "pause":
+        return t("shell.notif.t_paused", "Downloads paused");
+      case "throttle":
+        return t("shell.notif.t_throttle", "Site is throttling");
+      case "disk":
+        if (ev.id.indexOf("disk:gone:") === 0) return t("shell.notif.t_disk_gone", "Storage unavailable");
+        return t("shell.notif.t_disk_low", "Disk space low");
+      case "problem":
+        if (ev.id === "system:worker") return t("shell.notif.t_worker", "Download worker stopped");
+        return t("shell.notif.t_problem", "Problem");
+      case "library_missing":
+        return p.titles === 1
+          ? t("shell.notif.t_library_missing_one", "Library check: 1 title incomplete")
+          : t("shell.notif.t_library_missing", "Library check: {n} titles incomplete", { n: p.titles });
+      case "library":
+        return t("shell.notif.t_library", "Library check complete");
+      default:
+        return t("shell.notif.title", "Notifications");
+    }
+  }
+
   /* The server words every event in English; this picks the translated
      wording for the kind (with a singular form where one exists). */
   function eventText(ev) {
@@ -215,7 +260,8 @@
         }
         return t("shell.notif.captcha_now", ev.text, { title: title });
       case "pause":
-        return t("shell.notif.paused", ev.text);
+        // the title already says it; the body says where to change it
+        return t("shell.notif.paused_text", "Resume them in the queue.");
       case "throttle":
         return t("shell.notif.throttle", ev.text, {
           site: p.site || t("shell.notif.a_site", "A site"),
@@ -228,9 +274,14 @@
         if (ev.id === "system:worker") return t("shell.notif.worker", ev.text);
         return ev.text;
       case "library_missing":
-        return t("shell.notif.library_missing", ev.text, { n: p.missing, titles: p.titles });
+        if (p.missing === 1) {
+          return t("shell.notif.library_missing_text_one", "1 episode is missing. Review it and queue it from the library.");
+        }
+        return t("shell.notif.library_missing_text", "{n} episodes are missing. Review them and queue them from the library.", {
+          n: p.missing
+        });
       case "library":
-        return t("shell.notif.library_ok", ev.text, { n: p.checked });
+        return t("shell.notif.library_ok_text", "All {n} titles are complete.", { n: p.checked });
       default:
         return ev.text;
     }
@@ -241,6 +292,7 @@
     var panel = document.getElementById("notifPanel");
     var list = document.getElementById("notifList");
     var badge = document.getElementById("notifBadge");
+    var count = document.getElementById("notifCount");
     var readAll = document.getElementById("notifReadAll");
     if (!button || !panel || !list) return;
 
@@ -266,6 +318,10 @@
         n ? t("shell.notif.unread_label", "{label}, {n} unread", { label: label, n: n }) : label
       );
       if (readAll) readAll.disabled = n === 0;
+      if (count) {
+        count.hidden = n === 0;
+        count.textContent = t("shell.notif.n_new", "{n} new", { n: n });
+      }
     }
 
     function paintList() {
@@ -294,16 +350,18 @@
           var isNew = seen.indexOf(ev.id) < 0;
           var tone = TONES[ev.kind] || "muted";
           var icon = ICONS[ev.kind] || "fa-bell";
-          var when = relTime(ev.time, now);
+          var when = whenText(ev.time, now);
           var whenTitle = ev.time ? new Date(ev.time).toLocaleString(window.UI_LANGUAGE || undefined) : "";
           var inner =
             '<span class="app-notif-icon tone-' + tone + '" aria-hidden="true"><i class="fa-solid ' + icon + '"></i></span>' +
-            '<span class="app-notif-body"><span class="app-notif-text">' + escHtml(eventText(ev)) + "</span>" +
-            '<span class="app-notif-time"' + (whenTitle ? ' title="' + escHtml(whenTitle) + '"' : "") + ">" +
-            escHtml(when) + "</span></span>" +
+            '<span class="app-notif-body"><span class="app-notif-title">' + escHtml(eventTitle(ev)) + "</span>" +
+            '<span class="app-notif-text">' + escHtml(eventText(ev)) + "</span></span>" +
+            '<span class="app-notif-meta"><span class="app-notif-time"' +
+            (whenTitle ? ' title="' + escHtml(whenTitle) + '"' : "") + ">" + escHtml(when) + "</span>" +
             (isNew
               ? '<span class="app-notif-new"><span class="app-sr">' + escHtml(t("shell.notif.new", "New")) + "</span></span>"
-              : "");
+              : "") +
+            "</span>";
           var link = ev.link && ev.link.charAt(0) === "/" && ev.link.charAt(1) !== "/" ? ev.link : "";
           var body = link
             ? '<a class="app-notif-item" href="' + escHtml(link) + '" data-id="' + escHtml(ev.id) + '">' + inner + "</a>"
@@ -357,7 +415,7 @@
     makePop(button, panel, {
       focusPanel: true,
       arrows: true,
-      itemSelector: ".app-notif-item[href], .app-pop-link:not([disabled])",
+      itemSelector: ".app-notif-item[href], .app-notif-readall:not([disabled])",
       onOpen: function () {
         seen = loadSeen();
         paintList();

@@ -1,4 +1,6 @@
-/* Home page: site switch, search, browse rows and the download modal. */
+/* Home page: hero search with the site switch, the library row (titles with
+   episodes waiting online), browse rows, the status strip and the download
+   modal. */
 
 (function () {
   const el = (id) => document.getElementById(id);
@@ -9,6 +11,8 @@
   const searchSpinner = el("searchSpinner");
   const resultsGrid = el("results");
   const browse = el("browse");
+  const pageRoot = document.querySelector(".v3home");
+  const searchClear = el("searchClear");
   const genreBar = el("genreBar");
   const genreList = el("genreList");
   const genreMore = el("genreMore");
@@ -31,7 +35,6 @@
   const downloadSelectedBtn = el("downloadSelectedBtn");
   const downloadAllBtn = el("downloadAllBtn");
 
-  const thumb = el("segmentedThumb");
   const siteButtons = Array.from(document.querySelectorAll(".segmented-btn"));
 
   // Browse rows are cached per process on the server, refresh occasionally here
@@ -97,21 +100,18 @@
 
   const isMangaFire = (url) => url.includes("mangafire.to/");
 
-  /* ===== Site switch ===== */
-  function moveThumb() {
-    const active = siteButtons.find((btn) => btn.classList.contains("active"));
-    if (!active || !thumb) return;
-    thumb.style.width = `${active.offsetWidth}px`;
-    // offsetLeft already starts inside the track padding, same origin as the
-    // thumb, so it goes straight in without correcting for the padding
-    thumb.style.transform = `translateX(${active.offsetLeft}px)`;
-  }
-
+  /* ===== Site switch =====
+     A radio group of pills. Arrow keys move between them like real radios,
+     only the checked one sits in the tab order. */
   function switchSite(site) {
     currentSite = site;
     document.body.dataset.site = site;
-    siteButtons.forEach((btn) => btn.classList.toggle("active", btn.dataset.site === site));
-    moveThumb();
+    siteButtons.forEach((btn) => {
+      const on = btn.dataset.site === site;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-checked", on ? "true" : "false");
+      btn.tabIndex = on ? 0 : -1;
+    });
     {
       const name = (SEARCH_PLACEHOLDERS[site] || "Search...").replace(/^Search\s*/, "").replace(/\.\.\.$/, "");
       searchInput.placeholder = name
@@ -121,18 +121,29 @@
     randomBtn.hidden = site !== "aniworld";
     resultsGrid.innerHTML = "";
     searchInput.value = "";
+    syncClear();
     resetGenre();
     updateGenreBar();
     showBrowseRows();
   }
 
-  siteButtons.forEach((btn) => {
+  siteButtons.forEach((btn, index) => {
     btn.addEventListener("click", () => switchSite(btn.dataset.site));
+    btn.addEventListener("keydown", (event) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      const next = siteButtons[(index + step + siteButtons.length) % siteButtons.length];
+      next.focus();
+      switchSite(next.dataset.site);
+    });
   });
-  window.addEventListener("resize", moveThumb);
-  // The buttons are measured before Inter is done loading, so they grow a
-  // couple of pixels afterwards and the thumb would stay at the old width
-  if (document.fonts) document.fonts.ready.then(moveThumb);
+
+  // Search results and genre pages take the place of the rows below the hero
+  function setBrowsing(on) {
+    browse.hidden = !on;
+    if (pageRoot) pageRoot.classList.toggle("is-searching", !on);
+  }
 
   /* ===== Browse rows ===== */
   const browseState = {};
@@ -144,7 +155,7 @@
   }
 
   function showBrowseRows() {
-    browse.hidden = false;
+    setBrowsing(true);
     browse.querySelectorAll(".browse-section").forEach((section) => {
       section.hidden = !section.dataset.sites.split(",").includes(currentSite);
     });
@@ -230,17 +241,22 @@
           ? '<span class="downloaded-badge">&#10003;</span>'
           : "";
         const subtitle = item.genre
-          ? `<div class="subtitle">${esc(item.genre)}</div>`
+          ? `<span class="subtitle">${esc(item.genre)}</span>`
           : "";
+        // A button, so the card is reachable by keyboard; it opens the
+        // download dialog, hence the plus
         return `
-          <div class="poster-card" data-url="${esc(item.url)}">
+          <button type="button" class="poster-card" data-url="${esc(item.url)}">
             ${badge}
             <img src="${esc(item.poster_url || "")}" alt="" loading="lazy" />
-            <div class="info">
-              <div class="title" title="${esc(title)}">${esc(title)}</div>
-              ${subtitle}
-            </div>
-          </div>`;
+            <span class="info">
+              <span class="info-text">
+                <span class="title" title="${esc(title)}">${esc(title)}</span>
+                ${subtitle}
+              </span>
+              <span class="poster-add" aria-hidden="true"><i class="fa-solid fa-plus"></i></span>
+            </span>
+          </button>`;
       })
       .join("");
   }
@@ -327,7 +343,8 @@
     activeGenreSite = currentSite;
     chip.classList.add("active");
     searchInput.value = "";
-    browse.hidden = true;
+    syncClear();
+    setBrowsing(false);
     resultsGrid.innerHTML = "";
     loadGenrePage(1);
   });
@@ -367,6 +384,7 @@
 
   /* ===== Search ===== */
   async function doSearch() {
+    syncClear();
     const keyword = searchInput.value.trim();
     // submitting an empty box is the way back out of a search
     if (!keyword) {
@@ -381,7 +399,7 @@
     searchBtn.disabled = true;
     searchSpinner.classList.add("active");
     resultsGrid.innerHTML = "";
-    browse.hidden = true;
+    setBrowsing(false);
 
     try {
       const data = await apiSend("/api/search", "POST", { keyword, site: currentSite }, {
@@ -427,6 +445,20 @@
   searchInput.addEventListener("keydown", (event) => {
     if (event.key === "Enter") doSearch();
   });
+
+  // The little cross in the box: empty it and go back to the rows
+  function syncClear() {
+    if (searchClear) searchClear.hidden = !searchInput.value;
+  }
+  searchInput.addEventListener("input", syncClear);
+  if (searchClear) {
+    searchClear.addEventListener("click", () => {
+      searchInput.value = "";
+      syncClear();
+      clearGenre();
+      searchInput.focus();
+    });
+  }
 
   randomBtn.addEventListener("click", async () => {
     randomBtn.disabled = true;
@@ -951,10 +983,313 @@
     openToken += 1;
   });
 
+  /* ===== Library row =====
+     Titles from the last completeness check that have episodes online which
+     are not on disk yet, or whose language is still on its way. Admin only
+     (the report is), the section is not in the page otherwise. */
+  const libSection = el("homeLibrary");
+  const libRow = el("homeLibraryRow");
+  const libNote = el("homeLibraryNote");
+  const LIB_MAX = 12;
+  let libLocations = null;
+  const libBusy = new Set();
+
+  function libKey(row) {
+    return `${row.where || ""}|${row.folder}`;
+  }
+
+  // The poster endpoint wants the location's path id, the report row only
+  // names the location by its label
+  function libPoster(row) {
+    const loc = (libLocations || []).find((entry) => entry.label === row.where);
+    const params = new URLSearchParams();
+    if (loc && loc.custom_path_id) params.set("path_id", loc.custom_path_id);
+    if (loc && loc.lang_folder) params.set("lang_folder", loc.lang_folder);
+    params.set("folder", row.folder);
+    return `/api/library/poster?${params.toString()}`;
+  }
+
+  function libChip(row) {
+    if (row.missing) {
+      const text =
+        row.missing === 1
+          ? t("home.lib.available_one", "1 episode available")
+          : t("home.lib.available_n", "{n} episodes available").replace("{n}", row.missing);
+      return `<span class="v3home-chip v3home-chip-new">${esc(text)}</span>`;
+    }
+    const languages = row.languages || [];
+    const text = languages.some((language) => /dub/i.test(language))
+      ? t("home.lib.dub_pending", "Dub pending")
+      : t("home.lib.lang_pending", "{lang} pending").replace("{lang}", languages.join(", ") || "?");
+    return `<span class="v3home-chip v3home-chip-wait">${esc(text)}</span>`;
+  }
+
+  function libCard(row) {
+    const title = row.matched_title || row.folder;
+    const href = `/series?folder=${encodeURIComponent(row.folder)}&where=${encodeURIComponent(row.where || "")}`;
+    const total = Number(row.online_total) || 0;
+    const have = Math.min(Number(row.have) || 0, total || Infinity);
+    const percent = total ? Math.round((have / total) * 100) : 0;
+    const sub = total
+      ? t("home.lib.on_disk", "{have} of {total} on disk")
+          .replace("{have}", have)
+          .replace("{total}", total)
+      : "";
+    const waiting = row.missing && row.waiting
+      ? `<span class="v3home-libcard-wait">${esc(
+          t("home.lib.waiting_n", "+{n} waiting for {lang}")
+            .replace("{n}", row.waiting)
+            .replace("{lang}", (row.languages || []).join(", "))
+        )}</span>`
+      : "";
+    const queue = row.missing && row.status === "incomplete"
+      ? `<button type="button" class="v3home-libcard-queue" data-folder="${esc(row.folder)}"
+           data-where="${esc(row.where || "")}"${libBusy.has(libKey(row)) ? " disabled" : ""}
+           aria-label="${esc(
+             t("home.lib.queue_aria", "Download the missing episodes of {title}").replace("{title}", title)
+           )}" title="${esc(t("home.lib.queue", "Download missing"))}">
+           <i class="fa-solid fa-download" aria-hidden="true"></i>
+         </button>`
+      : "";
+    return `
+      <article class="v3home-libcard">
+        <a class="v3home-libcard-link" href="${esc(href)}">
+          <span class="v3home-libcard-art">
+            <span class="v3home-libcard-fallback" aria-hidden="true"><i class="fa-solid fa-film"></i></span>
+            <img src="${esc(libPoster(row))}" alt="" loading="lazy" decoding="async" onerror="this.remove()" />
+            ${libChip(row)}
+          </span>
+          <span class="v3home-libcard-body">
+            <span class="v3home-libcard-title" title="${esc(title)}">${esc(title)}</span>
+            <span class="v3home-libcard-sub">${esc(sub)}${waiting}</span>
+            ${total ? `<span class="v3home-progress" aria-hidden="true"><span style="width:${percent}%"></span></span>
+            <span class="v3home-progress-num">${percent}%</span>` : ""}
+          </span>
+        </a>
+        ${queue}
+      </article>`;
+  }
+
+  function showLibNote(html) {
+    libNote.innerHTML = html;
+    libNote.hidden = !html;
+  }
+
+  async function loadLibraryRow() {
+    if (!libSection) return;
+    let data;
+    try {
+      if (!libLocations) {
+        const locations = await apiFetch("/api/library/locations").catch(() => ({}));
+        libLocations = locations.locations || [];
+      }
+      data = await apiFetch("/api/library/check/status");
+    } catch (e) {
+      // no report for this account or the call failed: the row stays away
+      libSection.hidden = true;
+      return;
+    }
+    const report = data.report;
+    libSection.hidden = false;
+    const link = `<a href="/library">${esc(t("home.lib.open", "Open the library"))}</a>`;
+    if (!report || !Array.isArray(report.results)) {
+      libRow.innerHTML = "";
+      showLibNote(
+        `${esc(t("home.lib.unchecked", "The library has not been checked yet."))} ${link}`
+      );
+      return;
+    }
+    const rows = report.results
+      .filter((row) => row.status === "incomplete" || Number(row.waiting) > 0)
+      .sort((a, b) => (b.missing || 0) - (a.missing || 0) || (b.waiting || 0) - (a.waiting || 0));
+    if (!rows.length) {
+      libRow.innerHTML = "";
+      showLibNote(
+        esc(t("home.lib.all_complete", "Every checked title is complete, nothing new online."))
+      );
+      return;
+    }
+    showLibNote(
+      data.running ? esc(t("home.lib.running", "A check is running, the list updates when it is done.")) : ""
+    );
+    libRow.innerHTML = rows.slice(0, LIB_MAX).map(libCard).join("");
+  }
+
+  if (libRow) {
+    libRow.addEventListener("click", async (event) => {
+      const button = event.target.closest(".v3home-libcard-queue");
+      if (!button) return;
+      const key = `${button.dataset.where}|${button.dataset.folder}`;
+      if (libBusy.has(key)) return;
+      libBusy.add(key);
+      button.disabled = true;
+      try {
+        const res = await apiSend("/api/library/queue-missing", "POST", {
+          folder: button.dataset.folder,
+          where: button.dataset.where
+        });
+        showToast(
+          res.status === "queued"
+            ? t("library.queued_n", "{n} episode(s) queued").replace("{n}", res.episodes)
+            : res.reason ||
+                (res.status === "up-to-date"
+                  ? t("library.queue_uptodate", "Already complete, the list was updated")
+                  : t("library.queue_nothing", "Nothing to queue"))
+        );
+        if (window.refreshQueue) window.refreshQueue();
+        loadStatus();
+      } catch (error) {
+        showToast(error.message);
+      } finally {
+        libBusy.delete(key);
+        loadLibraryRow();
+      }
+    });
+  }
+
+  /* ===== Status strip =====
+     Queue numbers, why downloads are held back (if they are) and the free
+     space of each download location. */
+  const statusBar = el("homeStatus");
+  const statusParts = el("homeStatusParts");
+  const statusIcon = el("homeStatusIcon");
+
+  function clock(seconds) {
+    const date = new Date(seconds * 1000);
+    const time = date.toLocaleTimeString(window.UI_LANGUAGE || undefined, {
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+    // a time tomorrow or later gets its weekday, "23:00" alone would lie
+    if (date.toDateString() === new Date().toDateString()) return time;
+    const day = date.toLocaleDateString(window.UI_LANGUAGE || undefined, { weekday: "short" });
+    return `${day} ${time}`;
+  }
+
+  function sizeText(gb) {
+    return formatBytes(gb * 1024 ** 3);
+  }
+
+  // /api/health answers 503 when something needs a look, the body is still
+  // the same JSON, so it is read either way (apiFetch would throw on it).
+  // It measures every disk, which can hang on a dead network mount, so it
+  // gets its own deadline and the strip does not wait for it.
+  const HEALTH_TIMEOUT_MS = 8000;
+  async function loadDisks() {
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS) : null;
+    try {
+      const response = await fetch("/api/health", controller ? { signal: controller.signal } : undefined);
+      const data = await response.json();
+      return Array.isArray(data.disks) ? data.disks : [];
+    } catch (e) {
+      return [];
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  // queue numbers and the pause state come fast, the disks may not: the
+  // strip is drawn from the first two and the disks join when they arrive
+  let statusSeq = 0;
+  let lastDisks = [];
+
+  async function loadStatus() {
+    if (!statusBar) return;
+    const seq = ++statusSeq;
+    const disksPromise = loadDisks();
+    const [counts, pause] = await Promise.all([
+      apiFetch("/api/queue/counts").then((d) => d.counts || null).catch(() => null),
+      apiFetch("/api/queue/pause").catch(() => null)
+    ]);
+    if (seq !== statusSeq) return;
+    drawStatus(counts, pause, lastDisks);
+    const disks = await disksPromise;
+    if (seq !== statusSeq) return;
+    lastDisks = disks;
+    drawStatus(counts, pause, disks);
+  }
+
+  function drawStatus(counts, pause, disks) {
+    if (!counts && !pause && !disks.length) {
+      statusBar.hidden = true;
+      return;
+    }
+
+    const parts = [];
+    let tone = "ok";
+    if (counts) {
+      const queueBits = [];
+      if (counts.running) {
+        queueBits.push(t("home.status.running", "{n} downloading").replace("{n}", counts.running));
+      }
+      queueBits.push(t("home.status.waiting", "{n} waiting").replace("{n}", counts.queued || 0));
+      if (counts.failed) {
+        tone = "warn";
+        queueBits.push(
+          counts.failed === 1
+            ? t("home.status.attention_one", "1 needs a look")
+            : t("home.status.attention", "{n} need a look").replace("{n}", counts.failed)
+        );
+      }
+      parts.push(`${t("home.status.queue", "Queue")}: ${queueBits.join(", ")}`);
+    }
+
+    if (pause) {
+      const blocked = pause.blocked;
+      if (blocked && blocked.reason === "manual") {
+        tone = "pause";
+        parts.push(t("home.status.paused", "Downloads paused"));
+      } else if (blocked && blocked.reason === "window" && blocked.until) {
+        tone = "pause";
+        parts.push(t("home.status.next_window", "Next download window {time}").replace("{time}", clock(blocked.until)));
+      } else if (blocked && blocked.reason === "throttle") {
+        tone = "pause";
+        parts.push(
+          blocked.until
+            ? t("home.status.throttled_until", "Held back by the site until {time}").replace("{time}", clock(blocked.until))
+            : t("home.status.throttled", "Held back by the site")
+        );
+      } else if (pause.window) {
+        parts.push(t("home.status.window", "Download window {window}").replace("{window}", pause.window));
+      }
+    }
+
+    disks.forEach((disk) => {
+      if (disk.free_gb === null || disk.free_gb === undefined) return;
+      if (disk.low) tone = "warn";
+      const free = t("home.status.disk_free", "{size} free").replace("{size}", sizeText(disk.free_gb));
+      parts.push(
+        disks.length > 1
+          ? `${disk.label}: ${free}`
+          : `${t("home.status.disk", "Disk")}: ${free}`
+      );
+    });
+
+    const icons = { ok: "fa-check", warn: "fa-triangle-exclamation", pause: "fa-pause" };
+    statusBar.dataset.tone = tone;
+    statusIcon.innerHTML = `<i class="fa-solid ${icons[tone]}"></i>`;
+    statusParts.innerHTML = parts
+      .map((part) => `<span class="v3home-status-part">${esc(part)}</span>`)
+      .join("");
+    statusBar.setAttribute("aria-label", `${t("home.status.label", "Download status")}: ${parts.join(", ")}`);
+    statusBar.hidden = false;
+  }
+
+  const STATUS_REFRESH_MS = 30000;
+  setInterval(() => {
+    if (!document.hidden) loadStatus();
+  }, STATUS_REFRESH_MS);
+
   /* ===== Boot ===== */
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) visibleSections().forEach((section) => loadRow(section));
+    if (document.hidden) return;
+    visibleSections().forEach((section) => loadRow(section));
+    loadStatus();
   });
+
+  loadLibraryRow();
+  loadStatus();
 
   loadDownloadedFolders().then(() => {
     switchSite(firstSite());

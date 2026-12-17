@@ -81,6 +81,31 @@ function formatSize(bytes) {
   return `${value.toFixed(value >= 10 || unit === 0 ? 0 : 1)} ${units[unit]}`;
 }
 
+/* Disk sizes (free space, used / total): 1024 steps, at least GB, and the
+   decimal separator of the interface language ("1,5 TB" in German). One
+   formatter so the home strip, the sidebar and the settings say the same. */
+function formatBytes(bytes) {
+  const number = Number(bytes);
+  if (!Number.isFinite(number) || number <= 0) return "0 GB";
+  const units = ["GB", "TB", "PB"];
+  let value = number / 1024 ** 3;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const digits = value >= 100 ? 0 : 1;
+  const locale = window.UI_LANGUAGE === "de" ? "de-DE" : "en-US";
+  try {
+    return `${value.toLocaleString(locale, {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits
+    })} ${units[unit]}`;
+  } catch (e) {
+    return `${value.toFixed(digits)} ${units[unit]}`;
+  }
+}
+
 /* ===== Modals ===== */
 
 /* Themes read body[data-modal] to react to a dialog being up, which beats

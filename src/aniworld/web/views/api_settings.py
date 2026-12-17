@@ -1,5 +1,6 @@
 """Settings, custom paths, Discord bot status and the webhook test."""
 
+import shutil
 import sqlite3
 
 from flask import Response, jsonify, request
@@ -20,6 +21,7 @@ def register(bp):
     )
     bp.add_url_rule("/settings/env", view_func=export_env)
     bp.add_url_rule("/settings/path-preview", view_func=path_preview)
+    bp.add_url_rule("/settings/disk-space", view_func=disk_space)
     bp.add_url_rule("/custom-css", view_func=get_custom_css)
     bp.add_url_rule("/custom-css", view_func=update_custom_css, methods=["PUT"])
     bp.add_url_rule("/custom-shader", view_func=get_custom_shader)
@@ -92,6 +94,34 @@ def path_preview():
     """
     typed = (request.args.get("download_path") or "").strip()
     return jsonify(settings_store.preview_paths(typed or None))
+
+
+def disk_space():
+    """Free and total space of the disk under the saved download path.
+
+    Only reads. A path that does not exist yet is measured at its nearest
+    existing parent, the place a download would create it in; a disk that
+    cannot be read at all (stale network mount) comes back as null.
+    """
+    from .. import disk_guard, paths
+
+    target = paths.default_download_path()
+    probe = disk_guard.existing_parent(target)
+    try:
+        usage = shutil.disk_usage(probe)
+    except OSError:
+        free = total = None
+    else:
+        free, total = usage.free, usage.total
+    return jsonify(
+        {
+            "path": str(target),
+            "measured_at": str(probe),
+            "free": free,
+            "total": total,
+            "min_free": disk_guard.min_free_bytes(),
+        }
+    )
 
 
 def export_env():

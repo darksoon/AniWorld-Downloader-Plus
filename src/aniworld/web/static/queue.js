@@ -302,7 +302,7 @@
       const hint = t("queue.unpark_hint", "Starts it now and opens the captcha");
       return `<button type="button" class="btn btn-primary q-primary" data-action="unpark" data-id="${item.id}" title="${esc(hint)}">${ICON.external}<span>${esc(t("queue.v2.solve", "Solve"))}</span></button>`;
     }
-    if (item.status === "running" && item.captcha_url) {
+    if (hasLiveCaptcha(item)) {
       return `<button type="button" class="btn btn-primary q-primary" data-action="captcha" data-id="${item.id}">${ICON.external}<span>${esc(t("queue.solve_captcha", "Solve captcha"))}</span></button>`;
     }
     if (ACTIVE.includes(item.status)) return "";
@@ -362,7 +362,7 @@
     const label = stopping
       ? t("queue.status.stopping", "Stopping after this episode")
       : isParked(item)
-        ? t("queue.status.parked", "Waiting for captcha")
+        ? t("queue.status.parked", "Parked: captcha not solved")
         : isPartial(item)
           ? t("queue.status.partial", "{ok} of {total}, {failed} failed")
               .replace("{ok}", Math.max(0, (item.total_episodes || 0) - errorCount(item)))
@@ -382,7 +382,7 @@
   function attentionText(item) {
     if (isParked(item)) {
       return [
-        t("queue.status.parked", "Waiting for captcha"),
+        t("queue.status.parked", "Parked: captcha not solved"),
         t("queue.parked_note", "Nobody solved the captcha in time. These episodes wait here while other downloads go on.")
       ];
     }
@@ -546,6 +546,18 @@
     }
   }
 
+  /* A running item says it waits for a captcha only while the viewer can
+     really show one. When the viewer found the session gone (expired,
+     skipped, parked) the stale captcha_url no longer counts. */
+  const goneCaptcha = new Map(); // queue id -> captcha_url the viewer found closed
+  function hasLiveCaptcha(item) {
+    return (
+      item.status === "running" &&
+      Boolean(item.captcha_url) &&
+      goneCaptcha.get(item.id) !== item.captcha_url
+    );
+  }
+
   /* Homelab: episodes whose captcha nobody solved wait here, the queue goes on */
   function isParked(item) {
     return item.status === "queued" && Boolean(item.parked);
@@ -626,6 +638,7 @@
       isStopping(item),
       item.errors,
       item.captcha_url || "",
+      hasLiveCaptcha(item),
       item.total_episodes,
       item.provider,
       item.language,
@@ -816,6 +829,7 @@
       render(data.items || [], data.ffmpeg_progress || {}, data.counts);
       paintControls(data.counts);
       paintPause();
+      captchaItems = data.items || [];
       openCaptchaFromLink(data.items || []);
       openAwaitedCaptcha(data.items || []);
       loaded = true;
@@ -995,7 +1009,7 @@
       add({ action: "move", direction: "up", icon: "fa-arrow-up", label: t("queue.v2.move_up", "Move up") });
       add({ action: "move", direction: "down", icon: "fa-arrow-down", label: t("queue.v2.move_down", "Move down") });
     }
-    if (item.status === "running" && item.captcha_url) {
+    if (hasLiveCaptcha(item)) {
       add({ action: "captcha", icon: "fa-puzzle-piece", label: t("queue.solve_captcha", "Solve captcha") });
     }
     if (isParked(item)) {
@@ -1274,11 +1288,87 @@
   /* ===== Captcha viewer ===== */
   const captchaOverlay = document.getElementById("captchaOverlay");
   const captchaImage = document.getElementById("captchaScreenshot");
+  const captchaTitle = document.getElementById("captchaTitle");
+  const captchaClock = document.getElementById("captchaClock");
+  const captchaClockText = document.getElementById("captchaClockText");
   let captchaId = null;
   let captchaTimer = null;
+  let captchaSince = null;
+  let captchaItems = [];
+
+  // "S01E05" / "Film 2" of the episode the worker is on
+  function captchaEpisode(url) {
+    let m = /staffel-(\d+)\/episode-(\d+)/.exec(url || "");
+    if (m) return `S${m[1].padStart(2, "0")}E${m[2].padStart(2, "0")}`;
+    m = /\/filme?\/film-(\d+)/.exec(url || "");
+    return m ? `Film ${m[1]}` : "";
+  }
+
+  function paintCaptchaHead() {
+    const item = captchaItems.find((entry) => entry.id === captchaId);
+    const what = item ? [item.title, captchaEpisode(item.current_url || item.captcha_url)].filter(Boolean).join(" ") : "";
+    captchaTitle.textContent = what
+      ? t("captcha.needed_for", "Captcha needed – {what}", { what })
+      : t("captcha.needed", "Captcha needed");
+  }
+
+  // How long the browser has been waiting: the backend knows when it opened,
+  // not when it gives up, so this counts up instead of down
+  function paintCaptchaClock() {
+    if (!captchaSince) {
+      captchaClock.hidden = true;
+      return;
+    }
+    const seconds = Math.max(0, Math.floor(Date.now() / 1000 - captchaSince));
+    const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    captchaClockText.textContent = t("captcha.open_for", "Open for {time}", { time: clock });
+    captchaClock.hidden = false;
+  }
+
+  const captchaGone = document.getElementById("captchaGone");
+  const captchaSkip = document.getElementById("captchaSkip");
+  const captchaDone = document.getElementById("captchaDone");
+  const captchaHint = captchaOverlay.querySelector(".cap-hint");
+  let captchaSeen = false; // the session was open at least once while watching
+
+  function resetCaptchaView() {
+    captchaSeen = false;
+    captchaImage.hidden = false;
+    captchaImage.removeAttribute("src");
+    captchaGone.hidden = true;
+    if (captchaHint) captchaHint.hidden = false;
+    captchaSkip.hidden = false;
+    captchaSkip.disabled = false;
+    captchaDone.textContent = t("captcha.v3.done", "Done");
+  }
+
+  // Opened on a captcha that is already over: say so instead of an empty frame
+  function showCaptchaGone() {
+    clearInterval(captchaTimer);
+    captchaTimer = null;
+    captchaSince = null;
+    paintCaptchaClock();
+    captchaImage.hidden = true;
+    captchaImage.removeAttribute("src");
+    captchaGone.hidden = false;
+    // "click into the picture" no longer applies, nor does "Captcha needed"
+    if (captchaHint) captchaHint.hidden = true;
+    captchaTitle.textContent = t("captcha.v3.gone_title", "Captcha no longer open");
+    captchaSkip.hidden = true;
+    captchaDone.textContent = t("captcha.v3.close", "Close");
+    const item = captchaItems.find((entry) => entry.id === captchaId);
+    if (item && item.captcha_url) {
+      goneCaptcha.set(item.id, item.captcha_url);
+      refresh();
+    }
+  }
 
   function openCaptcha(queueId) {
     captchaId = queueId;
+    captchaSince = null;
+    resetCaptchaView();
+    paintCaptchaHead();
+    paintCaptchaClock();
     openModal("captchaOverlay");
     tickCaptcha();
     captchaTimer = setInterval(tickCaptcha, 700);
@@ -1286,21 +1376,36 @@
 
   async function tickCaptcha() {
     if (captchaId == null) return;
-    captchaImage.src = `/api/captcha/${captchaId}/screenshot?ts=${Date.now()}`;
+    const id = captchaId;
+    paintCaptchaHead();
+    let status;
     try {
-      const status = await apiFetch(`/api/captcha/${captchaId}/status`, {
+      status = await apiFetch(`/api/captcha/${id}/status`, {
         timeoutMs: TIMEOUT
       });
-      if (!status.active || status.done) closeCaptcha();
     } catch (e) {
-      closeCaptcha();
+      if (captchaId === id) closeCaptcha();
+      return;
     }
+    if (captchaId !== id) return;
+    if (!status.active || status.done) {
+      // watched it end (solved, timed out, skipped): the viewer has done its job
+      if (captchaSeen) closeCaptcha();
+      else showCaptchaGone();
+      return;
+    }
+    captchaSeen = true;
+    // the picture only once the session is known to be there, never a 404 frame
+    captchaImage.src = `/api/captcha/${id}/screenshot?ts=${Date.now()}`;
+    if (status.since) captchaSince = status.since;
+    paintCaptchaClock();
   }
 
   function closeCaptcha() {
     clearInterval(captchaTimer);
     captchaTimer = null;
     captchaId = null;
+    captchaSince = null;
     closeModal("captchaOverlay");
   }
 
@@ -1308,6 +1413,42 @@
     clearInterval(captchaTimer);
     captchaTimer = null;
     captchaId = null;
+    captchaSince = null;
+  });
+
+  // Done: the backend notices a solved check by itself, so this only closes
+  // the viewer and says what happens if the page is not through yet
+  captchaDone.addEventListener("click", async () => {
+    const id = captchaId;
+    const wasGone = !captchaGone.hidden;
+    closeCaptcha();
+    if (id == null || wasGone) return;
+    try {
+      const status = await apiFetch(`/api/captcha/${id}/status`, { timeoutMs: TIMEOUT });
+      if (status.active && !status.done) {
+        showToast(t("captcha.still_open", "The check is still open. The download goes on as soon as it is passed."));
+      }
+    } catch (e) {
+      /* nothing to say */
+    }
+  });
+
+  // Skip: tells the waiting browser to give up now. The worker parks the
+  // episode right away (as if the time had run out) and the queue goes on.
+  captchaSkip.addEventListener("click", async () => {
+    const id = captchaId;
+    if (id == null) return;
+    captchaSkip.disabled = true;
+    try {
+      await apiSend(`/api/captcha/${id}/skip`, "POST", undefined, { timeoutMs: TIMEOUT });
+      closeCaptcha();
+      showToast(t("captcha.skipped_now", "Skipped. The episode is parked and the queue goes on."));
+      refresh();
+    } catch (error) {
+      // 404: the captcha closed in the meantime
+      captchaSkip.disabled = false;
+      if (captchaId === id) showCaptchaGone();
+    }
   });
 
   // Forward clicks to the real browser, scaled to its viewport size
@@ -1452,7 +1593,7 @@
     const item = items.find((entry) => entry.id === id);
     if (item && !["queued", "running"].includes(item.status)) {
       autoCaptcha = null; // finished without a captcha
-    } else if (item && item.status === "running" && item.captcha_url && captchaId == null) {
+    } else if (item && hasLiveCaptcha(item) && captchaId == null) {
       autoCaptcha = null;
       openCaptcha(id);
     } else if (!item && captchaId == null) {
@@ -1472,20 +1613,25 @@
   let captchaLinkDone = false;
   function openCaptchaFromLink(items) {
     if (captchaLinkDone) return;
-    const match = /^#captcha=(\d+)$/.exec(window.location.hash);
+    const match =
+      /^#captcha=(\d+)$/.exec(window.location.hash) ||
+      /[?&]captcha=(\d+)(?:&|$)/.exec(window.location.search);
     if (!match) {
       captchaLinkDone = true;
       return;
     }
     captchaLinkDone = true;
     const id = Number(match[1]);
-    history.replaceState(null, "", window.location.pathname + window.location.search);
+    const rest = new URLSearchParams(window.location.search);
+    rest.delete("captcha");
+    const query = rest.toString();
+    history.replaceState(null, "", window.location.pathname + (query ? `?${query}` : ""));
     const item = items.find((entry) => entry.id === id);
     // the episodes may have been parked since the push was sent
     const waiting = items.find(
       (entry) => isParked(entry) && (entry.id === id || entry.parked_from === id)
     );
-    if (item && item.status === "running" && item.captcha_url) {
+    if (item && hasLiveCaptcha(item)) {
       openCaptcha(id);
     } else if (waiting) {
       apiSend(`/api/queue/${waiting.id}/unpark`, "POST")
