@@ -1,9 +1,9 @@
 """Reading and writing the web UI settings.
 
-Settings live in environment variables. Most are session-only: they apply to the
-running process and reset on restart unless the user puts them in their .env.
-The Discord bot and webhook keys are the exception, a token or a webhook that
-vanished on restart would be useless, so those are written through to the .env.
+Settings live in environment variables. Every change made in the web UI applies
+to the running process right away and is written through to the .env as well, so
+nothing resets on restart. Set ANIWORLD_SETTINGS_SAVE=0 to get the old
+session-only behaviour back (the Discord bot and webhook keys are written either way).
 """
 
 import os
@@ -386,6 +386,29 @@ def _persist(updates, keys, what, quote=False):
         logger.warning("Could not persist %s settings to .env: %s", what, exc)
 
 
+def settings_saved():
+    """True when web UI changes are written to the .env (the default)."""
+    return os.environ.get("ANIWORLD_SETTINGS_SAVE", "1").strip() != "0"
+
+
+def _persist_rest(updates):
+    """Write every other setting through to the .env, quoted like the webhook."""
+    special = set(DISCORD_KEYS.values()) | set(WEBHOOK_KEYS.values())
+    subset = {
+        k: quote_env_value(v)
+        for k, v in updates.items()
+        if k not in special and "${" not in v
+    }
+    if not subset:
+        return
+    try:
+        from ..env import persist_env_values
+
+        persist_env_values(ANIWORLD_CONFIG_DIR / ".env", subset)
+    except OSError as exc:
+        logger.warning("Could not save settings to .env: %s", exc)
+
+
 # ---------------------------------------------------------------------------
 # Webhook
 #
@@ -621,6 +644,8 @@ def update_settings(data):
         _persist(updates, DISCORD_KEYS, "Discord")
     # Quoted, a header or body is full of spaces, quotes and "#"
     _persist(updates, WEBHOOK_KEYS, "webhook", quote=True)
+    if settings_saved():
+        _persist_rest(updates)
 
     return discord_changed
 

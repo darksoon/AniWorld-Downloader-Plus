@@ -516,12 +516,40 @@ def test_discord_settings_are_written_to_the_env_file():
     assert "persisted-token" in written
 
 
-def test_other_settings_are_not_written_to_the_env_file():
+def test_other_settings_are_written_to_the_env_file():
+    """Changes in the web UI must survive a restart."""
     from aniworld.config import ANIWORLD_CONFIG_DIR
 
-    update_settings({"enable_htv": True, "ui_language": "de"})
+    update_settings(
+        {"enable_htv": True, "ui_language": "de", "download_path": "/data/My Anime"}
+    )
     written = (ANIWORLD_CONFIG_DIR / ".env").read_text(encoding="utf-8")
-    assert "ANIWORLD_ENABLE_HTV=1" not in written
+    assert "ANIWORLD_ENABLE_HTV='1'" in written
+    assert "ANIWORLD_UI_LANGUAGE='de'" in written
+    assert "ANIWORLD_DOWNLOAD_PATH='/data/My Anime'" in written
+
+
+def test_saving_can_be_switched_off(monkeypatch, tmp_path):
+    from aniworld.web import settings_store
+
+    monkeypatch.setattr(settings_store, "ANIWORLD_CONFIG_DIR", tmp_path)
+    monkeypatch.setenv("ANIWORLD_SETTINGS_SAVE", "0")
+    update_settings({"output_format": "mp4"})
+    assert not (tmp_path / ".env").exists()
+
+
+def test_saved_values_read_back_through_dotenv(tmp_path):
+    from dotenv import dotenv_values
+
+    from aniworld.env import persist_env_values, quote_env_value
+
+    env = tmp_path / ".env"
+    env.write_text("# keep me\nOTHER=1\n", encoding="utf-8")
+    persist_env_values(env, {"ANIWORLD_DOWNLOAD_PATH": quote_env_value("/a b/it's #1")})
+    values = dotenv_values(env)
+    assert values["ANIWORLD_DOWNLOAD_PATH"] == "/a b/it's #1"
+    assert values["OTHER"] == "1"
+    assert env.read_text(encoding="utf-8").startswith("# keep me")
 
 
 # ---------------------------------------------------------------------------

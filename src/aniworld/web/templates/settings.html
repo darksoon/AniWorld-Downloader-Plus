@@ -6,15 +6,9 @@
 <div class="container container-settings">
   <h1 data-i18n="settings.title">Settings</h1>
 
-  <div class="notice">
-    <span data-i18n="settings.persist_notice">
-      Most changes here apply right away but reset when AniWorld Downloader restarts. To keep those, set them in your
-      .env file at
-    </span>
+  <div class="notice notice-saved">
+    <span data-i18n="settings.saved_notice">Changes are saved right away and stay after a restart. They are stored in</span>
     <code>{{ env_path }}</code>
-    <div class="notice-line" data-i18n="settings.persist_notice_badge">
-      Only the sections marked below reset. Everything else is stored on disk and comes back on its own.
-    </div>
   </div>
 
   <div class="settings-layout">
@@ -75,7 +69,6 @@
         <section class="card">
           <div class="card-head">
             <h2 data-i18n="settings.downloads">Downloads</h2>
-            <span class="reset-badge" data-i18n="settings.resets">resets after restart</span>
           </div>
           <h3 data-i18n="settings.download_path">Download Path</h3>
           <div class="inline-form">
@@ -182,7 +175,6 @@
         <section class="card">
           <div class="card-head">
             <h2 data-i18n="settings.library">Library</h2>
-            <span class="reset-badge" data-i18n="settings.resets">resets after restart</span>
           </div>
           <label class="checkbox">
             <input type="checkbox" id="enableLibrary" data-setting="enable_library" data-reload="1" />
@@ -236,7 +228,6 @@
         <section class="card">
           <div class="card-head">
             <h2 data-i18n="settings.sites">Sites</h2>
-            <span class="reset-badge" data-i18n="settings.resets">resets after restart</span>
           </div>
           <p class="hint" data-i18n="settings.sites_hint">
             Every site you switch off loses its tab on the home page, along with the rows it fills
@@ -411,7 +402,6 @@
         <section class="card">
           <div class="card-head">
             <h2 data-i18n="settings.autosync">Auto-Sync</h2>
-            <span class="reset-badge" data-i18n="settings.resets">resets after restart</span>
           </div>
           <label class="checkbox">
             <input type="checkbox" id="enableAutosync" data-setting="enable_autosync" data-reload="1" />
@@ -506,7 +496,6 @@
         <section class="card">
           <div class="card-head">
             <h2 data-i18n="settings.language">Language</h2>
-            <span class="reset-badge" data-i18n="settings.resets">resets after restart</span>
           </div>
           <div class="control-row">
             <label class="field field-compact">

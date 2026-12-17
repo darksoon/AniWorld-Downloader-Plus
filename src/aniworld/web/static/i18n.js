@@ -353,6 +353,8 @@
       "settings.persist_notice_badge":
         "Nur die unten markierten Bereiche werden zurückgesetzt. Alles andere liegt auf der Festplatte und bleibt von selbst erhalten.",
       "settings.resets": "wird beim Neustart zurückgesetzt",
+      "settings.saved_notice":
+        "Änderungen werden sofort gespeichert und bleiben auch nach einem Neustart erhalten. Sie stehen in",
       "settings.users": "Benutzerverwaltung",
       "settings.user": "Benutzer",
       "settings.role": "Rolle",

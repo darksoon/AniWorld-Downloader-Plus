@@ -129,7 +129,15 @@ def test_an_empty_url_turns_it_off(client, env_file):
     assert loaded["ANIWORLD_WEBHOOK_HEADERS"] == ""
 
 
-def test_other_settings_leave_the_env_file_alone(client, env_file):
+def test_other_settings_are_saved_too(client, env_file):
+    client.put("/api/settings", json={"lang_separation": True})
+    assert "ANIWORLD_LANG_SEPARATION='1'" in env_file.read_text(encoding="utf-8")
+
+
+def test_other_settings_leave_the_env_file_alone_when_saving_is_off(
+    client, env_file, monkeypatch
+):
+    monkeypatch.setenv("ANIWORLD_SETTINGS_SAVE", "0")
     client.put("/api/settings", json={"lang_separation": True})
     assert not env_file.exists()
 
