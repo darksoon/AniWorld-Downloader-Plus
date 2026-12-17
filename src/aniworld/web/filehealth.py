@@ -200,10 +200,21 @@ def folder_problems(folder, files_by_key, cached_only=False):
         except ValueError:
             return Path(path).name
 
+    # A double episode file sits under each of its numbers: judge it once and
+    # leave it out of the typical length, it is twice as long by design.
+    seen_keys = {}
+    for files in files_by_key.values():
+        for path in files:
+            seen_keys[path] = seen_keys.get(path, 0) + 1
+    multi = {path for path, count in seen_keys.items() if count > 1}
+    judged = set()
+
     # Typical length per season, from every readable file but each one's own
     by_season = {}
     for (season, _episode), files in files_by_key.items():
         for path in files:
+            if path in multi:
+                continue
             duration = probes[path].get("duration")
             if duration and not _reason(probes[path]):
                 by_season.setdefault(season, []).append((path, duration))
@@ -212,9 +223,12 @@ def folder_problems(folder, files_by_key, cached_only=False):
     for key in sorted(files_by_key):
         files = files_by_key[key]
         for path in files:
+            if path in judged:
+                continue
+            judged.add(path)
             result = probes[path]
             reason = _reason(result)
-            if reason is None and key[0] != 0:
+            if reason is None and key[0] != 0 and path not in multi:
                 peers = [d for p, d in by_season.get(key[0], []) if p != path]
                 duration = result.get("duration")
                 if duration and len(peers) >= MIN_PEERS:

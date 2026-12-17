@@ -319,6 +319,8 @@
       "library.check_extras_n": "+{n} Filme/Specials",
       "library.pick_all": "alle",
       "library.pick_none": "keine",
+      "library.copy_cli": "CLI-Befehl kopieren",
+      "library.copied_cli": "Befehl kopiert ({n} Folgen)",
       "library.queue_picked": "{n} ausgewählte laden",
       "library.show_complete": "Vollständige Titel anzeigen ({n})",
       "library.hide_complete": "Vollständige Titel ausblenden",

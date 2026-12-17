@@ -29,7 +29,12 @@ from ..models.common.numbering import downloaded_episode_owners
 from ..providers import normalize_url, resolve_provider
 from ..search import query as search_query
 from . import catalog, db, filehealth, notify_prefs, paths
-from .media import EPISODE_RE, episode_files_in_folder, folder_matches_title
+from .media import (
+    EPISODE_RE,
+    episode_files_in_folder,
+    episode_keys,
+    folder_matches_title,
+)
 
 logger = get_logger(__name__)
 
@@ -1276,6 +1281,8 @@ def repair_reported_file(folder_name, where, name):
         marker = EPISODE_RE.search(target.name)
         if not marker or int(marker.group(1)) == 0:
             raise LookupError("Only numbered episodes can be downloaded again")
+        if len(episode_keys(target.name)) > 1:
+            raise LookupError("A file with several episodes is not downloaded again")
         key = int(marker.group(1)), int(marker.group(2))
         url = normalize_url(
             f"{str(row['series_url']).rstrip('/')}/staffel-{key[0]}/episode-{key[1]}"

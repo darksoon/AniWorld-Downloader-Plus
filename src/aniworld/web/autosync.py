@@ -166,8 +166,61 @@ def detect_languages(folder, lang_folder=None):
             if name == lang_folder:
                 return {label}
 
-    sample = _first_video_file(folder)
-    return languages_from_probe(sample) if sample else set()
+    # Homelab: several files, not just the first: a folder may mix a dub and
+    # a subbed release. The languages most of them carry win.
+    samples = _sample_video_files(folder)
+    if not samples:
+        sample = _first_video_file(folder)
+        return languages_from_probe(sample) if sample else set()
+    found = [labels for labels in map(_cached_languages, samples) if labels]
+    if not found:
+        return set()
+    counts = {}
+    for labels in found:
+        for label in labels:
+            counts[label] = counts.get(label, 0) + 1
+    majority = {label for label, n in counts.items() if n * 2 > len(found)}
+    if majority:
+        return majority
+    return max(found, key=lambda labels: sum(counts[label] for label in labels))
+
+
+_SAMPLE_PER_FOLDER = 6
+_language_cache = {}  # (path, size, mtime) -> labels; files rarely change
+
+
+def _sample_video_files(folder):
+    """One file per season folder (newest last), at most a handful."""
+    from .library import VIDEO_EXTENSIONS
+
+    try:
+        files = sorted(
+            f
+            for f in folder.rglob("*")
+            if f.is_file() and f.suffix.lower() in VIDEO_EXTENSIONS
+        )
+    except OSError:
+        return []
+    picked = {}
+    for file in files:
+        picked.setdefault(file.parent, file)
+    sample = list(picked.values())[: _SAMPLE_PER_FOLDER - 1]
+    if files and files[-1] not in sample:
+        sample.append(files[-1])  # the newest download says what you collect now
+    return sample
+
+
+def _cached_languages(path):
+    try:
+        info = path.stat()
+    except OSError:
+        return set()
+    key = (str(path), info.st_size, info.st_mtime)
+    if key not in _language_cache:
+        if len(_language_cache) > 20000:
+            _language_cache.clear()
+        _language_cache[key] = frozenset(languages_from_probe(path))
+    return set(_language_cache[key])
 
 
 def _preferred(labels):

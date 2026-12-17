@@ -516,6 +516,30 @@
       data-folder="${esc(row.folder)}" aria-expanded="${open}">${text} ${open ? "▴" : "▾"}</a>`;
   }
 
+  function copyText(text) {
+    // The UI runs on plain http in a LAN, where navigator.clipboard is missing
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise((resolve, reject) => {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      let ok = false;
+      try {
+        ok = document.execCommand("copy");
+      } catch {
+        ok = false;
+      }
+      area.remove();
+      ok ? resolve() : reject(new Error("copy failed"));
+    });
+  }
+
   function episodePicker(row) {
     const urls = pickableEpisodes(row);
     const ignoredUrls = row.ignored_episodes || [];
@@ -545,6 +569,9 @@
           <button type="button" class="btn btn-ghost btn-xs" data-action="ignore-picked"
             data-folder="${esc(row.folder)}" data-where="${esc(row.where || "")}"
             ${picked.size ? "" : "disabled"}>${t("library.ignore_picked", "Ignore {n} picked").replace("{n}", picked.size)}</button>
+          <button type="button" class="btn btn-ghost btn-xs" data-action="copy-cli"
+            data-folder="${esc(row.folder)}"
+            ${picked.size ? "" : "disabled"}>${t("library.copy_cli", "Copy CLI command")}</button>
         </div>
         ${ignoredUrls.length ? `<div class="check-ignored">
           <span class="sync-row-detail">${esc(t("library.ignored_list", "Ignored"))}:</span>
@@ -971,6 +998,30 @@
         new Set(action === "episodes-all" && row ? pickableEpisodes(row) : [])
       );
       renderCheckReport(lastCheckState);
+      return;
+    }
+    if (action === "copy-cli") {
+      const row = (lastCheckState?.report?.results || []).find(
+        (r) => r.folder === el.dataset.folder
+      );
+      const urls = [...(pickedEpisodes.get(el.dataset.folder) || [])];
+      if (!urls.length) return;
+      const language = (row?.languages || [])[0];
+      const quote = (value) => `'${String(value).replace(/'/g, "'\\''")}'`;
+      const command = [
+        "aniworld --no-menu --action Download",
+        language ? `--language ${quote(language)}` : "",
+        ...urls.map(quote),
+      ]
+        .filter(Boolean)
+        .join(" ");
+      copyText(command).then(
+        () =>
+          showToast(
+            t("library.copied_cli", "Command copied ({n} episodes)").replace("{n}", urls.length)
+          ),
+        () => window.prompt(t("library.copy_cli", "Copy CLI command"), command)
+      );
       return;
     }
     if (action === "match-open") {
