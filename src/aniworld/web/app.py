@@ -5,7 +5,7 @@ import os
 from urllib.parse import urlparse
 
 from flask import Flask, jsonify, redirect, request, url_for
-from flask_wtf.csrf import CSRFProtect
+from flask_wtf.csrf import CSRFError, CSRFProtect
 
 from ..logger import get_logger
 from . import (
@@ -109,6 +109,14 @@ def _setup_auth(app, base_url, sso_enabled, force_sso):
     csrf = CSRFProtect()
     app.register_blueprint(auth_bp)
     csrf.init_app(app)
+
+    @app.errorhandler(CSRFError)
+    def csrf_expired(error):
+        """A sign-in or setup form left open too long: back to a fresh form
+        with a note, instead of a bare "400 Bad Request"."""
+        if request.endpoint in ("auth.login", "auth.setup"):
+            return redirect(url_for(request.endpoint, expired=1))
+        return error
 
     if sso_enabled:
         init_oidc(app, force_sso=force_sso)

@@ -138,6 +138,17 @@ def init_oidc(app, force_sso=False):
     )
 
 
+def _expired_note():
+    """Shown after a form was sent with an expired CSRF token."""
+    if request.args.get("expired") != "1":
+        return None
+    from .settings_store import ui_language
+
+    if ui_language() == "de":
+        return "Das Formular war abgelaufen. Bitte noch einmal absenden."
+    return "The form had expired. Please send it again."
+
+
 def _login_view_context(error=None):
     return {
         "error": error,
@@ -279,7 +290,9 @@ def login():
             logger.warning("Login locked out: user=%r ip=%s", username, ip)
         error = "Invalid username or password."
 
-    return render_template("login.html", **_login_view_context(error))
+    return render_template(
+        "login.html", **_login_view_context(error or _expired_note())
+    )
 
 
 @auth_bp.route("/logout")
@@ -305,7 +318,7 @@ def setup():
             _sign_in({"id": user_id, "username": username, "role": "admin"})
             return redirect(url_for("pages.index"))
 
-    return render_template("setup.html", error=error)
+    return render_template("setup.html", error=error or _expired_note())
 
 
 # ---------------------------------------------------------------------------
