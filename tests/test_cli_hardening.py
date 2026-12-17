@@ -383,3 +383,82 @@ def test_new_database_is_private(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "DB_PATH", path)
     db.get_db().close()
     assert path.stat().st_mode & 0o777 == 0o600
+
+
+# ---------------------------------------------------------------------------
+# Terminal output
+# ---------------------------------------------------------------------------
+def _output(**kwargs):
+    import io
+
+    from aniworld.cli.ui import Output
+
+    kwargs.setdefault("file", io.StringIO())
+    kwargs.setdefault("err_file", io.StringIO())
+    kwargs.setdefault("width", 100)
+    return Output(**kwargs)
+
+
+def test_clean_strips_control_characters_but_keeps_tab_and_newline():
+    from aniworld.cli.ui import clean
+
+    assert clean("a\x1b]0;pwned\x07b\x9bc\rd\x7fe\tf\ng") == "a]0;pwnedbcde\tf\ng"
+
+
+def test_server_text_cannot_reach_the_terminal_raw():
+    out = _output(force_terminal=True)
+    evil = "Title\x1b[2J\x1b]0;x\x07"
+    table = out.table("A", "B")
+    table.add_row(evil, out.text(evil, (evil, "title")))
+    out.print(table)
+    out.print(out.kv([("k", evil)]))
+    out.error(evil, evil)
+    out.warn(evil)
+    text = out.file.getvalue() + out.err_file.getvalue()
+    assert "\x1b[2J" not in text and "\x1b]0;" not in text and "\x07" not in text
+
+
+def test_explicit_plain_is_ascii_only():
+    out = _output(plain=True)
+    out.print(out.text("a", out.sep(), "b … 3× → done"))
+    out.error("failed")
+    text = out.file.getvalue() + out.err_file.getvalue()
+    assert text.isascii()
+    assert "a - b ... 3x -> done" in text
+
+
+def test_non_utf8_stream_gets_the_ascii_mask(tmp_path, monkeypatch):
+    import io
+
+    from aniworld.cli import commands
+    from aniworld.cli.commands import config as cfg
+    from aniworld.cli.ui import Output
+
+    env = tmp_path / ".env"
+    env.write_text("ANIWORLD_WEB_ADMIN_PASS=hunter2\n")
+    monkeypatch.setattr(cfg, "_paths", lambda: (tmp_path, env))
+    raw = io.BytesIO()
+    stream = io.TextIOWrapper(raw, encoding="latin-1", errors="replace")
+    out = Output(file=stream, err_file=io.StringIO(), width=100)
+    assert commands.run(["config", "show"], output=out) == 0
+    stream.flush()
+    assert cfg.ASCII_MASK.encode() in raw.getvalue()
+    assert b"hunter2" not in raw.getvalue()
+
+
+def test_config_get_secret_on_a_terminal_shows_the_mask(tmp_path, monkeypatch):
+    import io
+
+    from aniworld.cli import commands
+    from aniworld.cli.commands import config as cfg
+
+    class Tty(io.StringIO):
+        def isatty(self):
+            return True
+
+    env = tmp_path / ".env"
+    env.write_text("ANIWORLD_WEB_ADMIN_PASS=hunter2\n")
+    monkeypatch.setattr(cfg, "_paths", lambda: (tmp_path, env))
+    out = _output(file=Tty())
+    assert commands.run(["config", "get", "web_admin_pass"], output=out) == 0
+    assert out.file.getvalue().strip() == cfg.MASK

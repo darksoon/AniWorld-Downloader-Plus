@@ -205,6 +205,79 @@ def plural(count, word, words=None) -> str:
     return f"{count} {word if count == 1 else (words or word + 's')}"
 
 
+# C0 controls except tab and newline, DEL and the C1 range: server data must
+# not move the cursor, change colours or retitle the terminal.
+_CONTROL = {c: None for c in (*range(0x09), *range(0x0B, 0x20), *range(0x7F, 0xA0))}
+_CONTROL[0x0A] = 0x0A
+
+
+def clean(value) -> str:
+    """Text without control characters (tab and newline stay)."""
+    return str(value).translate(_CONTROL)
+
+
+# Decoration glyphs and their ASCII stand-ins, for --plain and terminals
+# that cannot show them. Letters (titles with accents, kana) are left alone.
+ASCII_GLYPHS = str.maketrans(
+    {
+        "·": "-",
+        "…": "...",
+        "–": "-",
+        "—": "-",
+        "×": "x",
+        "→": "->",
+        "›": ">",
+        "“": '"',
+        "”": '"',
+        "‘": "'",
+        "’": "'",
+        "•": "*",
+        "✓": "+",
+        "✗": "x",
+        "◌": "o",
+        "◐": "~",
+        "‖": "=",
+        "↻": "r",
+        "⧉": "d",
+        "●": "*",
+        "○": "o",
+        "↓": "v",
+        "━": "-",
+        "╸": "-",
+        "▍": "|",
+        "█": "#",
+    }
+)
+
+
+class _AsciiWriter:
+    """A stream wrapper that swaps decoration glyphs for ASCII on write."""
+
+    def __init__(self, stream):
+        self._stream = stream
+
+    def write(self, text):
+        return self._stream.write(text.translate(ASCII_GLYPHS))
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+
+def _clean_table_class():
+    from rich.table import Table
+
+    class CleanTable(Table):
+        """A rich table that strips control characters from text cells."""
+
+        def add_row(self, *renderables, **kwargs):
+            return super().add_row(
+                *(clean(r) if isinstance(r, str) else r for r in renderables),
+                **kwargs,
+            )
+
+    return CleanTable
+
+
 # ---------------------------------------------------------------------------
 # Output
 # ---------------------------------------------------------------------------
@@ -237,11 +310,13 @@ class Output:
         self.force_terminal = force_terminal
         self.width = width or _env_width()
         no_color = no_color or bool(os.environ.get("NO_COLOR"))
+        explicit_plain = plain is True
         if plain is None:
             plain = not self._is_terminal() or os.environ.get("TERM") == "dumb"
         self.plain = bool(plain)
         self.color = not (self.plain or no_color)
-        self.unicode = not self.plain or _encoding_ok(self.file)
+        # --plain means ASCII; otherwise unicode as far as the stream can show it
+        self.unicode = not explicit_plain and _encoding_ok(self.file)
         self._console = None
         self._err_console = None
 
@@ -278,6 +353,8 @@ class Output:
         width = self.width
         if self.plain and not width:
             width = 120
+        if not self.unicode:
+            file = _AsciiWriter(file)
         return Console(
             file=file,
             theme=Theme(THEME),
@@ -323,10 +400,10 @@ class Output:
         console = self.err_console if err else self.console
         line = Text()
         line.append((glyph if self.unicode else ascii_glyph) + " ", style=style)
-        line.append(text)
+        line.append(clean(text))
         console.print(line)
         if hint:
-            console.print(Text("  " + hint, style="hint"))
+            console.print(Text("  " + clean(hint), style="hint"))
 
     def error(self, text, hint=None):
         """Errors go to stderr; in --json mode as {"ok": false, "error": ...} on stdout."""
@@ -340,7 +417,7 @@ class Output:
 
     def warn(self, text, hint=None):
         if self.json_mode:
-            print(f"warning: {text}", file=self.err_file)
+            print(f"warning: {clean(text)}", file=self.err_file)
             return
         self._message("!", "!", "warn", text, hint)
 
@@ -368,7 +445,7 @@ class Output:
 
         key = str(status or "").lower()
         glyph, _, color = CHIPS.get(key, ("•", "*", MUTED))
-        label = label or key or "?"
+        label = clean(label or key or "?")
         if not self.color:
             return Text(f"[{label}]")
         return Text(
@@ -429,9 +506,8 @@ class Output:
     def table(self, *columns, title=None, show_header=True, expand=False, **kwargs):
         """A table in the house style: no outer box, a brand coloured header."""
         from rich import box
-        from rich.table import Table
 
-        table = Table(
+        table = _clean_table_class()(
             title=title,
             title_justify="left",
             title_style="head",
@@ -455,9 +531,7 @@ class Output:
         return table
 
     def grid(self, *columns, padding=(0, 1), expand=False):
-        from rich.table import Table
-
-        grid = Table.grid(padding=padding, expand=expand)
+        grid = _clean_table_class().grid(padding=padding, expand=expand)
         for column in columns:
             grid.add_column(**(column or {}))
         return grid
@@ -469,6 +543,7 @@ class Output:
         line = Text()
         if self.unicode and self.color:
             line.append("▍", style=BRAND)
+        text = clean(text)
         line.append(text.upper() if self.color else text, style=style)
         if count is not None:
             line.append(f"  {count}", style="muted")
@@ -494,7 +569,7 @@ class Output:
             subtitle=subtitle,
             subtitle_align="right",
             border_style=border or BRAND,
-            box=box.ROUNDED,
+            box=box.ROUNDED if self.unicode else box.ASCII,
             padding=(0, 1),
             expand=False,
         )
@@ -510,7 +585,7 @@ class Output:
         """A command the user can run next, styled like a link."""
         from rich.text import Text
 
-        return Text(text, style="cmd")
+        return Text(clean(text), style="cmd")
 
     def text(self, *parts):
         """Text from (string, style) pairs or plain strings."""
@@ -521,11 +596,11 @@ class Output:
             if part is None:
                 continue
             if isinstance(part, tuple):
-                out.append(part[0], style=part[1] if self.color else "")
+                out.append(clean(part[0]), style=part[1] if self.color else "")
             elif isinstance(part, Text):
                 out.append_text(part)
             else:
-                out.append(str(part))
+                out.append(clean(part))
         return out
 
     def sep(self):
@@ -571,8 +646,10 @@ def _stdin_is_tty():
 
 
 def _encoding_ok(stream):
-    encoding = (getattr(stream, "encoding", None) or "").lower().replace("-", "")
-    return encoding.startswith("utf")
+    encoding = getattr(stream, "encoding", None)
+    if encoding is None:  # an in-memory text stream holds any character
+        return True
+    return str(encoding).lower().replace("-", "").startswith("utf")
 
 
 def banner(output: Output | None = None, version=None):
