@@ -717,3 +717,139 @@ def test_config_set_still_creates_the_env(tmp_path):
     assert result.returncode == 0, result.stderr
     text = (home / ".aniworld" / ".env").read_text()
     assert "ANIWORLD_LANGUAGE='German Sub'" in text
+
+
+# ---------------------------------------------------------------------------
+# Argument checks and smaller fixes
+# ---------------------------------------------------------------------------
+def _no_server(*args):
+    raise AssertionError("nothing may be sent")
+
+
+def test_queue_add_refuses_an_unknown_provider(capsys):
+    code, _, err = _run(
+        ["queue", "add", "https://aniworld.to/anime/stream/x", "-p", "Nope"],
+        _no_server,
+    )
+    assert code == 2 and "unknown provider" in err
+
+
+def test_queue_add_refuses_title_for_several_series():
+    code, _, err = _run(
+        [
+            "queue",
+            "add",
+            "https://aniworld.to/anime/stream/a",
+            "https://aniworld.to/anime/stream/b/staffel-1",
+            "--title",
+            "Mine",
+        ],
+        _no_server,
+    )
+    assert code == 2 and "--title" in err
+
+
+def _add_transport(posted):
+    def transport(method, url, headers, body, timeout):
+        if method == "POST":
+            posted.append(json.loads(body))
+            return 200, b'{"queued": 1, "queue_id": 9}'
+        return 200, b'{"title": "X"}'
+
+    return transport
+
+
+def test_queue_add_takes_language_and_provider_from_the_env(monkeypatch):
+    monkeypatch.setenv("ANIWORLD_LANGUAGE", "German Sub")
+    monkeypatch.setenv("ANIWORLD_PROVIDER", "filemoon")
+    posted = []
+    url = "https://aniworld.to/anime/stream/a/staffel-1/episode-1"
+    code, _, _ = _run(["queue", "add", url, "--title", "A"], _add_transport(posted))
+    assert code == 0
+    assert posted[0]["language"] == "German Sub"
+    assert posted[0]["provider"] == "Filemoon"
+    posted.clear()
+    _run(["queue", "add", url, "-p", "VOE", "-l", "en"], _add_transport(posted))
+    assert (posted[0]["language"], posted[0]["provider"]) == ("English Sub", "VOE")
+
+
+def test_queue_add_help_names_the_defaults(capsys):
+    from aniworld.cli import commands
+
+    assert commands.run(["queue", "add", "--help"]) == 0
+    text = " ".join(capsys.readouterr().out.split())
+    assert "ANIWORLD_LANGUAGE" in text and "ANIWORLD_PROVIDER" in text
+
+
+@pytest.mark.parametrize("key", ["MY KEY", "ÄÖÜ", "1ABC", "A-B=C"])
+def test_config_set_force_refuses_odd_keys(key):
+    code, _, err = _run(["config", "set", key, "1", "--force"], _no_server)
+    assert code == 2 and "not a valid key" in err
+
+
+@pytest.mark.parametrize("value", ["0", "-3", "x"])
+def test_search_limit_must_be_positive(value, capsys):
+    from aniworld.cli import commands
+
+    assert commands.run(["search", "x", "--limit", value]) == 2
+
+
+def test_library_timeout_implies_wait():
+    calls = []
+
+    def transport(method, url, headers, body, timeout):
+        calls.append((method, url))
+        if method == "POST":
+            return 200, b'{"ok": true}'
+        return 200, b'{"running": false, "report": {"checked": 1, "complete": 1}}'
+
+    code, _, _ = _run(["library", "check", "--timeout", "30"], transport)
+    assert code == 0
+    assert any(m == "GET" and "check/status" in u for m, u in calls)
+    assert _run(["library", "check", "--timeout", "0"], transport)[0] == 2
+
+
+def test_completion_json():
+    code, out, _ = _run(["completion", "bash", "--json"], _no_server)
+    data = json.loads(out)
+    assert code == 0 and data["shell"] == "bash" and "complete -o" in data["script"]
+
+
+def test_broken_pipe_is_a_quiet_exit_0(tmp_path, monkeypatch):
+    import io
+
+    from aniworld.cli import commands
+    from aniworld.cli.commands import config as cfg
+    from aniworld.cli.ui import Output
+
+    class Closed(io.StringIO):
+        def write(self, text):
+            raise BrokenPipeError
+
+    env = tmp_path / ".env"
+    env.write_text("ANIWORLD_LANGUAGE=x\n")
+    monkeypatch.setattr(cfg, "_paths", lambda: (tmp_path, env))
+    out = Output(file=Closed(), err_file=io.StringIO(), width=80)
+    assert commands.run(["config", "show", "--all"], output=out) == 0
+    assert out.err_file.getvalue() == ""
+
+
+def test_https_against_plain_http_says_so(make_server):
+    server, _ = make_server({"/api/ping": (200, {"ok": True}, {})})
+    port = server.server_address[1]
+    with pytest.raises(ServerUnreachable) as caught:
+        Client(f"https://127.0.0.1:{port}").get("ping")
+    assert "http://" in caught.value.reason
+    assert len(caught.value.reason) < 80
+
+
+def test_single_failed_url_is_only_in_the_summary(capsys):
+    from aniworld.models.common.batch import run_batch
+
+    def run(url):
+        raise ValueError("Unsupported URL: notaurl")
+
+    run_batch(["notaurl"], "download", run, str)
+    captured = capsys.readouterr()
+    assert captured.out.count("Unsupported URL") == 1
+    assert "Unsupported URL" not in captured.err

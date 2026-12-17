@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 from ...secrets_policy import is_secret
 from . import EXIT_OK, EXIT_PROBLEM, Abort, UsageError
 
 MASK = "••••••••"
+KEY_RE = re.compile(r"^[A-Z_][A-Z0-9_]*$", re.ASCII)
 ASCII_MASK = "********"
 
 
@@ -190,8 +192,10 @@ def cmd_set(ctx):
             raise UsageError(
                 f"unknown key '{ctx.args.key}', add --force to write it anyway"
             )
-        if not raw.replace("_", "").isalnum():
-            raise UsageError(f"'{ctx.args.key}' is not a valid key")
+        if not KEY_RE.match(raw):
+            raise UsageError(
+                f"'{ctx.args.key}' is not a valid key (A-Z, 0-9 and _ only)"
+            )
         key = raw
     value = ctx.args.value
     if "${" in value:

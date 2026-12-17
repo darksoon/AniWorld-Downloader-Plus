@@ -8,6 +8,7 @@ import re
 import time
 from urllib.parse import urlsplit
 
+from ...constants import SUPPORTED_PROVIDERS
 from . import EXIT_OK, EXIT_PROBLEM, UsageError
 
 # What the web UI's queue groups are called, in order
@@ -85,6 +86,11 @@ LANGUAGE_ALIASES = {
     "engdub": "English Dub",
 }
 
+# Hosters the web UI can download from, plus the sites with their own player
+PROVIDERS = (*SUPPORTED_PROVIDERS, "MangaFire", "HentaiTV", "HentaiHaven")
+DEFAULT_LANGUAGE = "German Dub"
+DEFAULT_PROVIDER = "VOE"
+
 WINDOW_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$")
 
 
@@ -141,13 +147,20 @@ def register(add, common):
     p.add_argument(
         "-l",
         "--language",
-        help="German Dub (de), German Sub (ger-sub), English Sub (en), English Dub",
+        help="German Dub (de), German Sub (ger-sub), English Sub (en), English Dub; "
+        "default ANIWORLD_LANGUAGE, else German Dub",
     )
-    p.add_argument("-p", "--provider", help="hoster, e.g. VOE, Vidmoly, Filemoon")
+    p.add_argument(
+        "-p",
+        "--provider",
+        help="hoster: "
+        + ", ".join(PROVIDERS)
+        + "; default ANIWORLD_PROVIDER, else VOE",
+    )
     p.add_argument(
         "--path-id", type=int, metavar="N", help="custom download path from the web UI"
     )
-    p.add_argument("--title", help="title to show in the queue")
+    p.add_argument("--title", help="title to show in the queue (only with one series)")
     p.add_argument(
         "--movies", action="store_true", help="with a series URL: include the films"
     )
@@ -784,7 +797,23 @@ _EPISODE_RE = re.compile(r"/(staffel-\d+|filme)/(episode|film)-\d+/?$", re.IGNOR
 _SEASON_RE = re.compile(r"/(staffel-\d+|filme)/?$", re.IGNORECASE)
 
 
-def language_from(value, default="German Dub"):
+def provider_from(value, default=DEFAULT_PROVIDER):
+    """The provider's canonical name; UsageError for one the web UI lacks."""
+    raw = (value or default or "").strip()
+    for name in PROVIDERS:
+        if name.lower() == raw.lower():
+            return name
+    raise UsageError(f"unknown provider '{raw}': use one of {', '.join(PROVIDERS)}")
+
+
+def _setting(name, fallback):
+    """A default from the environment or the .env, else the fallback."""
+    from ..client import resolve_setting
+
+    return resolve_setting(None, name, fallback)[0]
+
+
+def language_from(value, default=DEFAULT_LANGUAGE):
     if not value:
         return default
     key = value.strip().lower().replace("_", " ")
@@ -857,14 +886,29 @@ def expand(ctx, url, *, movies=False, language=None, new_only=False):
 
 def cmd_add(ctx):
     args = ctx.args
-    language = language_from(args.language)
-    provider = (args.provider or "VOE").strip()
+    language = language_from(
+        args.language or _setting("ANIWORLD_LANGUAGE", DEFAULT_LANGUAGE)
+    )
+    provider = provider_from(
+        args.provider or _setting("ANIWORLD_PROVIDER", DEFAULT_PROVIDER)
+    )
+    for url in args.urls:
+        if not re.match(r"^https?://", url.strip(), re.IGNORECASE):
+            raise UsageError(f"not a URL: {url}")
+    if args.title:
+        series = {
+            _series_of(u.strip())
+            if _EPISODE_RE.search(urlsplit(u.strip()).path)
+            or _SEASON_RE.search(urlsplit(u.strip()).path)
+            else u.strip().rstrip("/")
+            for u in args.urls
+        }
+        if len(series) > 1:
+            raise UsageError("--title needs URLs of one series, not several")
     plan = {}
     order = []
     total_skipped = 0
     for url in args.urls:
-        if not re.match(r"^https?://", url.strip(), re.IGNORECASE):
-            raise UsageError(f"not a URL: {url}")
         if ctx.out.animate:
             with ctx.out.console.status(f"Reading {url} …", spinner="dots"):
                 series_url, episodes, skipped = expand(

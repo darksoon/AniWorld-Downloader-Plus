@@ -39,7 +39,10 @@ def register(add, common):
     )
     p.add_argument("--wait", action="store_true", help="wait for the result")
     p.add_argument(
-        "--timeout", type=float, metavar="S", help="give up waiting after S seconds"
+        "--timeout",
+        type=float,
+        metavar="S",
+        help="give up waiting after S seconds (implies --wait)",
     )
 
     p = action("missing", "titles with missing episodes (exit 1 when any)", cmd_missing)
@@ -286,6 +289,10 @@ def _wait(ctx, timeout=None):
 def cmd_check(ctx):
     from ..client import ApiError
 
+    if ctx.args.timeout is not None:
+        if ctx.args.timeout <= 0:
+            raise UsageError("--timeout must be more than 0 seconds")
+        ctx.args.wait = True
     started = True
     try:
         ctx.client.post("library/check", {"refresh": bool(ctx.args.refresh)})
