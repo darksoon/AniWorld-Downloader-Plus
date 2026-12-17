@@ -2,32 +2,50 @@
 
 {% block title %}Queue - AniWorld Downloader{% endblock %}
 
-{% block content %}
-<div class="container container-narrow">
-  <div class="page-head">
-    <h1 data-i18n="queue.title">Download Queue</h1>
-    <button class="btn btn-ghost" id="clearCompletedBtn" data-i18n="queue.clear_finished">Clear finished</button>
-  </div>
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='mf/v2-queue.css') }}?v={{ app_version }}" />
+<script src="{{ url_for('static', filename='i18n/queue.de.js') }}?v={{ app_version }}"></script>
+{% endblock %}
 
-  {# Homelab: pause by hand, daily time window, throttle back-off #}
-  <div class="queue-pause" id="queuePause" hidden>
-    <div class="queue-pause-main">
-      <span class="queue-pause-text" id="pauseText" role="status"></span>
-      <button type="button" class="btn btn-secondary" id="pauseToggleBtn"></button>
+{% block content %}
+<div class="container container-narrow queue-v2">
+  <div class="page-head queue-head">
+    <div class="queue-head-text">
+      <h1 data-i18n="queue.v2.title">Queue</h1>
+      <p class="queue-head-sub" data-i18n="queue.v2.subtitle">Follow your downloads and fix what got stuck.</p>
     </div>
-    <details class="queue-window" id="pauseWindow">
-      <summary data-i18n="queue.window.title">Download window</summary>
-      <div class="queue-window-row">
-        <label><span data-i18n="queue.window.from">From</span>
-          <input type="time" id="windowFrom" /></label>
-        <label><span data-i18n="queue.window.to">to</span>
-          <input type="time" id="windowTo" /></label>
-        <button type="button" class="btn btn-secondary" id="windowSaveBtn" data-i18n="common.save">Save</button>
-        <button type="button" class="btn btn-ghost" id="windowOffBtn" data-i18n="queue.window.off">Always</button>
+    {# Homelab: pause by hand, daily time window, throttle back-off #}
+    <div class="queue-head-actions" id="queuePause" hidden>
+      <label class="queue-switch" id="pauseSwitchLabel">
+        <svg class="queue-switch-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+        <span data-i18n="queue.v2.pause_downloads">Pause downloads</span>
+        <input type="checkbox" role="switch" id="pauseToggleBtn" class="queue-switch-input" />
+        <span class="queue-switch-track" aria-hidden="true"><span class="queue-switch-thumb"></span></span>
+      </label>
+      <div class="queue-window-wrap">
+        <button type="button" class="queue-window-btn" id="windowToggleBtn" aria-expanded="false" aria-controls="pauseWindow">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
+          <span id="windowLabel" data-i18n="queue.v2.window_always">Downloads around the clock</span>
+          <svg class="queue-window-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="queue-window" id="pauseWindow" hidden>
+          <p class="queue-window-title" data-i18n="queue.window.title">Download window</p>
+          <div class="queue-window-row">
+            <label><span data-i18n="queue.window.from">From</span>
+              <input type="time" id="windowFrom" /></label>
+            <label><span data-i18n="queue.window.to">to</span>
+              <input type="time" id="windowTo" /></label>
+          </div>
+          <div class="queue-window-row">
+            <button type="button" class="btn btn-primary" id="windowSaveBtn" data-i18n="common.save">Save</button>
+            <button type="button" class="btn btn-ghost" id="windowOffBtn" data-i18n="queue.window.off">Always</button>
+          </div>
+          <p class="queue-window-hint" data-i18n="queue.window.hint">Downloads only start inside this window. Empty means around the clock.</p>
+        </div>
       </div>
-      <p class="queue-window-hint" data-i18n="queue.window.hint">Downloads only start inside this window. Empty means around the clock.</p>
-    </details>
+    </div>
   </div>
+  <p class="queue-pause-text" id="pauseText" role="status"></p>
 
   <div class="queue-controls">
     <div class="filter-chips" id="queueFilters">
@@ -62,6 +80,7 @@
         <option value="oldest" data-i18n="queue.sort.oldest">Oldest first</option>
         <option value="title" data-i18n="queue.sort.title">Title A-Z</option>
       </select>
+      <button type="button" class="btn btn-ghost" id="clearCompletedBtn" data-i18n="queue.clear_finished">Clear finished</button>
     </div>
   </div>
 

@@ -1,0 +1,568 @@
+/* App shell v2 (AniWorld-Downloader Plus): app bar with brand, search and
+   queue shortcut, sidebar with filled pill for the active entry, tab bar on
+   phones. Loaded after shell.css and bridge.css and only overrides them. */
+
+:root,
+[data-theme="dark"] {
+  --v2-topbar-h: 64px;
+  --v2-tabbar-h: 64px;
+  --v2-accent: #7c3aed;
+  --v2-accent-soft: rgba(124, 58, 237, 0.16);
+  --v2-accent-glow: rgba(124, 58, 237, 0.35);
+  --v2-accent-light: #a78bfa;
+  --v2-pill-bg: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%);
+  --v2-pill-text: #ffffff;
+  --v2-badge-bg: #a78bfa;
+  --v2-badge-text: #1b1035;
+  --v2-field-bg: rgba(255, 255, 255, 0.04);
+}
+
+[data-theme="light"] {
+  --v2-accent-soft: rgba(124, 58, 237, 0.1);
+  --v2-accent-glow: rgba(124, 58, 237, 0.22);
+  --v2-accent-light: #6d28d9;
+  --v2-badge-bg: #7c3aed;
+  --v2-badge-text: #ffffff;
+  --v2-field-bg: rgba(0, 0, 0, 0.03);
+}
+
+/* ===== App bar ===== */
+.app-topbar {
+  display: flex;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--v2-topbar-h);
+  gap: 16px;
+  padding: 0 20px 0 0;
+  align-items: center;
+  background: var(--sidebar-bg);
+  border-bottom: 1px solid var(--sidebar-border);
+  z-index: 190;
+}
+
+.app-topbar .hamburger {
+  display: none;
+}
+
+.app-brand {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: var(--sidebar-width);
+  height: 100%;
+  padding: 0 16px;
+  box-sizing: border-box;
+  color: var(--text-primary);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: width var(--transition-slow);
+}
+
+.app-brand:hover {
+  color: var(--text-primary);
+  opacity: 1;
+}
+
+.app-brand-logo,
+.sidebar-brand-logo {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 8px;
+}
+
+.sidebar-brand-logo {
+  width: 28px;
+  height: 28px;
+}
+
+.app-brand-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-brand-plus {
+  color: var(--v2-accent-light);
+}
+
+html.sidebar-mini .app-brand {
+  min-width: 64px;
+  width: 64px;
+  justify-content: center;
+  padding: 0;
+}
+
+html.sidebar-mini .app-brand-text {
+  display: none;
+}
+
+/* Search field */
+.app-search {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  max-width: 640px;
+  min-width: 0;
+  margin: 0 auto 0 12px;
+}
+
+.app-search-icon {
+  position: absolute;
+  left: 14px;
+  display: flex;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+.app-search-icon svg,
+.app-icon-btn svg,
+.app-queue-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.app-search-input,
+input[type="search"].app-search-input {
+  width: 100%;
+  height: 40px;
+  padding: 0 72px 0 42px;
+  border: 1px solid var(--input-border, var(--border));
+  border-radius: var(--radius-md);
+  background: var(--v2-field-bg);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.9rem;
+  transition: border-color var(--transition), background var(--transition);
+}
+
+.app-search-input::placeholder {
+  color: var(--text-secondary);
+}
+
+.app-search-input:focus {
+  outline: none;
+  border-color: var(--v2-accent);
+  background: var(--input-bg);
+  box-shadow: 0 0 0 3px var(--v2-accent-soft);
+}
+
+.app-search-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.app-search-kbd {
+  position: absolute;
+  right: 10px;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.72rem;
+  pointer-events: none;
+}
+
+.app-search-input:focus ~ .app-search-kbd {
+  display: none;
+}
+
+.app-search-close {
+  display: none;
+}
+
+.app-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.app-icon-btn {
+  display: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.app-icon-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+/* "Queue (6)" */
+.app-queue-btn,
+.app-topbar .mobile-queue-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--v2-accent);
+  border-radius: var(--radius-md);
+  background: var(--v2-accent-soft);
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.app-queue-btn:hover,
+.app-topbar .mobile-queue-btn:hover {
+  background: var(--v2-accent);
+  color: #fff;
+}
+
+.app-queue-btn svg {
+  color: var(--v2-accent-light);
+}
+
+.app-queue-btn:hover svg {
+  color: #fff;
+}
+
+.app-queue-count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* the round badge is only for the phone layout */
+.app-topbar .mobile-queue-badge {
+  display: none;
+}
+
+/* Focus rings for everything in the shell */
+.app-topbar a:focus-visible,
+.app-topbar button:focus-visible,
+.sidebar a:focus-visible,
+.sidebar button:focus-visible,
+.app-tabbar a:focus-visible {
+  outline: 2px solid var(--v2-accent-light);
+  outline-offset: 2px;
+}
+
+/* ===== Sidebar ===== */
+@media (min-width: 769px) {
+  .sidebar {
+    top: var(--v2-topbar-h);
+  }
+
+  .sidebar-header,
+  html.sidebar-mini .sidebar-header {
+    display: none;
+  }
+
+  .sidebar-toggle-btn {
+    top: 14px;
+  }
+
+  .main-content {
+    padding-top: var(--v2-topbar-h);
+  }
+
+  #page-loader {
+    top: var(--v2-topbar-h);
+  }
+
+  /* sticky bars of the pages stop under the app bar, not behind it */
+  .mf-toolbar {
+    top: var(--v2-topbar-h);
+  }
+
+  .settings-nav {
+    top: calc(var(--v2-topbar-h) + 24px);
+  }
+}
+
+.sidebar-nav {
+  padding: 14px 12px;
+  gap: 4px;
+}
+
+.sidebar-link {
+  gap: 14px;
+  height: 44px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  margin-top: 2px;
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+
+.sidebar-link svg {
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+}
+
+.sidebar-link[data-page] svg {
+  color: inherit;
+}
+
+.sidebar-link:hover {
+  transform: none;
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.sidebar-link.active,
+.sidebar-link.active:hover {
+  background: var(--v2-pill-bg);
+  color: var(--v2-pill-text);
+  font-weight: 600;
+  box-shadow: 0 6px 18px var(--v2-accent-glow);
+}
+
+.sidebar-link.active svg {
+  color: var(--v2-pill-text);
+  stroke: currentColor;
+  filter: none;
+}
+
+.sidebar-link.active::before {
+  display: none;
+}
+
+.sidebar-link .queue-badge {
+  min-width: 22px;
+  margin-right: 0;
+  padding: 2px 7px;
+  background: var(--v2-badge-bg);
+  color: var(--v2-badge-text);
+  font-size: 0.75rem;
+}
+
+.sidebar-link.active .queue-badge {
+  background: rgba(255, 255, 255, 0.9);
+  color: #3b1d80;
+}
+
+.sidebar-version {
+  padding: 0 4px;
+}
+
+@media (min-width: 769px) {
+  html.sidebar-mini .sidebar-link {
+    height: 44px;
+    padding: 0;
+  }
+}
+
+/* ===== Phones ===== */
+.app-tabbar {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  :root,
+  [data-theme="dark"],
+  [data-theme="light"] {
+    --v2-topbar-h: 56px;
+    --topbar-height: 56px;
+  }
+
+  .app-topbar {
+    padding: 0 8px;
+    gap: 6px;
+  }
+
+  .app-topbar .hamburger {
+    display: flex;
+    flex: none;
+  }
+
+  .app-brand {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    padding: 0 4px;
+    font-size: 0.95rem;
+    gap: 8px;
+  }
+
+  .app-brand-logo {
+    width: 28px;
+    height: 28px;
+  }
+
+  /* search folds behind an icon and opens over the whole bar */
+  .app-search {
+    display: none;
+    position: absolute;
+    inset: 0;
+    max-width: none;
+    margin: 0;
+    padding: 0 8px;
+    background: var(--sidebar-bg);
+    z-index: 2;
+  }
+
+  .app-search-icon {
+    left: 22px;
+  }
+
+  .app-topbar.search-open .app-search {
+    display: flex;
+  }
+
+  .app-search-input,
+  input[type="search"].app-search-input {
+    padding-right: 48px;
+    font-size: 1rem; /* 16px, so iOS does not zoom into the field */
+  }
+
+  .app-search-kbd {
+    display: none;
+  }
+
+  .app-search-close {
+    position: absolute;
+    right: 12px;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 1.4rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .app-icon-btn {
+    display: grid;
+  }
+
+  /* the queue sits in the tab bar on phones */
+  .app-topbar .app-queue-btn {
+    display: none;
+  }
+
+  /* the drawer opens from the very top and keeps its own brand row */
+  .sidebar {
+    top: 0;
+  }
+
+  .sidebar-header {
+    display: block;
+  }
+
+  .sidebar-brand-text {
+    display: block;
+    font-size: 0.95rem;
+  }
+
+  .main-content {
+    padding-top: var(--v2-topbar-h);
+    padding-bottom: calc(var(--v2-tabbar-h) + env(safe-area-inset-bottom, 0px) + 12px);
+  }
+
+  .app-tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    justify-content: space-around;
+    gap: 2px;
+    height: calc(var(--v2-tabbar-h) + env(safe-area-inset-bottom, 0px));
+    padding: 6px 6px env(safe-area-inset-bottom, 0px);
+    box-sizing: border-box;
+    background: var(--sidebar-bg);
+    border-top: 1px solid var(--sidebar-border);
+    z-index: 185;
+  }
+
+  .app-tab {
+    position: relative;
+    flex: 1 1 0;
+    max-width: 96px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    border-radius: var(--radius-md);
+    color: var(--text-secondary);
+    font-size: 0.68rem;
+    font-weight: 500;
+    text-decoration: none;
+  }
+
+  .app-tab span:not(.queue-badge) {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .app-tab svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .app-tab:hover {
+    color: var(--text-primary);
+  }
+
+  .app-tab.active {
+    background: var(--v2-pill-bg);
+    color: var(--v2-pill-text);
+    font-weight: 600;
+  }
+
+  .app-tab-badge,
+  .app-tab .queue-badge {
+    position: absolute;
+    top: 2px;
+    left: calc(50% + 6px);
+    min-width: 18px;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: var(--v2-badge-bg);
+    color: var(--v2-badge-text);
+    font-size: 0.65rem;
+    font-weight: 700;
+    line-height: 1.3;
+    text-align: center;
+  }
+
+  .app-tab.active .queue-badge {
+    background: #fff;
+    color: #3b1d80;
+  }
+
+  /* toasts and the page loader clear the tab bar */
+  .toast {
+    bottom: calc(var(--v2-tabbar-h) + env(safe-area-inset-bottom, 0px) + 12px);
+  }
+
+  .mf-toolbar {
+    top: var(--v2-topbar-h);
+  }
+}
+
+@media (max-width: 360px) {
+  .app-brand-text {
+    font-size: 0.85rem;
+  }
+}

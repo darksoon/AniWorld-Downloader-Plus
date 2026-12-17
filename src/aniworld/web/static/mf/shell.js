@@ -58,29 +58,158 @@
     window.setTheme(current === "dark" ? "light" : "dark");
   };
 
-  document.addEventListener("DOMContentLoaded", function () {
-    // Aktive Seite markieren
-    var page = document.body.dataset.page || "";
-    document.querySelectorAll(".sidebar-link[data-page]").forEach(function (link) {
-      link.classList.toggle("active", link.dataset.page === page);
+  /* Pages that belong under another nav entry: a single series is part of
+     the library. */
+  var NAV_ALIAS = { series: "library" };
+
+  /* ===== Search in the app bar =====
+     The app has one search, the one on the home page. The bar hands the
+     query over: on the home page straight into its box, anywhere else by
+     opening the home page with ?q=, which runHomeQuery() then picks up. */
+  function runOnHome(query) {
+    var box = document.getElementById("searchInput");
+    var button = document.getElementById("searchBtn");
+    if (!box || !button) return false;
+    box.value = query;
+    button.click();
+    return true;
+  }
+
+  function setSearchOpen(open) {
+    var bar = document.getElementById("appTopbar");
+    var opener = document.getElementById("appSearchOpen");
+    var input = document.getElementById("appSearchInput");
+    if (!bar || !input) return;
+    bar.classList.toggle("search-open", open);
+    if (opener) opener.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) input.focus();
+    else if (opener && document.activeElement === input) opener.focus();
+  }
+
+  function focusSearch() {
+    var input = document.getElementById("appSearchInput");
+    if (!input) return;
+    if (input.offsetParent === null) setSearchOpen(true);
+    input.focus();
+    input.select();
+  }
+
+  // Home page opened with ?q=: wait for it to pick its site, then search
+  function runHomeQuery() {
+    if (!document.getElementById("searchInput")) return;
+    var params = new URLSearchParams(window.location.search);
+    var query = (params.get("q") || "").trim();
+    if (!query) return;
+    params.delete("q");
+    var rest = params.toString();
+    history.replaceState(null, "", window.location.pathname + (rest ? "?" + rest : "") + window.location.hash);
+    var tries = 0;
+    (function attempt() {
+      var ready =
+        !document.querySelector(".segmented-btn") || document.querySelector(".segmented-btn.active");
+      if (ready || tries > 100) {
+        runOnHome(query);
+        return;
+      }
+      tries += 1;
+      setTimeout(attempt, 50);
+    })();
+  }
+
+  function initSearch() {
+    var form = document.getElementById("appSearch");
+    var input = document.getElementById("appSearchInput");
+    if (!form || !input) return;
+    var placeholder = t("shell.search_placeholder", input.placeholder);
+    input.setAttribute("aria-label", placeholder.replace(/[.\u2026]+$/, ""));
+
+    form.addEventListener("submit", function (event) {
+      var query = input.value.trim();
+      event.preventDefault();
+      if (!query) return;
+      if (runOnHome(query)) {
+        input.value = "";
+        input.blur();
+        setSearchOpen(false);
+        return;
+      }
+      window.location.href = form.getAttribute("action") + "?q=" + encodeURIComponent(query);
     });
 
-    // Das mobile Badge spiegelt das der Seitenleiste
+    input.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") {
+        input.value = "";
+        input.blur();
+        setSearchOpen(false);
+      }
+    });
+
+    var opener = document.getElementById("appSearchOpen");
+    if (opener) opener.addEventListener("click", function () { setSearchOpen(true); });
+    var closer = document.getElementById("appSearchClose");
+    if (closer) closer.addEventListener("click", function () { setSearchOpen(false); });
+
+    // Ctrl+K / Cmd+K from anywhere, unless a dialog is open
+    document.addEventListener("keydown", function (event) {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && (event.key === "k" || event.key === "K")) {
+        if (document.body.dataset.modal === "open") return;
+        event.preventDefault();
+        focusSearch();
+      }
+    });
+  }
+
+  /* Every copy of the queue count follows the sidebar badge, which is the
+     one queue-badge.js and queue.js write to. */
+  function initQueueMirrors() {
     var badge = document.getElementById("queueBadge");
-    var mobile = document.getElementById("mobileQueueBadge");
-    if (badge && mobile && window.MutationObserver) {
-      var sync = function () {
-        mobile.textContent = badge.textContent;
-        mobile.hidden = badge.hidden;
-      };
+    var mirrors = document.querySelectorAll("[data-queue-mirror]");
+    var button = document.getElementById("appQueueBtn");
+    if (!badge || !mirrors.length) return;
+    var sync = function () {
+      var count = badge.hidden ? 0 : Number(badge.textContent) || 0;
+      mirrors.forEach(function (node) {
+        node.textContent = node.dataset.queueMirror === "paren" ? "(" + count + ")" : String(count);
+        node.hidden = count === 0;
+      });
+      if (button) {
+        var label = t("nav.queue", "Queue");
+        button.setAttribute(
+          "aria-label",
+          count ? t("shell.queue_count", "{label}, {n} active", { label: label, n: count }) : label
+        );
+      }
+    };
+    if (window.MutationObserver) {
       new MutationObserver(sync).observe(badge, {
         attributes: true,
         childList: true,
         characterData: true,
         subtree: true,
       });
-      sync();
     }
+    sync();
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    // Aktive Seite markieren (Seitenleiste und Tab-Leiste)
+    var page = document.body.dataset.page || "";
+    page = NAV_ALIAS[page] || page;
+    document.querySelectorAll(".sidebar-link[data-page], .app-tab[data-page]").forEach(function (link) {
+      var active = link.dataset.page === page;
+      link.classList.toggle("active", active);
+      if (active) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
+
+    // aria-labels, which i18n.js does not cover
+    document.querySelectorAll("[data-i18n-aria]").forEach(function (node) {
+      node.setAttribute("aria-label", t(node.dataset.i18nAria, node.getAttribute("aria-label") || ""));
+    });
+
+    initQueueMirrors();
+    initSearch();
+    runHomeQuery();
 
     // Kategorien ein-/ausklappen (Zustand bleibt gespeichert), danach einblenden
     document.querySelectorAll(".sidebar-category").forEach(function (heading, index) {
