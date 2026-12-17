@@ -148,11 +148,17 @@
   };
   const LEGEND_ORDER = ["present", "missing", "extra", "waiting", "unreleased", "broken", "duplicate", "ignored", "unknown"];
 
+  const GAP_FILL_MAX = 2000; // highest episode number gaps are filled up to
+
   function buildSeasons(data) {
     const row = data.row || {};
     const seasons = new Map();
+    // aniworld.to keeps its films as season 0 on disk (S00Exx) and lists them
+    // as filme/film-N online: both belong under "Films", not "Specials"
+    const zeroIsFilms = row.site !== "sto";
     const put = (where, state, extra) => {
       if (!where) return;
+      if (zeroIsFilms && where.season === "0") where = { ...where, season: "films" };
       if (!seasons.has(where.season)) seasons.set(where.season, new Map());
       seasons.get(where.season).set(where.episode, { state, ...(extra || {}) });
     };
@@ -169,6 +175,8 @@
     // Numbers no list names (numbering the check could not line up) stay visible
     seasons.forEach((episodes) => {
       const last = Math.max(...episodes.keys());
+      // a date-like number (S01E20240101) would mean millions of cells
+      if (!Number.isFinite(last) || last > GAP_FILL_MAX) return;
       for (let n = 1; n <= last; n += 1) {
         if (!episodes.has(n)) episodes.set(n, { state: "unknown" });
       }
@@ -206,6 +214,12 @@
     if (!view.listOpen) view.listOpen = new Set(view.season ? [view.season] : []);
 
     const focusKey = keyOf(document.activeElement);
+    // a re-render (a ticked box, a poll) must not throw the page or a
+    // scrolled table back to the top
+    const pageY = window.scrollY;
+    const scrolled = [...body.querySelectorAll(".sv-table-wrap, .sv-list, [data-scroll-keep]")].map(
+      (box) => [box.scrollTop, box.scrollLeft]
+    );
     body.innerHTML =
       renderHeader(row, data, seasons) +
       (view.matchOpen ? renderMatchBox(row) : "") +
@@ -216,6 +230,12 @@
     if (all && !all.checked) all.indeterminate = pickedUrls().length > 0;
     if (view.matchOpen) wireMatch();
     else if (focusKey) restoreFocus(focusKey);
+    [...body.querySelectorAll(".sv-table-wrap, .sv-list, [data-scroll-keep]")].forEach((box, index) => {
+      if (!scrolled[index]) return;
+      box.scrollTop = scrolled[index][0];
+      box.scrollLeft = scrolled[index][1];
+    });
+    if (window.scrollY !== pageY) window.scrollTo(window.scrollX, pageY);
   }
 
   /* A re-render replaces the DOM: find the same control again afterwards */
@@ -1012,7 +1032,8 @@
     view.progress = state.progress;
     if (state.running) {
       view.checking = true;
-      if (view.data) render();
+      // an open manual match (typed text, hits) or menu is not reset every 2 s
+      if (view.data && !view.matchOpen && !view.menuOpen) render();
       setTimeout(pollCheck, 2000);
       return;
     }

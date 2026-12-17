@@ -1547,11 +1547,18 @@
           window: pauseState.window.replace("-", "–")
         })
       : t("queue.v2.window_always", "Downloads around the clock");
-    if (!windowTouched) {
-      const [from, to] = (pauseState.window || "-").split("-");
-      windowFrom.value = from || "";
-      windowTo.value = to || "";
-    }
+    // the poll must never overwrite times someone is typing: time inputs
+    // only fire "input" once a full value is there, so an open panel or a
+    // focused field counts as being edited too
+    const editing =
+      windowTouched || !windowPanel.hidden || windowPanel.contains(document.activeElement);
+    if (!editing) fillWindowInputs();
+  }
+
+  function fillWindowInputs() {
+    const [from, to] = ((pauseState && pauseState.window) || "-").split("-");
+    windowFrom.value = from || "";
+    windowTo.value = to || "";
   }
 
   async function sendPause(body) {
@@ -1569,9 +1576,13 @@
   }
 
   function setWindowOpen(open) {
+    // opening shows what is saved; closing without saving drops the edit
+    if (open && !windowTouched) fillWindowInputs();
+    if (!open) windowTouched = false;
     windowPanel.hidden = !open;
     windowBtn.setAttribute("aria-expanded", open ? "true" : "false");
     if (open) windowFrom.focus();
+    else paintPause();
   }
 
   if (pauseBox) {
@@ -1579,9 +1590,11 @@
       sendPause(pauseSwitch.checked ? { paused: true } : { run_now: true })
     );
     [windowFrom, windowTo].forEach((input) =>
-      input.addEventListener("input", () => {
-        windowTouched = true;
-      })
+      ["input", "change", "keydown"].forEach((type) =>
+        input.addEventListener(type, () => {
+          windowTouched = true;
+        })
+      )
     );
     windowBtn.addEventListener("click", () => setWindowOpen(windowPanel.hidden));
     document.addEventListener("click", (event) => {
