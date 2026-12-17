@@ -95,6 +95,7 @@ def _run():
             finally:
                 current_item_id = None
             _settle_repairs()
+            _refresh_report(item, status)
         except Exception:
             logger.exception("Queue worker error")
             if item:
@@ -104,6 +105,18 @@ def _run():
                     pass
             time.sleep(IDLE_SECONDS)
         finished = _after_item(status, finished)
+
+
+def _refresh_report(item, status):
+    """Homelab: the library check shows what an item just put on disk."""
+    if status not in ("completed", "parked"):
+        return
+    try:
+        from . import completeness
+
+        completeness.refresh_series(item.get("series_url"))
+    except Exception:
+        logger.exception("Could not refresh the library report")
 
 
 def _settle_repairs():

@@ -449,3 +449,46 @@ def test_episodes_are_not_lost_when_parking_itself_fails(process, monkeypatch):
     item = db.get_queue_item(qid)
     assert status == "completed"
     assert [e["url"] for e in json.loads(item["errors"])] == [EPS[1]]
+
+
+# --------------------------------------------- report follows the downloads
+
+
+def test_a_finished_download_refreshes_the_rows_of_its_series(monkeypatch):
+    rows = [
+        {
+            "folder": "A",
+            "where": "Lib",
+            "series_url": "https://aniworld.to/anime/stream/a/",
+        },
+        {
+            "folder": "B",
+            "where": "",
+            "series_url": "https://aniworld.to/anime/stream/b",
+        },
+        {"folder": "C", "where": "", "series_url": None},
+    ]
+    _report(monkeypatch, rows)
+    seen = []
+    monkeypatch.setattr(
+        completeness, "_refresh_row", lambda f, w=None: seen.append((f, w))
+    )
+    assert completeness.refresh_series("https://aniworld.to/anime/stream/a") == 1
+    assert seen == [("A", "Lib")]
+    assert completeness.refresh_series(None) == 0
+
+
+def test_the_button_updates_a_row_the_report_got_wrong(monkeypatch, client):
+    from aniworld.web import autosync
+
+    monkeypatch.setattr(
+        autosync, "queue_missing", lambda *a, **k: {"status": "up-to-date"}
+    )
+    seen = []
+    monkeypatch.setattr(
+        completeness, "_refresh_row", lambda f, w=None: seen.append((f, w))
+    )
+    res = client.post(
+        "/api/library/queue-missing", json={"folder": "A", "where": "Lib"}
+    )
+    assert res.get_json()["refreshed"] is True and seen == [("A", "Lib")]

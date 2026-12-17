@@ -305,6 +305,7 @@
       "library.queue_missing": "Fehlende laden",
       "library.queued_n": "{n} Folge(n) eingereiht",
       "library.queue_nothing": "Nichts einzureihen",
+      "library.queue_uptodate": "Schon vollständig – Anzeige aktualisiert",
       "library.match": "Zuordnen",
       "library.match_placeholder": "Auf aniworld.to suchen …",
       "library.match_placeholder_sto": "Auf s.to suchen …",

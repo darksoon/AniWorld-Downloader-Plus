@@ -382,9 +382,19 @@ def library_queue_missing():
         return jsonify({"error": str(exc)}), 404
     except Exception as exc:  # network or parser trouble on the series page
         return jsonify({"error": f"Could not load the series: {exc}"}), 502
+    refreshed = False
+    if row.get("status") != "queued":
+        # Homelab: nothing was queued although the report listed episodes, so
+        # the report is older than the folder. Show the folder as it is now.
+        try:
+            completeness._refresh_row(folder, _text(data, "where") or None)
+            refreshed = True
+        except Exception:
+            pass
     return jsonify(
         {
             "ok": True,
+            "refreshed": refreshed,
             **{k: row.get(k) for k in ("status", "episodes", "language", "reason")},
         }
     )

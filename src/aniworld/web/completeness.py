@@ -835,6 +835,33 @@ def _refresh_row(folder_name, where=None):
     _save_report(report)
 
 
+def refresh_series(series_url):
+    """Homelab: bring the report rows of one series up to date after a download.
+
+    The report is only as fresh as the last check. Without this a folder that
+    got its last episode since then keeps showing "1 missing" and its button
+    answers "nothing to queue". Returns how many rows were refreshed.
+    """
+    if not series_url:
+        return 0
+    wanted = normalize_url(str(series_url)).rstrip("/")
+    with _state_lock:
+        if _state["running"]:
+            return 0  # the running check rewrites every row anyway
+        if _state["report"] is None:
+            _state["report"] = _load_report()
+        rows = (_state.get("report") or {}).get("results") or []
+        hits = [
+            (row.get("folder"), row.get("where") or "")
+            for row in rows
+            if row.get("series_url")
+            and normalize_url(str(row["series_url"])).rstrip("/") == wanted
+        ]
+    for folder, where in hits:
+        _refresh_row(folder, where)
+    return len(hits)
+
+
 def _recount(report):
     rows = report.get("results") or []
     report["complete"] = sum(1 for r in rows if r.get("status") == "complete")

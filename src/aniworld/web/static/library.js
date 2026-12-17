@@ -1015,7 +1015,10 @@
         showToast(
           res.status === "queued"
             ? t("library.queued_n", "{n} episode(s) queued").replace("{n}", res.episodes)
-            : res.reason || t("library.queue_nothing", "Nothing to queue")
+            : res.reason ||
+                (res.status === "up-to-date"
+                  ? t("library.queue_uptodate", "Already complete, the list was updated")
+                  : t("library.queue_nothing", "Nothing to queue"))
         );
       } else if (action === "match-pick") {
         await apiSend("/api/library/match", "POST", {
