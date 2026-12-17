@@ -277,13 +277,12 @@ def test_saved_serienstream_login_stays_on_the_primary_player_request(
         assert episode.provider_url == hoster_url
         public_get.assert_called_once_with(hoster_url, timeout=10)
     else:
-        with pytest.raises(
-            common_http.CaptchaRequired,
-            match="update ANIWORLD_SERIENSTREAM_REMEMBER_TOKEN",
-        ):
-            _ = episode.provider_url
+        # No hoster for the saved login: the normal route without it runs.
+        assert episode.provider_url == hoster_url
+        guest_get.assert_called_once_with(redirect_url, preferred_host=host)
         public_get.assert_not_called()
-    guest_get.assert_not_called()
+    if location == hoster_url:
+        guest_get.assert_not_called()
     account_session.get.assert_called_once_with(
         redirect_url,
         headers={"Cookie": "remember_token=series-token%3D"},

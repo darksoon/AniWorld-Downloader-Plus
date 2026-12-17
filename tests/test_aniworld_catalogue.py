@@ -278,11 +278,11 @@ def test_saved_aniworld_login_stays_on_the_player_request(monkeypatch, location)
         guest_get.assert_called_with(hoster_url, timeout=15)
         assert guest_get.call_count == 2
     else:
-        with pytest.raises(
-            CaptchaRequired, match="update ANIWORLD_ANIWORLD_REMEMBER_TOKEN"
-        ):
-            _ = episode.provider_url
-        assert guest_get.call_count == 1
+        # No hoster for the saved login: the normal route without it runs.
+        assert episode.provider_url == hoster_url
+        guest_get.assert_called_with(redirect_url, timeout=15)
+        assert guest_get.call_count == 2
+        assert "Cookie" not in (guest_get.call_args.kwargs.get("headers") or {})
     assert guest_get.call_args_list[0].args == (episode_url,)
     assert "Cookie" not in guest_get.call_args_list[0].kwargs["headers"]
     account_session.get.assert_called_once_with(
