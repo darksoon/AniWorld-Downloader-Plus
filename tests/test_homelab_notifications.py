@@ -17,6 +17,10 @@ def quiet_system(monkeypatch):
     monkeypatch.setattr(api_notifications, "_system_events", list)
     monkeypatch.setattr(queue_pause, "blocked", lambda now=None: None)
     monkeypatch.setattr(completeness, "state", lambda: {"report": None})
+    # other tests may have recorded a saved-login fallback in this process
+    from aniworld.models.common import http
+
+    monkeypatch.setattr(http, "_saved_login_fallbacks", {})
 
 
 def _finish(queue_id, status="completed", errors=None, completed_at=None):
