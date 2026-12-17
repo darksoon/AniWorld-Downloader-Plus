@@ -76,6 +76,46 @@
     return (ffmpeg.active && ffmpeg.bandwidth) || "0 MB/s";
   }
 
+  /* Size of the file being written: "1.24 GB / ~2.00 GB". The total carries
+     a "~" unless the server knows it for sure (HTTP Content-Length). Empty
+     until the first bytes are counted. */
+  const MB = 1024 * 1024;
+  const GB = 1024 * MB;
+
+  function formatBytes(bytes) {
+    if (bytes >= GB) return `${(bytes / GB).toFixed(2)} GB`;
+    if (bytes >= MB) return `${Math.round(bytes / MB)} MB`;
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+
+  function sizeLabel(item, ffmpeg) {
+    if (item.status !== "running" || !ffmpeg.active || !ffmpeg.bytes_done) return "";
+    const done = formatBytes(ffmpeg.bytes_done);
+    if (!ffmpeg.bytes_total) return done;
+    const total = formatBytes(ffmpeg.bytes_total);
+    return `${done} / ${ffmpeg.bytes_total_exact ? "" : "~"}${total}`;
+  }
+
+  function formatRemaining(seconds) {
+    const s = Math.max(0, Math.round(seconds));
+    if (s < 60) return t("queue.v2.left_s", "{s} s", { s });
+    const m = Math.floor(s / 60);
+    // seconds only while they still matter
+    if (m < 10) return t("queue.v2.left_ms", "{m} min {s} s", { m, s: s % 60 });
+    if (m < 60) return t("queue.v2.left_m", "{m} min", { m });
+    return t("queue.v2.left_hm", "{h} h {m} min", { h: Math.floor(m / 60), m: m % 60 });
+  }
+
+  /* Time left for the file being written; always an estimate, so always "~".
+     With more than one episode it only covers the current one. */
+  function etaLabel(item, ffmpeg) {
+    if (item.status !== "running" || !ffmpeg.active || ffmpeg.eta_seconds == null) return "";
+    const time = formatRemaining(ffmpeg.eta_seconds);
+    return (item.total_episodes || 0) > 1
+      ? t("queue.v2.eta_episode", "~{time} left in this episode", { time })
+      : t("queue.v2.eta", "~{time} remaining", { time });
+  }
+
   function formatDuration(seconds) {
     if (seconds < 60) return t("queue.secs", "{n}s", { n: seconds });
     const minutes = Math.floor(seconds / 60);
@@ -237,6 +277,9 @@
     ),
     download: svg('<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'),
     clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+    disk: svg('<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>'),
+    hourglass: svg('<path d="M6 3h12M6 21h12"/><path d="M7 3v3a5 5 0 0 0 10 0V3"/><path d="M7 21v-3a5 5 0 0 1 10 0v3"/>'),
+    more: svg('<circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>'),
     check: svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
     ban: svg('<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>'),
     warning: svg('<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/>'),
@@ -277,21 +320,11 @@
     return "";
   }
 
-  /* The small buttons at the end of a row: move, cancel, remove */
+  /* The "..." button at the end of every row. Cancel, remove and the rest
+     live in its menu (see "More menu" below). */
   function renderActions(item) {
-    const buttons = [];
-    if (ACTIVE.includes(item.status)) {
-      const stopping = isStopping(item);
-      const label = stopping
-        ? t("queue.force_cancel", "Force cancel")
-        : t("common.cancel", "Cancel");
-      buttons.push(
-        iconButton(stopping ? "force" : "cancel", item.id, label, ICON.close, stopping ? "icon-btn-danger" : "")
-      );
-    } else {
-      buttons.push(iconButton("remove", item.id, t("common.remove", "Remove"), ICON.close));
-    }
-    return buttons.join("");
+    const label = t("queue.v2.more_for", "More actions for {title}", { title: item.title });
+    return `<button type="button" class="icon-btn q-icon-btn q-more" data-menu-for="${item.id}" aria-haspopup="menu" aria-expanded="false" title="${esc(t("queue.v2.more", "More actions"))}" aria-label="${esc(label)}">${ICON.more}</button>`;
   }
 
   function moveButtons(item) {
@@ -396,6 +429,8 @@
           </div>
           <div class="progress-stats q-stats">
             <span class="q-stat">${ICON.download}<span data-progress-speed>${esc(speedLabel(item, ffmpeg))}</span></span>
+            <span class="q-stat" data-progress-size-wrap title="${esc(t("queue.v2.size_hint", "Size of the file being written now"))}"${sizeLabel(item, ffmpeg) ? "" : " hidden"}>${ICON.disk}<span data-progress-size>${esc(sizeLabel(item, ffmpeg))}</span></span>
+            <span class="q-stat" data-progress-eta-wrap${etaLabel(item, ffmpeg) ? "" : " hidden"}>${ICON.hourglass}<span data-progress-eta>${esc(etaLabel(item, ffmpeg))}</span></span>
             <span class="q-stat" data-progress-time-wrap${durationLabel(item) ? "" : " hidden"}>${ICON.clock}<span data-progress-time>${esc(durationLabel(item) || "")}</span></span>
           </div>
           ${primary ? `<div class="action-row">${primary}</div>` : ""}
@@ -615,12 +650,15 @@
     if (!percentNode) return;
     percentNode.textContent = `${percent}%`;
     node.querySelector("[data-progress-speed]").textContent = speedLabel(item, ffmpeg);
-    const time = durationLabel(item);
-    const wrap = node.querySelector("[data-progress-time-wrap]");
-    if (wrap) {
-      wrap.hidden = !time;
-      wrap.querySelector("[data-progress-time]").textContent = time || "";
-    }
+    const fill = (name, text) => {
+      const wrap = node.querySelector(`[data-progress-${name}-wrap]`);
+      if (!wrap) return;
+      wrap.hidden = !text;
+      wrap.querySelector(`[data-progress-${name}]`).textContent = text || "";
+    };
+    fill("size", sizeLabel(item, ffmpeg));
+    fill("eta", etaLabel(item, ffmpeg));
+    fill("time", durationLabel(item));
   }
 
   function paint(node, item, ffmpeg) {
@@ -643,6 +681,7 @@
 
   function renderNotice(markup) {
     list.innerHTML = markup;
+    syncMenu();
   }
 
   function render(items, ffmpeg, counts) {
@@ -673,6 +712,8 @@
           : null;
       if (item._rank != null && item._rank < 0) item._rank = null;
     });
+    itemsById.clear();
+    items.forEach((item) => itemsById.set(item.id, item));
     let index = 0;
     let lastGroup = null;
     items.forEach((item) => {
@@ -711,6 +752,7 @@
       if (!wanted.has(child.dataset.item)) child.remove();
     });
     applyCollapse();
+    syncMenu();
   }
 
   /* ===== Controls ===== */
@@ -860,11 +902,18 @@
       applyCollapse();
       return;
     }
+    const trigger = event.target.closest("[data-menu-for]");
+    if (trigger) {
+      if (menuState.trigger === trigger) closeMenu(false);
+      else openMenu(trigger, "first");
+      return;
+    }
     const button = event.target.closest("[data-action]");
     if (!button) return;
-    const id = button.dataset.id;
-    const action = button.dataset.action;
+    runAction(button.dataset.action, button.dataset.id, button.dataset.direction);
+  });
 
+  async function runAction(action, id, direction) {
     if (action === "reload") {
       refresh();
       return;
@@ -876,9 +925,7 @@
 
     try {
       if (action === "move") {
-        await apiSend(`/api/queue/${id}/move`, "POST", {
-          direction: button.dataset.direction
-        });
+        await apiSend(`/api/queue/${id}/move`, "POST", { direction });
       } else {
         const [url, method] = ENDPOINTS[action](id);
         await apiSend(url, method);
@@ -889,7 +936,329 @@
     } catch (error) {
       showToast(error.message);
     }
+  }
+
+  /* ===== More menu =====
+     One menu for the whole page, filled from the row it was opened on. It sits
+     in <body> so the list can re-render under it every poll without closing
+     it. Keyboard: Enter/Space/arrows open it, arrows/Home/End move, Esc and
+     Tab close it; a tap or click elsewhere closes it too. */
+  const itemsById = new Map();
+  const menu = document.createElement("div");
+  menu.className = "q-menu";
+  menu.id = "queueMenu";
+  menu.setAttribute("role", "menu");
+  menu.hidden = true;
+  document.body.appendChild(menu);
+  const menuState = { trigger: null, id: null, signature: "" };
+
+  function copyText(text) {
+    // The UI runs on plain http in a LAN, where navigator.clipboard is missing
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise((resolve, reject) => {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      let ok = false;
+      try {
+        ok = document.execCommand("copy");
+      } catch (e) {
+        ok = false;
+      }
+      area.remove();
+      if (ok) resolve();
+      else reject(new Error(t("queue.v2.copy_failed", "Could not copy the link")));
+    });
+  }
+
+  function seriesPage(item) {
+    const lib = item.library;
+    if (!lib || !lib.folder) return "";
+    return `/series?folder=${encodeURIComponent(lib.folder)}&where=${encodeURIComponent(lib.where || "")}`;
+  }
+
+  /* Only http(s) links leave the page; anything else in series_url is ignored */
+  function siteUrl(item) {
+    return /^https?:\/\//i.test(item.series_url || "") ? item.series_url : "";
+  }
+
+  function menuEntries(item) {
+    const entries = [];
+    const add = (entry) => entries.push(entry);
+    if (item.status === "queued" && !isParked(item) && reorderable()) {
+      add({ action: "move", direction: "up", icon: "fa-arrow-up", label: t("queue.v2.move_up", "Move up") });
+      add({ action: "move", direction: "down", icon: "fa-arrow-down", label: t("queue.v2.move_down", "Move down") });
+    }
+    if (item.status === "running" && item.captcha_url) {
+      add({ action: "captcha", icon: "fa-puzzle-piece", label: t("queue.solve_captcha", "Solve captcha") });
+    }
+    if (isParked(item)) {
+      add({ action: "unpark", icon: "fa-puzzle-piece", label: t("queue.unpark_hint", "Starts it now and opens the captcha") });
+    }
+    const failed = errorCount(item);
+    if (failed && (isPartial(item) || item.status === "failed")) {
+      add({
+        action: "resume",
+        icon: "fa-rotate-right",
+        label: t("queue.resume_failed", "Download the {n} failed episodes again").replace("{n}", failed)
+      });
+    }
+    if (item.status === "failed" || item.status === "cancelled") {
+      add({
+        action: "retry",
+        icon: "fa-rotate",
+        label: failed ? t("queue.v2.retry_all", "Retry the whole download") : t("common.retry", "Retry")
+      });
+    }
+    if (failed) {
+      add({ action: "details", icon: "fa-circle-info", label: t("queue.v2.show_errors", "Show error details") });
+    }
+    const page = seriesPage(item);
+    const site = siteUrl(item);
+    if (page || site) {
+      add({ sep: true });
+      if (page) {
+        add({ href: page, icon: "fa-tv", label: t("queue.v2.open_series", "Open series page") });
+      } else {
+        add({ href: site, external: true, icon: "fa-arrow-up-right-from-square", label: t("queue.v2.open_site", "Open series page on the site") });
+      }
+      if (site) add({ action: "copy", icon: "fa-link", label: t("queue.v2.copy_link", "Copy series link") });
+    }
+    add({ sep: true });
+    if (ACTIVE.includes(item.status)) {
+      const stopping = isStopping(item);
+      add({
+        action: stopping ? "force" : "cancel",
+        icon: "fa-xmark",
+        danger: true,
+        label: stopping ? t("queue.force_cancel", "Force cancel") : t("common.cancel", "Cancel")
+      });
+    } else {
+      add({ action: "remove", icon: "fa-trash-can", danger: true, label: t("common.remove", "Remove") });
+    }
+    // no separators at the start, the end or twice in a row
+    return entries.filter(
+      (entry, i) => !entry.sep || (i > 0 && i < entries.length - 1 && !entries[i - 1].sep)
+    );
+  }
+
+  function menuMarkup(entries) {
+    return entries
+      .map((entry) => {
+        if (entry.sep) return '<div class="q-menu-sep" role="separator"></div>';
+        const icon = `<i class="fa-solid ${entry.icon}" aria-hidden="true"></i>`;
+        const cls = `q-menu-item${entry.danger ? " is-danger" : ""}`;
+        const label = `<span>${esc(entry.label)}</span>`;
+        if (entry.href) {
+          const ext = entry.external ? ' target="_blank" rel="noopener noreferrer"' : "";
+          return `<a class="${cls}" role="menuitem" tabindex="-1" href="${esc(entry.href)}"${ext}>${icon}${label}</a>`;
+        }
+        const dir = entry.direction ? ` data-direction="${entry.direction}"` : "";
+        return `<button type="button" class="${cls}" role="menuitem" tabindex="-1" data-menu-action="${entry.action}"${dir}>${icon}${label}</button>`;
+      })
+      .join("");
+  }
+
+  function menuItems() {
+    return Array.from(menu.querySelectorAll('[role="menuitem"]'));
+  }
+
+  function focusMenuItem(index) {
+    const items = menuItems();
+    if (!items.length) return;
+    items[(index + items.length) % items.length].focus();
+  }
+
+  function placeMenu() {
+    const trigger = menuState.trigger;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const width = menu.offsetWidth;
+    const height = menu.offsetHeight;
+    const vw = document.documentElement.clientWidth;
+    const vh = window.innerHeight;
+    const left = Math.min(Math.max(8, rect.right - width), vw - width - 8);
+    let top = rect.bottom + 6;
+    if (top + height > vh - 8 && rect.top - height - 6 >= 8) top = rect.top - height - 6;
+    menu.style.left = `${Math.max(8, left)}px`;
+    menu.style.top = `${Math.max(8, top)}px`;
+  }
+
+  function fillMenu(item) {
+    const entries = menuEntries(item);
+    menuState.signature = JSON.stringify(entries);
+    menu.innerHTML = menuMarkup(entries);
+  }
+
+  function openMenu(trigger, focus) {
+    const id = Number(trigger.dataset.menuFor);
+    const item = itemsById.get(id);
+    if (!item) return;
+    closeMenu(false);
+    menuState.trigger = trigger;
+    menuState.id = id;
+    fillMenu(item);
+    menu.setAttribute("aria-label", item.title || "");
+    menu.hidden = false;
+    trigger.setAttribute("aria-expanded", "true");
+    trigger.setAttribute("aria-controls", menu.id);
+    placeMenu();
+    focusMenuItem(focus === "last" ? -1 : 0);
+  }
+
+  function closeMenu(returnFocus) {
+    const trigger = menuState.trigger;
+    if (!trigger) return;
+    menu.hidden = true;
+    menu.innerHTML = "";
+    trigger.setAttribute("aria-expanded", "false");
+    menuState.trigger = null;
+    menuState.id = null;
+    if (returnFocus && trigger.isConnected) trigger.focus();
+  }
+
+  /* After a poll: follow the row if its button was rebuilt, refresh the
+     entries if what the row allows changed, close if the row is gone. */
+  function syncMenu() {
+    if (!menuState.trigger) return;
+    const item = itemsById.get(menuState.id);
+    let trigger = menuState.trigger;
+    if (!trigger.isConnected) {
+      trigger = list.querySelector(`[data-menu-for="${menuState.id}"]`);
+    }
+    if (!item || !trigger || trigger.closest(".is-collapsed")) {
+      menuState.trigger = trigger || menuState.trigger;
+      closeMenu(Boolean(trigger) && menu.contains(document.activeElement));
+      return;
+    }
+    menuState.trigger = trigger;
+    trigger.setAttribute("aria-expanded", "true");
+    trigger.setAttribute("aria-controls", menu.id);
+    if (JSON.stringify(menuEntries(item)) !== menuState.signature) {
+      const focused = menuItems().indexOf(document.activeElement);
+      fillMenu(item);
+      if (focused >= 0) focusMenuItem(Math.min(focused, menuItems().length - 1));
+    }
+    placeMenu();
+  }
+
+  function showErrorDetails(id) {
+    const details = list.querySelector(`[data-errors-for="${id}"]`);
+    if (!details) return;
+    const row = details.closest(".queue-item");
+    if (row && row.classList.contains("is-collapsed")) {
+      // unfold its group first, or there is nothing to show
+      let head = row.previousElementSibling;
+      while (head && !head.classList.contains("queue-group-head")) head = head.previousElementSibling;
+      if (head) {
+        collapsed.delete(head.dataset.group);
+        saveCollapsed();
+        head.setAttribute("aria-expanded", "true");
+        applyCollapse();
+      }
+    }
+    details.open = true;
+    openErrors.add(Number(id));
+    const summary = details.querySelector("summary");
+    details.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (summary) summary.focus({ preventScroll: true });
+  }
+
+  menu.addEventListener("click", (event) => {
+    const entry = event.target.closest('[role="menuitem"]');
+    if (!entry) return;
+    const id = menuState.id;
+    const item = itemsById.get(id);
+    if (entry.tagName === "A") {
+      closeMenu(false);
+      return; // the browser follows the link
+    }
+    const action = entry.dataset.menuAction;
+    if (action === "details") {
+      closeMenu(false);
+      showErrorDetails(id);
+      return;
+    }
+    if (action === "copy") {
+      closeMenu(true);
+      copyText(item ? siteUrl(item) : "")
+        .then(() => showToast(t("queue.v2.copied", "Link copied")))
+        .catch((error) => showToast(error.message));
+      return;
+    }
+    closeMenu(true);
+    runAction(action, String(id), entry.dataset.direction);
   });
+
+  menu.addEventListener("keydown", (event) => {
+    const items = menuItems();
+    const index = items.indexOf(document.activeElement);
+    switch (event.key) {
+      case "ArrowDown":
+        event.preventDefault();
+        focusMenuItem(index + 1);
+        break;
+      case "ArrowUp":
+        event.preventDefault();
+        focusMenuItem(index - 1);
+        break;
+      case "Home":
+        event.preventDefault();
+        focusMenuItem(0);
+        break;
+      case "End":
+        event.preventDefault();
+        focusMenuItem(-1);
+        break;
+      case "Escape":
+        event.preventDefault();
+        event.stopPropagation();
+        closeMenu(true);
+        break;
+      case "Tab":
+        event.preventDefault();
+        closeMenu(true);
+        break;
+      case " ":
+        // links do not react to Space by themselves
+        if (document.activeElement && document.activeElement.tagName === "A") {
+          event.preventDefault();
+          document.activeElement.click();
+        }
+        break;
+      default:
+        break;
+    }
+  });
+
+  list.addEventListener("keydown", (event) => {
+    const trigger = event.target.closest("[data-menu-for]");
+    if (!trigger || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
+    event.preventDefault();
+    openMenu(trigger, event.key === "ArrowUp" ? "last" : "first");
+  });
+
+  // Esc also works while the focus is still on the "..." button
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && menuState.trigger && !menu.contains(event.target)) {
+      closeMenu(true);
+    }
+  });
+
+  document.addEventListener("pointerdown", (event) => {
+    if (!menuState.trigger) return;
+    if (menu.contains(event.target) || menuState.trigger.contains(event.target)) return;
+    closeMenu(false);
+  });
+
+  window.addEventListener("scroll", () => menuState.trigger && placeMenu(), { passive: true, capture: true });
+  window.addEventListener("resize", () => closeMenu(false));
 
   if (clearBtn) {
     clearBtn.addEventListener("click", async () => {
