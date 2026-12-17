@@ -1189,12 +1189,21 @@
   font-size: 0.85rem;
 }
 
-.sv-copy-lang .lang-badges,
+.sv-copy-lang .lang-badges {
+  margin: 0;
+}
+
+/* one line of badges; the table scrolls sideways before it squeezes them */
 .sv-col-lang .lang-badges {
   margin: 0;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
 }
 
 .sv-col-lang {
   white-space: nowrap;
+}
+
+.sv-table .sv-col-reason {
+  min-width: 9rem;
 }
