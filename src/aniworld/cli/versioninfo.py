@@ -5,41 +5,14 @@ Kept apart from web.version because importing aniworld.web loads Flask.
 
 from __future__ import annotations
 
-import json
-import re
-from pathlib import Path
-
-PROJECT_REPO = "darksoon/AniWorld-Downloader-Plus"
-RELEASES_API = f"https://api.github.com/repos/{PROJECT_REPO}/releases/latest"
-RELEASES_PAGE = f"https://github.com/{PROJECT_REPO}/releases"
+from ..appinfo import PROJECT_REPO, RELEASES_API, RELEASES_PAGE  # noqa: F401
 
 
 def local_version() -> str:
     """Installed package version, else the one in pyproject.toml when run from source."""
-    from importlib.metadata import PackageNotFoundError, version
+    from ..appinfo import get_version
 
-    try:
-        found = version("aniworld")
-        if found:
-            return found
-    except PackageNotFoundError:
-        pass
-    except Exception:
-        pass
-    for parent in Path(__file__).resolve().parents:
-        pyproject = parent / "pyproject.toml"
-        if not pyproject.exists():
-            continue
-        try:
-            match = re.search(
-                r'^\s*version\s*=\s*"([^"]+)"',
-                pyproject.read_text(encoding="utf-8"),
-                re.MULTILINE,
-            )
-        except OSError:
-            break
-        return match.group(1) if match else ""
-    return ""
+    return get_version() or ""
 
 
 class ReleaseCheckFailed(Exception):
@@ -47,34 +20,16 @@ class ReleaseCheckFailed(Exception):
 
 
 def latest_release(timeout: float = 5.0) -> dict:
-    """{"tag", "version", "url", "published_at"} of the newest GitHub release."""
-    from urllib.error import HTTPError, URLError
-    from urllib.request import Request, urlopen
+    """{"tag", "version", "url"} of the newest GitHub release.
 
-    request = Request(
-        RELEASES_API,
-        headers={
-            "Accept": "application/vnd.github+json",
-            "User-Agent": "aniworld-cli",
-        },
-    )
-    try:
-        with urlopen(request, timeout=timeout) as response:
-            payload = json.load(response)
-    except HTTPError as exc:
-        if exc.code == 404:
-            raise ReleaseCheckFailed("no public release found") from exc
-        raise ReleaseCheckFailed(f"GitHub answered HTTP {exc.code}") from exc
-    except (URLError, TimeoutError, OSError, ValueError) as exc:
-        reason = getattr(exc, "reason", exc)
-        raise ReleaseCheckFailed(f"GitHub not reachable ({reason})") from exc
-    tag = str(payload.get("tag_name") or "")
-    return {
-        "tag": tag,
-        "version": tag.lstrip("vV"),
-        "url": payload.get("html_url") or RELEASES_PAGE,
-        "published_at": payload.get("published_at"),
-    }
+    Uses the same request as ``aniworld --check-update``.
+    """
+    from ..appinfo import check_for_update
+
+    check = check_for_update(timeout=timeout, installed="")
+    if check.error or not check.latest:
+        raise ReleaseCheckFailed(check.error or "no release found")
+    return {"tag": f"v{check.latest}", "version": check.latest, "url": check.url}
 
 
 def compare(current: str, latest: str) -> int | None:

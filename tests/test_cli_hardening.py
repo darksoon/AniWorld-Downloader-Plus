@@ -585,3 +585,69 @@ def test_narrow_terminal_keeps_id_and_title(width):
 
     _, out, _ = _run(["queue"], transport, width=width)
     assert "#12345" in out and "Frieren" in out
+
+
+# ---------------------------------------------------------------------------
+# Exit codes
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "latest, code",
+    [("v5.8.4", 0), ("v99.0.0", 1), (OSError("offline"), 3)],
+)
+def test_both_update_checks_share_their_exit_codes(monkeypatch, capsys, latest, code):
+    from aniworld import appinfo, entry
+
+    def fetch(timeout=5):
+        if isinstance(latest, Exception):
+            raise latest
+        return appinfo.public_version(latest), appinfo.RELEASES_PAGE
+
+    monkeypatch.setattr(appinfo, "VERSION", "5.8.4")
+    monkeypatch.setattr(appinfo, "get_version", lambda: "5.8.4")
+    monkeypatch.setattr(appinfo, "fetch_latest_release", fetch)
+    assert entry.aniworld(["--check-update"]) == code
+    for extra in ([], ["--json"]):
+        assert _run(["version", "--check", *extra], None)[0] == code
+
+
+@pytest.mark.parametrize(
+    "path, argv, payload",
+    [
+        (
+            "/api/autosync/status",
+            ["autosync", "status"],
+            {"enabled": True, "last_report": {"error": "boom"}},
+        ),
+        (
+            "/api/autosync/preview",
+            ["autosync", "preview"],
+            {"results": [{"title": "x", "status": "error"}]},
+        ),
+    ],
+)
+def test_autosync_exit_code_is_the_same_with_json(path, argv, payload):
+    def transport(*args):
+        return 200, json.dumps(payload).encode()
+
+    plain = _run(argv, transport)[0]
+    machine = _run([*argv, "--json"], transport)[0]
+    assert plain == machine == 1
+
+
+def test_declined_confirmation_is_exit_2_and_json(monkeypatch):
+    from aniworld.cli.commands import Context
+
+    monkeypatch.setattr(Context, "confirm", lambda self, question: False)
+
+    def transport(*args):
+        raise AssertionError("nothing may be sent")
+
+    code, out, _ = _run(["queue", "rm", "3", "--json"], transport)
+    assert code == 2
+    assert json.loads(out) == {
+        "ok": False,
+        "declined": True,
+        "error": "Nothing removed.",
+    }
+    code, _, err = _run(["queue", "cancel", "3"], transport)
+    assert code == 2 and "Nothing cancelled." in err

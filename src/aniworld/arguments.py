@@ -266,7 +266,8 @@ def build_parser():
     general.add_argument(
         "--check-update",
         action="store_true",
-        help="Check GitHub for a newer release of this build and exit",
+        help="Check GitHub for a newer release of this build and exit "
+        "(exit 0 up to date, 1 update available, 3 check failed)",
     )
     general.add_argument(
         "--no-menu",
@@ -683,18 +684,17 @@ def handle_examples():
 
 
 def handle_check_update():
+    from .appinfo import update_exit_code
+
     check = check_for_update()
     installed = check.installed or "unknown"
+    code = update_exit_code(check)
     if check.error or not check.latest:
-        reason = check.error or "no release found"
-        if reason == "Not Found":
-            reason = "no published release found (or the repository is private)"
         msg.error(
-            f"Could not check for updates: {reason}",
+            f"Could not check for updates: {check.error or 'no release found'}",
             hint=f"Releases: {check.url}",
         )
-        return EXIT_FAILURE
-    if check.update_available:
+    elif check.update_available:
         msg.result(
             f"Update available: v.{check.latest} (installed: v.{installed})\n"
             f"Download: {check.url}"
@@ -704,7 +704,7 @@ def handle_check_update():
             f"You are on the latest release (installed: v.{installed}, "
             f"latest: v.{check.latest})."
         )
-    return EXIT_OK
+    return code
 
 
 def handle_setup_ublock():
