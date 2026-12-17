@@ -672,6 +672,35 @@
     return " · " + t("library.check_as_of", "as of {when}").replace("{when}", stamp);
   }
 
+  /* v2 page header: one short line from the last report, and the
+   * "Download all missing" button only when something is missing. */
+  const headSummary = document.getElementById("libraryHeadSummary");
+  function renderHeadSummary(state) {
+    const report = state && state.report;
+    const btn = document.getElementById("libraryQueueAllBtn");
+    if (btn) btn.disabled = !(report && report.missing_episodes) || Boolean(state && state.running);
+    if (!headSummary) return;
+    if (state && state.running) {
+      const p = state.progress || {};
+      headSummary.textContent =
+        t("library.check_running", "Checking...") + (p.total ? ` ${p.done || 0}/${p.total}` : "");
+      return;
+    }
+    if (!report) {
+      headSummary.textContent = t("library.v2.not_checked", "Not checked yet. Run a check to see what is missing.");
+      return;
+    }
+    const parts = [
+      t("library.v2.sum_titles", "{n} titles").replace("{n}", (report.results || []).length),
+      t("library.v2.sum_complete", "{n} complete").replace("{n}", report.complete || 0),
+      t("library.v2.sum_missing", "{n} episodes missing").replace("{n}", report.missing_episodes || 0),
+    ];
+    if (report.problem_titles) {
+      parts.push(t("library.v2.sum_problems", "{n} with file problems").replace("{n}", report.problem_titles));
+    }
+    headSummary.textContent = parts.join(" · ") + checkAge(report);
+  }
+
   let lastGridStamp = null;
   function renderCheckReport(state) {
     lastCheckState = state;
@@ -689,6 +718,7 @@
         document.dispatchEvent(new CustomEvent("library-check-updated", { detail: state }));
       }
     }
+    renderHeadSummary(state);
     // The poll re-renders every 2 s during a run: keep an open box as it was
     const focusedMatch = document.activeElement?.closest?.(".check-match")?.dataset.folder;
     const report = state.report;
@@ -900,10 +930,18 @@
     }
   }
 
-  checkReport?.addEventListener("click", async (event) => {
+  checkReport?.addEventListener("click", (event) => {
     const el = event.target.closest("[data-action]");
     if (!el) return;
     event.preventDefault();
+    handleCheckAction(el);
+  });
+
+  // v2 header: "Download all missing" runs the same preview + confirmation
+  const queueAllBtn = document.getElementById("libraryQueueAllBtn");
+  queueAllBtn?.addEventListener("click", () => handleCheckAction(queueAllBtn));
+
+  async function handleCheckAction(el) {
     const action = el.dataset.action;
     if (action === "toggle-complete") {
       showComplete = !showComplete;
@@ -1145,7 +1183,7 @@
       return;
     }
     refreshCheckOnce();
-  });
+  }
 
   async function pollCheck() {
     let state;
@@ -1153,29 +1191,34 @@
       state = await apiFetch("/api/library/check/status");
     } catch (error) {
       checkBtn.disabled = false;
-      checkBtn.textContent = t("library.check", "Check completeness");
+      setCheckLabel(false);
       return;
     }
     renderCheckReport(state);
     checkBtn.disabled = Boolean(state.running);
-    checkBtn.textContent = state.running
-      ? t("library.check_running", "Checking...")
-      : t("library.check", "Check completeness");
+    setCheckLabel(state.running);
     if (state.running) checkTimer = setTimeout(pollCheck, 2000);
+  }
+
+  const checkLabel = checkBtn?.querySelector("[data-check-label]");
+  function setCheckLabel(running) {
+    const text = running ? t("library.check_running", "Checking...") : t("library.v2.run_check", "Run check");
+    if (checkLabel) checkLabel.textContent = text;
+    else checkBtn.textContent = text;
   }
 
   if (checkBtn) {
     checkBtn.addEventListener("click", async () => {
       checkPanel.hidden = false;
       checkBtn.disabled = true;
-      checkBtn.textContent = t("library.check_running", "Checking...");
+      setCheckLabel(true);
       checkReport.innerHTML = `<div class="empty-state">${t("library.check_running", "Checking...")}</div>`;
       try {
         await apiSend("/api/library/check", "POST");
       } catch (error) {
         showToast(error.message);
         checkBtn.disabled = false;
-        checkBtn.textContent = t("library.check", "Check completeness");
+        setCheckLabel(false);
         return;
       }
       if (checkTimer) clearTimeout(checkTimer);
@@ -1190,9 +1233,11 @@
         checkPanel.hidden = false;
         renderCheckReport(state);
         if (state.running) pollCheck();
+      } else {
+        renderHeadSummary(state);
       }
     })
-    .catch(() => {});
+    .catch(() => renderHeadSummary(null));
 
   load();
 })();

@@ -174,25 +174,68 @@
     return rows;
   }
 
+  /* v2: one status chip per checked title. File problems beat missing
+   * episodes; "dub pending" means nothing is missing but some episodes are
+   * not out in the folder's language yet. */
+  function plural(n, one, many) {
+    return (n === 1 ? t(one[0], one[1]) : t(many[0], many[1])).replace("{n}", n);
+  }
+
+  function chipOf(row) {
+    if (!row) return null;
+    const problems = row.problems || [];
+    if (problems.length) {
+      const broken = problems.filter((p) => p.kind === "broken").length;
+      const text = broken
+        ? plural(broken, ["library.v2.broken_one", "1 broken file"], ["library.v2.broken_n", "{n} broken files"])
+        : plural(problems.length, ["library.v2.dup_one", "1 duplicate"], ["library.v2.dup_n", "{n} duplicates"]);
+      return { kind: "problem", icon: "fa-circle-exclamation", text };
+    }
+    if (row.status === "complete" || row.status === "incomplete") {
+      if (row.missing) {
+        return {
+          kind: "missing",
+          icon: "fa-triangle-exclamation",
+          text: t("library.grid.missing", "{n} missing").replace("{n}", row.missing),
+        };
+      }
+      if (row.waiting) {
+        return { kind: "waiting", icon: "fa-hourglass-half", text: t("library.v2.dub_pending", "Dub pending") };
+      }
+      return { kind: "complete", icon: "fa-check", text: t("library.grid.complete", "Complete") };
+    }
+    if (row.status === "no-match") {
+      return { kind: "unmatched", icon: "fa-circle-question", text: t("library.grid.unmatched", "Not found online") };
+    }
+    return { kind: "unmatched", icon: "fa-circle-question", text: t("library.v2.check_failed", "Check failed") };
+  }
+
+  function seriesHref(row) {
+    return `/series?folder=${encodeURIComponent(row.folder)}&where=${encodeURIComponent(row.where || "")}`;
+  }
+
   function card({ entry, row }) {
     const loc = current();
     const flag = flagOf(row);
+    const chip = chipOf(row);
     const poster = `/api/library/poster?${locQuery(loc)}${locQuery(loc) ? "&" : ""}folder=${encodeURIComponent(entry.folder)}`;
-    const isMovie = (entry.categories || []).includes("movies") && !(entry.categories || []).includes("series");
-    const sub = row && row.online_total ? `${row.have}/${row.online_total} ${t("library.episodes", "ep")}` : isMovie ? t("library.movie", "Movie") : "";
     const initial = esc((entry.folder.trim()[0] || "?").toUpperCase());
-    return `
-      <button type="button" class="lib-card lib-flag-${flag}" data-folder="${esc(entry.folder)}" title="${esc(entry.folder)}">
+    const detail = row && row.online_total ? `${entry.folder} · ${row.have}/${row.online_total} ${t("library.episodes", "ep")}` : entry.folder;
+    const inner = `
         <div class="lib-card-poster">
-          <span class="lib-card-initial">${initial}</span>
+          <span class="lib-card-initial" aria-hidden="true">${initial}</span>
           <img loading="lazy" decoding="async" alt="" src="${esc(poster)}" onerror="this.remove()" />
-          ${flag === "complete" ? `<span class="lib-card-check" title="${esc(flagLabel(flag, row))}">&#10003;</span>` : ""}
-          ${flag === "unchecked" || flag === "complete" ? "" : `<span class="lib-card-flag">${esc(flagLabel(flag, row))}</span>`}
           ${row && row.series_url && row.autosync === false ? `<span class="lib-card-manual" title="${esc(t("library.grid.manual_hint", "Manual: does not download new episodes by itself"))}">${esc(t("library.grid.manual", "Manual"))}</span>` : ""}
         </div>
-        <div class="lib-card-title">${esc(entry.folder)}</div>
-        <div class="lib-card-sub">${esc(sub)}</div>
-      </button>`;
+        <div class="v2lib-card-body">
+          <div class="lib-card-title">${esc(entry.folder)}</div>
+          ${chip ? `<span class="v2lib-chip v2lib-chip-${chip.kind}"><i class="fa-solid ${chip.icon}" aria-hidden="true"></i>${esc(chip.text)}</span>` : ""}
+        </div>`;
+    // Checked titles open their own series page; the rest keep the overlay
+    if (row && row.folder) {
+      return `<a class="lib-card v2lib-card lib-flag-${flag}" href="${esc(seriesHref(row))}" data-folder="${esc(entry.folder)}" title="${esc(detail)}">${inner}</a>`;
+    }
+    return `<button type="button" class="lib-card v2lib-card lib-flag-${flag}" data-folder="${esc(entry.folder)}" title="${esc(detail)}">${inner}</button>`;
   }
 
   function renderGrid() {
@@ -335,6 +378,7 @@
     if (tree) tree.hidden = grid_;
     viewSwitch.querySelectorAll("[data-view]").forEach((btn) => {
       btn.classList.toggle("is-active", btn.dataset.view === state.view);
+      btn.setAttribute("aria-pressed", btn.dataset.view === state.view ? "true" : "false");
     });
   }
 
@@ -389,7 +433,8 @@
 
   grid.addEventListener("click", (event) => {
     const cardNode = event.target.closest(".lib-card");
-    if (cardNode) openDetail(cardNode.dataset.folder);
+    if (!cardNode || cardNode.tagName === "A") return; // links go to /series
+    openDetail(cardNode.dataset.folder);
   });
 
   detailBody.addEventListener("click", (event) => {
@@ -401,6 +446,11 @@
   document.addEventListener("library-check-updated", (event) => {
     setReport(event.detail);
     if (titles.length) renderGrid();
+  });
+
+  // aria-labels follow the UI language (i18n.js only does text/title/placeholder)
+  document.querySelectorAll(".v2lib [data-i18n-aria]").forEach((el) => {
+    el.setAttribute("aria-label", t(el.dataset.i18nAria, el.getAttribute("aria-label") || ""));
   });
 
   /* ===== Start ===== */

@@ -2,34 +2,34 @@
 
 {% block title %}Library - AniWorld Downloader{% endblock %}
 
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='mf/v2-library.css') }}?v={{ app_version }}" />
+<script src="{{ url_for('static', filename='i18n/library.de.js') }}?v={{ app_version }}"></script>
+{% endblock %}
+
 {% block content %}
-<div class="container container-narrow">
-  <div class="page-head">
-    <h1 data-i18n="library.title">Library</h1>
-    <div class="page-head-actions">
-      <button class="btn btn-primary" id="libraryCheckBtn" data-i18n="library.check">Check completeness</button>
-      <button class="btn btn-ghost" id="libraryRefresh" data-i18n="common.refresh">Refresh</button>
-      <div class="lib-view-switch" id="libraryViewSwitch" role="group">
-        <button type="button" class="chip" data-view="grid" data-i18n="library.grid.view_grid">Grid</button>
-        <button type="button" class="chip" data-view="list" data-i18n="library.grid.view_list">List</button>
+<div class="container v2lib">
+  <header class="v2lib-head">
+    <div class="v2lib-head-text">
+      <h1 class="v2lib-title">
+        <i class="fa-solid fa-book-open v2lib-title-icon" aria-hidden="true"></i>
+        <span data-i18n="library.title">Library</span>
+      </h1>
+      <p class="v2lib-summary" id="libraryHeadSummary" aria-live="polite"></p>
+    </div>
+    <div class="v2lib-head-actions">
+      <div class="v2lib-tools">
+        <div class="v2lib-view-switch" id="libraryViewSwitch" role="group" data-i18n-aria="library.v2.view" aria-label="View">
+          <button type="button" class="v2lib-seg" data-view="grid" data-i18n-aria="library.grid.view_grid" aria-label="Grid" data-i18n-title="library.grid.view_grid" title="Grid"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i></button>
+          <button type="button" class="v2lib-seg" data-view="list" data-i18n-aria="library.grid.view_list" aria-label="List" data-i18n-title="library.grid.view_list" title="List"><i class="fa-solid fa-folder-tree" aria-hidden="true"></i></button>
+        </div>
+        <button type="button" class="v2lib-icon-btn" id="libraryRefresh" data-i18n-aria="common.refresh" aria-label="Refresh" data-i18n-title="common.refresh" title="Refresh"><i class="fa-solid fa-rotate-right" aria-hidden="true"></i></button>
       </div>
+      <button type="button" class="btn btn-secondary v2lib-btn" id="libraryCheckBtn"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i><span data-check-label data-i18n="library.v2.run_check">Run check</span></button>
+      <button type="button" class="btn btn-primary v2lib-btn" id="libraryQueueAllBtn" data-action="queue-all" disabled><i class="fa-solid fa-download" aria-hidden="true"></i><span data-i18n="library.v2.download_all">Download all missing</span></button>
     </div>
-  </div>
-  <p class="page-hint" data-i18n="library.hint">
-    Each folder's series/movie type is read up front; episode files still only load when you open a title.
-  </p>
-  <section class="card" id="libraryCheckPanel" hidden>
-    <div class="library-check-head">
-      <h2 data-i18n="library.check_title">Completeness check</h2>
-      <span class="sync-value" id="libraryCheckSummary"></span>
-      <button type="button" class="btn btn-ghost btn-xs lib-check-collapse" id="libraryCheckCollapse" aria-controls="libraryCheckReport"></button>
-    </div>
-    <p class="hint" data-i18n="library.check_hint">
-      For every title it looks the series up on aniworld.to and compares the episodes online with the files on disk.
-      Nothing is downloaded. Titles whose folder name does not match the catalogue are reported as "not found".
-    </p>
-    <div id="libraryCheckReport" class="sync-report"></div>
-  </section>
+  </header>
+
   {# Homelab: Poster-Raster (nach MediaForge, GPL-3.0, nur privat) #}
   <section id="libraryGrid" class="lib-grid-section">
     <div class="lib-toolbar">
@@ -43,8 +43,8 @@
           <button type="button" class="chip" data-filter="complete"><span data-i18n="library.grid.f_complete">Complete</span> <span class="chip-count">0</span></button>
         </div>
         <div class="queue-tools">
-          <input type="search" class="queue-search" data-lib-search autocomplete="off" data-i18n-placeholder="library.grid.search" placeholder="Search titles" />
-          <select class="queue-sort" data-lib-sort aria-label="Sortierung">
+          <input type="search" class="queue-search" data-lib-search autocomplete="off" data-i18n-placeholder="library.grid.search" placeholder="Search titles" aria-label="Search titles" />
+          <select class="queue-sort" data-lib-sort data-i18n-aria="library.v2.sort" aria-label="Sort">
             <option value="name" data-i18n="library.grid.sort_name">Name A-Z</option>
             <option value="missing" data-i18n="library.grid.sort_missing">Most missing</option>
           </select>
@@ -52,10 +52,27 @@
       </div>
     </div>
     <div data-lib-body>
-      <div class="lib-grid" data-lib-grid></div>
+      <div class="lib-grid v2lib-grid" data-lib-grid></div>
     </div>
   </section>
   <div id="libraryTree" class="library-tree" hidden></div>
+
+  <p class="page-hint v2lib-hint" data-i18n="library.hint">
+    Each folder's series/movie type is read up front; episode files still only load when you open a title.
+  </p>
+
+  <section class="card v2lib-check" id="libraryCheckPanel" hidden>
+    <div class="library-check-head">
+      <h2 data-i18n="library.check_title">Completeness check</h2>
+      <span class="sync-value" id="libraryCheckSummary"></span>
+      <button type="button" class="btn btn-ghost btn-xs lib-check-collapse" id="libraryCheckCollapse" aria-controls="libraryCheckReport"></button>
+    </div>
+    <p class="hint" data-i18n="library.check_hint">
+      For every title it looks the series up on aniworld.to and compares the episodes online with the files on disk.
+      Nothing is downloaded. Titles whose folder name does not match the catalogue are reported as "not found".
+    </p>
+    <div id="libraryCheckReport" class="sync-report"></div>
+  </section>
 </div>
 
 <div class="overlay" id="libDetailOverlay" data-close-on-backdrop>
