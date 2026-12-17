@@ -42,8 +42,13 @@
     setScrollLock(open);
     syncSidebarInert();
     if (open) {
-      var first = sidebar.querySelector("a[href], button:not([disabled])");
-      if (first) first.focus();
+      var candidates = sidebar.querySelectorAll("a[href], button:not([disabled])");
+      for (var i = 0; i < candidates.length; i++) {
+        if (candidates[i].offsetParent !== null) {
+          candidates[i].focus();
+          break;
+        }
+      }
     }
   };
 
