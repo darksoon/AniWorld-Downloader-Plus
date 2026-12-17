@@ -9,6 +9,7 @@ from ...secrets_policy import is_secret
 from . import EXIT_OK, EXIT_PROBLEM, Abort, UsageError
 
 MASK = "••••••••"
+ASCII_MASK = "********"
 
 
 def register(add, common):
@@ -47,10 +48,10 @@ def register(add, common):
     p.set_defaults(handler=cmd_set)
 
 
-def mask(key, value, reveal=False):
+def mask(key, value, reveal=False, *, unicode=True):
     if reveal or not value or not is_secret(key):
         return value
-    return MASK
+    return MASK if unicode else ASCII_MASK
 
 
 def _paths():
@@ -118,7 +119,7 @@ def cmd_show(ctx):
             continue
         if wanted and wanted not in key:
             continue
-        rows.append((key, mask(key, value, ctx.args.reveal)))
+        rows.append((key, mask(key, value, ctx.args.reveal, unicode=ctx.out.unicode)))
     if ctx.json:
         ctx.out.json({"env": str(env_path), "values": dict(rows)})
         return EXIT_OK
@@ -130,7 +131,7 @@ def cmd_show(ctx):
         expand=False,
     )
     for key, value in rows:
-        style = "faint" if value == MASK else ""
+        style = "faint" if value in (MASK, ASCII_MASK) else ""
         table.add_row(
             key, out.text((value, style)) if value else out.text(("–", "faint"))
         )
@@ -141,6 +142,13 @@ def cmd_show(ctx):
     return EXIT_OK
 
 
+def _stdout_is_tty(stream) -> bool:
+    try:
+        return bool(stream.isatty())
+    except (AttributeError, ValueError):
+        return False
+
+
 def cmd_get(ctx):
     _, env_path = _paths()
     values = _values(env_path)
@@ -149,7 +157,14 @@ def cmd_get(ctx):
     if not key:
         raise UsageError(f"unknown key '{ctx.args.key}'")
     value = values.get(key, os.environ.get(key, ""))
-    shown = mask(key, value, ctx.args.reveal)
+    shown = mask(key, value, ctx.args.reveal, unicode=ctx.out.unicode)
+    if shown != value and not ctx.json and not _stdout_is_tty(ctx.out.file):
+        # A script reading the value would silently get the mask.
+        raise Abort(
+            f"{key} is a secret and stays masked when the output is not a terminal",
+            EXIT_PROBLEM,
+            f"Add --reveal to print it: aniworld config get {key} --reveal",
+        )
     if ctx.json:
         ctx.out.json({"key": key, "value": shown, "set": bool(value)})
     else:
@@ -193,7 +208,7 @@ def cmd_set(ctx):
         raise UsageError(str(exc)) from None
     except OSError as exc:
         raise Abort(f"Could not write {env_path}: {exc.strerror or exc}") from exc
-    shown = mask(key, value)
+    shown = mask(key, value, unicode=ctx.out.unicode)
     if ctx.json:
         ctx.out.json({"ok": True, "key": key, "value": shown, "env": str(env_path)})
     else:
