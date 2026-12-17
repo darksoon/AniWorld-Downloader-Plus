@@ -60,6 +60,8 @@ ADMIN_ENDPOINTS = {
     "api.pause_update",
     "api.library_missing_overview",
     "api.library_queue_all_missing",
+    "api.library_queue_all_start",
+    "api.library_queue_all_status",
     "api.library_file_repair",
     "api.library_auto_repair",
     "api.list_api_keys",

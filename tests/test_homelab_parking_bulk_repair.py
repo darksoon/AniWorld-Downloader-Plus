@@ -602,3 +602,52 @@ def test_the_button_updates_a_row_the_report_got_wrong(monkeypatch, client):
         "/api/library/queue-missing", json={"folder": "A", "where": "Lib"}
     )
     assert res.get_json()["refreshed"] is True and seen == [("A", "Lib")]
+
+
+def test_queue_all_runs_as_a_background_job(monkeypatch, client):
+    import threading
+    import time
+
+    from aniworld.web import autosync
+
+    urls = [
+        f"https://aniworld.to/anime/stream/t/staffel-1/episode-{i}" for i in range(2)
+    ]
+    _report(
+        monkeypatch,
+        [
+            {"folder": f, "where": "", "series_url": f, "missing_episodes": urls}
+            for f in ("A", "B")
+        ],
+    )
+    monkeypatch.setattr(completeness, "_pace", lambda: None)
+    monkeypatch.setattr(
+        completeness,
+        "_bulk_job",
+        dict(completeness._bulk_job, running=False, result=None, error=None),
+    )
+    gate = threading.Event()
+
+    def slow(folder, where=None, episodes=None):
+        gate.wait(5)
+        return {"status": "queued", "episodes": len(episodes)}
+
+    monkeypatch.setattr(autosync, "queue_missing", slow)
+    res = client.post("/api/library/queue-all-missing/start", json={})
+    assert res.status_code == 202
+    assert res.get_json()["running"] is True
+    # a second start while it runs is refused
+    assert (
+        client.post("/api/library/queue-all-missing/start", json={}).status_code == 409
+    )
+    status = client.get("/api/library/queue-all-missing/status").get_json()
+    assert status["running"] is True
+
+    gate.set()
+    deadline = time.monotonic() + 5
+    while status["running"] and time.monotonic() < deadline:
+        time.sleep(0.02)
+        status = client.get("/api/library/queue-all-missing/status").get_json()
+    assert status["running"] is False
+    assert status["result"]["queued"] == 4
+    assert status["done"] == status["total"] == 2

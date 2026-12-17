@@ -1258,13 +1258,14 @@ def missing_overview():
     }
 
 
-def queue_all_missing():
+def queue_all_missing(progress=None):
     """Queue the missing episodes of every title in the report.
 
     Each title goes through the same path as its own "queue missing" button
     with exactly the episodes the report lists, so ignored episodes, the
     folder's language and the duplicate check all apply. One failing title
-    does not stop the rest.
+    does not stop the rest. ``progress(done, total, title)`` is called
+    before each title.
     """
     from . import autosync
 
@@ -1274,7 +1275,10 @@ def queue_all_missing():
         titles = _missing_titles()
         results = []
         queued = 0
-        for entry in titles[:BULK_MAX_TITLES]:
+        batch = titles[:BULK_MAX_TITLES]
+        for index, entry in enumerate(batch):
+            if progress:
+                progress(index, len(batch), entry["title"])
             result = {"folder": entry["folder"], "where": entry["where"], "queued": 0}
             try:
                 _pace()
@@ -1289,6 +1293,8 @@ def queue_all_missing():
             except Exception as exc:
                 result["error"] = str(exc)
             results.append(result)
+        if progress:
+            progress(len(batch), len(batch), "")
         return {
             "queued": queued,
             "titles": sum(1 for r in results if r["queued"]),
@@ -1297,6 +1303,67 @@ def queue_all_missing():
         }
     finally:
         _bulk_lock.release()
+
+
+# The web UI runs "queue everything missing" as a background job: with the
+# pacing between titles it takes minutes, far longer than a request should.
+_bulk_job_lock = threading.Lock()
+_bulk_job = {
+    "running": False,
+    "done": 0,
+    "total": 0,
+    "current": "",
+    "result": None,
+    "error": None,
+    "started_at": None,
+    "finished_at": None,
+}
+
+
+def queue_all_status():
+    with _bulk_job_lock:
+        return dict(_bulk_job)
+
+
+def start_queue_all_missing():
+    """Start queue_all_missing in a background thread. Raises RuntimeError
+    when it is already running."""
+    with _bulk_job_lock:
+        if _bulk_job["running"] or _bulk_lock.locked():
+            raise RuntimeError("Already queueing")
+        _bulk_job.update(
+            running=True,
+            done=0,
+            total=0,
+            current="",
+            result=None,
+            error=None,
+            started_at=time.time(),
+            finished_at=None,
+        )
+
+    def progress(done, total, title):
+        with _bulk_job_lock:
+            _bulk_job.update(done=done, total=total, current=title or "")
+
+    def run():
+        result = error = None
+        try:
+            result = queue_all_missing(progress)
+        except Exception as exc:
+            logger.exception("completeness: queueing everything missing failed")
+            error = str(exc) or exc.__class__.__name__
+        with _bulk_job_lock:
+            _bulk_job.update(
+                running=False,
+                current="",
+                result=result,
+                error=error,
+                finished_at=time.time(),
+            )
+
+    threading.Thread(target=run, name="aniworld-queue-all", daemon=True).start()
+    return queue_all_status()
 
 
 # ---------------------------------------------------------------------------
