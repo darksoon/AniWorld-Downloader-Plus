@@ -383,8 +383,10 @@ def _coverage(series_url, have, refresh=False):
     series = resolve_provider(series_url).series_cls(url=series_url)
     total = 0
     missing = {}
+    titles = {}
     for season in series.seasons:
         episodes = season.episodes
+        _collect_titles(titles, episodes)
         languages = _episode_languages(season, episodes)
         downloaded_urls = set(
             downloaded_episode_owners(episodes, have, strict=False).values()
@@ -399,7 +401,161 @@ def _coverage(series_url, have, refresh=False):
             db.completeness_store_coverage(series_url, have_sig, total, missing)
         except Exception:  # pragma: no cover - cache write is best-effort
             logger.debug("completeness: could not cache coverage for %s", series_url)
+        # Homelab: the season pages are loaded anyway, keep their episode titles
+        _store_titles(series_url, titles)
     return total, missing
+
+
+# ---------------------------------------------------------------------------
+# Homelab: episode titles for the series page
+# ---------------------------------------------------------------------------
+# The season pages of aniworld.to and s.to list a German and an English title
+# per episode. They are kept on disk per series, so the series page can show
+# them without loading the site on every visit. Titles rarely change.
+_TITLES_TTL = 7 * 24 * 60 * 60
+# After a failed fetch the page does not ask the site again for this long
+_TITLES_RETRY = 10 * 60
+_TITLES_DIR = "episode-titles"
+_titles_locks = {}
+_titles_locks_guard = threading.Lock()
+_titles_failed = {}
+_EPISODE_KEY = re.compile(r"/staffel-(\d+)/episode-(\d+)$")
+_FILM_KEY = re.compile(r"/filme/film-(\d+)$")
+
+
+def _titles_dir():
+    from ..config import ANIWORLD_CONFIG_DIR
+
+    return Path(ANIWORLD_CONFIG_DIR) / _TITLES_DIR
+
+
+def _titles_file(series_url):
+    name = hashlib.sha1(series_url.encode("utf-8")).hexdigest()
+    return _titles_dir() / f"{name}.json"
+
+
+def episode_key(url):
+    """("season", episode) of an episode URL as the series page keys it.
+
+    Seasons are "1".."n", "0" for specials and "films" for films, the same
+    keys the page's JavaScript derives from the URLs.
+    """
+    if not isinstance(url, str):
+        return None
+    url = url.rstrip("/")
+    match = _EPISODE_KEY.search(url)
+    if match:
+        return str(int(match[1])), int(match[2])
+    match = _FILM_KEY.search(url)
+    if match:
+        return "films", int(match[1])
+    return None
+
+
+def _parsed_title(episode, name):
+    """A title the season page already gave, without loading the episode page.
+
+    The episode models load their own page when asked for a title they were not
+    given, so the attribute behind the property is read instead.
+    """
+    for cls in type(episode).__mro__:
+        value = getattr(episode, f"_{cls.__name__}__{name}", None)
+        if isinstance(value, str) and value.strip():
+            return " ".join(value.split())
+    return None
+
+
+def _collect_titles(titles, episodes):
+    """Add {season: {episode: {"de", "en"}}} of the parsed episodes to titles."""
+    for episode in episodes or ():
+        key = episode_key(getattr(episode, "url", ""))
+        if key is None:
+            continue
+        de = _parsed_title(episode, "title_de")
+        en = _parsed_title(episode, "title_en")
+        if de or en:
+            titles.setdefault(key[0], {})[str(key[1])] = {"de": de, "en": en}
+    return titles
+
+
+def _store_titles(series_url, titles):
+    if not titles:
+        return
+    path = _titles_file(series_url)
+    payload = {"series_url": series_url, "fetched": time.time(), "titles": titles}
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, ensure_ascii=False)
+        os.replace(tmp, path)
+    except OSError:  # pragma: no cover - the titles are a nicety
+        logger.debug("completeness: could not cache titles for %s", series_url)
+        with contextlib.suppress(OSError, UnboundLocalError):
+            os.unlink(tmp)
+
+
+def _cached_titles(series_url, ttl=_TITLES_TTL):
+    """The stored titles while they are younger than ttl, else None."""
+    try:
+        with open(_titles_file(series_url), encoding="utf-8") as handle:
+            payload = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(payload, dict) or payload.get("series_url") != series_url:
+        return None
+    fetched = payload.get("fetched")
+    titles = payload.get("titles")
+    if not isinstance(fetched, (int, float)) or not isinstance(titles, dict):
+        return None
+    if time.time() - fetched > ttl:
+        return None
+    return titles
+
+
+def _fetch_titles(series_url):
+    _pace()
+    series = resolve_provider(series_url).series_cls(url=series_url)
+    titles = {}
+    for season in series.seasons:
+        _collect_titles(titles, season.episodes)
+    return titles
+
+
+def episode_titles(series_url):
+    """{season: {episode: {"de", "en"}}} of one series, from disk or the site.
+
+    Read-only: loads the series and its season pages at most once per TTL. A
+    failed fetch raises and is not retried for _TITLES_RETRY seconds.
+    """
+    cached = _cached_titles(series_url)
+    if cached is not None:
+        return cached
+    with _titles_locks_guard:
+        lock = _titles_locks.setdefault(series_url, threading.Lock())
+    with lock:
+        cached = _cached_titles(series_url)  # another request may have loaded it
+        if cached is not None:
+            return cached
+        failed = _titles_failed.get(series_url)
+        if failed is not None and time.monotonic() - failed < _TITLES_RETRY:
+            raise RuntimeError("Loading the titles failed a moment ago")
+        try:
+            titles = _fetch_titles(series_url)
+        except Exception:
+            _titles_failed[series_url] = time.monotonic()
+            raise
+        _titles_failed.pop(series_url, None)
+        _store_titles(series_url, titles)
+        return titles
+
+
+def pick_title(entry, lang):
+    """The title in the UI language ("de" or other), else the other one."""
+    if not isinstance(entry, dict):
+        return None
+    first, second = ("de", "en") if lang == "de" else ("en", "de")
+    return entry.get(first) or entry.get(second) or None
 
 
 _EXTRA_URL = re.compile(r"/(?:filme/|staffel-0/)")

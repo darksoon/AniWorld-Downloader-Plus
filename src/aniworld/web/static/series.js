@@ -23,8 +23,13 @@
     picked: null, // Set of picked episode URLs, null until the first render
     matchOpen: false,
     checking: false,
-    progress: null
+    progress: null,
+    menuOpen: false,
+    titles: null, // {season: {episode: {de, en, title}}} once loaded, else null
+    titlesFor: null, // the series URL the titles were asked for
+    listOpen: null // Set of season keys open in the episode list
   };
+  const uiLang = window.UI_LANGUAGE === "de" ? "de" : "en";
 
   /* ===== Small helpers ===== */
   const escape = (value) => window.mfEscape(value);
@@ -98,6 +103,21 @@
   function seasonOrder(a, b) {
     const rank = (key) => (key === "films" ? 1e6 : key === "0" ? 1e5 : Number(key));
     return rank(a) - rank(b);
+  }
+
+  /* The episode title in the UI language (the endpoint picks it), or "" */
+  function titleOf(season, episode) {
+    const entry = view.titles && view.titles[season] && view.titles[season][String(episode)];
+    return (entry && entry.title) || "";
+  }
+
+  function titleOfUrl(url) {
+    const where = parseUrl(url);
+    return where ? titleOf(where.season, where.episode) : "";
+  }
+
+  function hasTitles() {
+    return Boolean(view.titles && Object.keys(view.titles).length);
   }
 
   const REASONS = {
@@ -183,15 +203,43 @@
         ) || keys[0] || null;
     }
     if (!view.picked) view.picked = new Set(row.missing_episodes || []);
+    if (!view.listOpen) view.listOpen = new Set(view.season ? [view.season] : []);
 
+    const focusKey = keyOf(document.activeElement);
     body.innerHTML =
-      renderHeader(row, data) +
+      renderHeader(row, data, seasons) +
       (view.matchOpen ? renderMatchBox(row) : "") +
       renderStrip(seasons, keys) +
-      `<div class="sv-panels">${renderMissing(row, data)}${renderHealth(row, data)}</div>`;
+      `<div class="sv-panels">${renderMissing(row, data)}${renderHealth(row, data)}</div>` +
+      renderEpisodeList(seasons, keys);
     const all = body.querySelector('[data-action="pick-all"]');
     if (all && !all.checked) all.indeterminate = pickedUrls().length > 0;
     if (view.matchOpen) wireMatch();
+    else if (focusKey) restoreFocus(focusKey);
+  }
+
+  /* A re-render replaces the DOM: find the same control again afterwards */
+  function keyOf(el) {
+    if (!el || !body.contains(el)) return null;
+    const target = el.closest("[data-action], summary[data-season]");
+    if (!target) return null;
+    return {
+      action: target.dataset.action || "",
+      season: target.dataset.season || "",
+      url: target.dataset.url || "",
+      file: target.dataset.file || ""
+    };
+  }
+
+  function restoreFocus(key) {
+    const found = [...body.querySelectorAll("[data-action], summary[data-season]")].find(
+      (el) =>
+        (el.dataset.action || "") === key.action &&
+        (el.dataset.season || "") === key.season &&
+        (el.dataset.url || "") === key.url &&
+        (el.dataset.file || "") === key.file
+    );
+    if (found) found.focus({ preventScroll: true });
   }
 
   function ring(percent) {
@@ -237,7 +285,7 @@
       </button>`;
   }
 
-  function renderHeader(row, data) {
+  function renderHeader(row, data, seasons) {
     const title = row.matched_title || row.folder;
     const ignored = (row.ignored_episodes || []).length;
     const matched = Boolean(row.series_url);
@@ -354,6 +402,7 @@
           <div class="sv-title-row">
             <h1 class="sv-title">${escape(title)}</h1>
             <span class="status-pill ${STATUS_CLASS[row.status] || "status-queued"}">${escape(statusLabel(row.status))}</span>
+            ${renderMenu(row, data, seasons)}
           </div>
           <p class="sv-sub">${sub.join('<span class="sv-dot" aria-hidden="true">·</span>')}</p>
           ${matchedLine}
@@ -362,6 +411,143 @@
         <div class="sv-actions">${actions.join("")}</div>
       </header>`;
   }
+
+  /* ===== The "..." menu of the header ===== */
+  function seasonMissing(seasons) {
+    const current = seasons && view.season ? seasons.get(view.season) : null;
+    if (!current) return [];
+    return [...current.values()]
+      .filter((entry) => (entry.state === "missing" || entry.state === "extra") && entry.url)
+      .map((entry) => entry.url);
+  }
+
+  function renderMenu(row, data, seasons) {
+    const matched = Boolean(row.series_url);
+    const item = (action, icon, label, extra) =>
+      `<button type="button" class="sv-menu-item" role="menuitem" tabindex="-1" data-action="${action}" ${extra || ""}>
+          <i class="fa-solid ${icon}" aria-hidden="true"></i><span>${escape(label)}</span></button>`;
+    const groups = [];
+    const site = [];
+    if (matched) {
+      const href = window.mfSafeUrl(row.series_url);
+      if (href) {
+        site.push(
+          `<a class="sv-menu-item" role="menuitem" tabindex="-1" data-action="open-site" href="${escape(href)}"
+              target="_blank" rel="noopener noreferrer">
+            <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i><span>${escape(
+              fill(t("series.menu_open_site", "Open on {site}"), { site: siteName(row.site) })
+            )}</span></a>`
+        );
+      }
+      site.push(item("copy-link", "fa-link", t("series.menu_copy_link", "Copy series link")));
+    }
+    if (data.folder_path) site.push(item("copy-path", "fa-folder-open", t("series.menu_copy_path", "Copy folder path")));
+    if (site.length) groups.push(site);
+
+    const match = [
+      item(
+        "match-open",
+        "fa-magnifying-glass",
+        matched ? t("series.menu_rematch", "Match to another series") : t("series.match", "Match manually")
+      )
+    ];
+    if (row.manual) match.push(item("match-clear", "fa-link-slash", t("series.menu_match_clear", "Clear manual match")));
+    groups.push(match);
+
+    const episodes = [];
+    const missing = seasonMissing(seasons);
+    if (missing.length) {
+      episodes.push(
+        item(
+          "ignore-season",
+          "fa-ban",
+          fill(t("series.menu_ignore_season", "Ignore missing of {season} ({n})"), {
+            season: seasonName(view.season),
+            n: missing.length
+          })
+        )
+      );
+    }
+    const ignored = (row.ignored_episodes || []).length;
+    if (ignored) {
+      episodes.push(
+        item("unignore-all", "fa-eye", fill(t("series.menu_unignore_all", "Show all ignored again ({n})"), { n: ignored }))
+      );
+    }
+    episodes.push(
+      item("check", "fa-rotate", t("series.recheck", "Check library"), view.checking ? 'aria-disabled="true" disabled' : "")
+    );
+    groups.push(episodes);
+
+    return `<div class="sv-menu-wrap">
+        <button type="button" class="sv-menu-btn" id="svMenuBtn" data-action="menu" aria-haspopup="menu"
+          aria-expanded="${view.menuOpen}" aria-controls="svMenu" aria-label="${escape(t("series.menu", "More actions"))}"
+          title="${escape(t("series.menu", "More actions"))}">
+          <i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
+        <div class="sv-menu" id="svMenu" role="menu" aria-labelledby="svMenuBtn" ${view.menuOpen ? "" : "hidden"}>
+          ${groups.map((group) => group.join("")).join('<div class="sv-menu-sep" role="separator"></div>')}
+        </div>
+      </div>`;
+  }
+
+  function menuItems() {
+    return [...body.querySelectorAll("#svMenu .sv-menu-item:not([disabled])")];
+  }
+
+  function openMenu(focusLast) {
+    view.menuOpen = true;
+    const menu = document.getElementById("svMenu");
+    const btn = document.getElementById("svMenuBtn");
+    if (!menu || !btn) return;
+    menu.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    const items = menuItems();
+    const target = focusLast ? items[items.length - 1] : items[0];
+    if (target) target.focus();
+  }
+
+  function closeMenu(returnFocus) {
+    if (!view.menuOpen) return;
+    view.menuOpen = false;
+    const menu = document.getElementById("svMenu");
+    const btn = document.getElementById("svMenuBtn");
+    if (menu) menu.hidden = true;
+    if (btn) {
+      btn.setAttribute("aria-expanded", "false");
+      if (returnFocus) btn.focus();
+    }
+  }
+
+  document.addEventListener("click", (event) => {
+    if (view.menuOpen && !event.target.closest(".sv-menu-wrap")) closeMenu(false);
+  });
+
+  body.addEventListener("keydown", (event) => {
+    const btn = event.target.closest("#svMenuBtn");
+    if (btn && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+      event.preventDefault();
+      openMenu(event.key === "ArrowUp");
+      return;
+    }
+    if (!view.menuOpen || !event.target.closest(".sv-menu-wrap")) return;
+    const items = menuItems();
+    const index = items.indexOf(document.activeElement);
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeMenu(true);
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      const next = items[(index + step + items.length) % items.length];
+      if (next) next.focus();
+    } else if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      const next = event.key === "Home" ? items[0] : items[items.length - 1];
+      if (next) next.focus();
+    } else if (event.key === "Tab") {
+      closeMenu(false);
+    }
+  });
 
   function renderStrip(seasons, keys) {
     if (!keys.length) {
@@ -392,11 +578,13 @@
         if (entry.problem && entry.problem.kind === "broken") {
           hint += ` – ${(REASONS[entry.problem.reason] || (() => entry.problem.reason))()}`;
         }
-        return `<li class="sv-tile is-${entry.state}" title="${escape(`${code}: ${hint}`)}">
+        const name = titleOf(view.season, number);
+        const full = name ? `${code} · ${name}: ${hint}` : `${code}: ${hint}`;
+        return `<li class="sv-tile is-${entry.state}" title="${escape(full)}">
             <span class="sv-tile-code">${escape(code)}</span>
             <i class="${info.regular ? "fa-regular" : "fa-solid"} ${info.icon}" aria-hidden="true"></i>
             <span class="sv-tile-label">${escape(info.label())}</span>
-            <span class="sv-sr">${escape(hint)}</span>
+            <span class="sv-sr">${escape(name ? `${name}: ${hint}` : hint)}</span>
           </li>`;
       })
       .join("");
@@ -420,9 +608,9 @@
 
   function statusChip(state) {
     const info = STATES[state];
-    return `<span class="sv-chip is-${state}"><i class="${info.regular ? "fa-regular" : "fa-solid"} ${info.icon}" aria-hidden="true"></i>${escape(
+    return `<span class="sv-chip is-${state}"><i class="${info.regular ? "fa-regular" : "fa-solid"} ${info.icon}" aria-hidden="true"></i><span class="sv-chip-text">${escape(
       info.label()
-    )}</span>`;
+    )}</span></span>`;
   }
 
   function renderMissing(row, data) {
@@ -447,6 +635,7 @@
       intro = t("series.missing_none", "Nothing is missing.");
     }
 
+    const withTitles = hasTitles();
     const line = (url, kind) => {
       const selectable = kind === "missing" || kind === "extra";
       const reasons = {
@@ -460,9 +649,11 @@
         ? `<input type="checkbox" data-action="pick" data-url="${escape(url)}" ${picked.has(url) ? "checked" : ""}
             aria-label="${escape(fill(t("series.pick_one", "Pick {ep}"), { ep: label }))}" />`
         : "";
+      const name = titleOfUrl(url);
       return `<tr class="${selectable ? "" : "is-info"}">
           <td class="sv-col-box">${box}</td>
           <td class="sv-col-ep">${escape(label)}</td>
+          ${withTitles ? `<td class="sv-col-title" title="${escape(name)}">${escape(name)}</td>` : ""}
           <td>${statusChip(kind)}</td>
           <td class="sv-col-reason">${escape(reasons[kind])}</td>
         </tr>`;
@@ -485,6 +676,7 @@
                 : ""
             }</th>
             <th>${escape(t("series.col_episode", "Episode"))}</th>
+            ${withTitles ? `<th class="sv-col-title">${escape(t("series.col_title", "Title"))}</th>` : ""}
             <th>${escape(t("series.col_status", "Status"))}</th>
             <th class="sv-col-reason">${escape(t("series.col_reason", "Reason"))}</th>
           </tr></thead>
@@ -610,6 +802,61 @@
       </section>`;
   }
 
+  /* ===== Episode list: one collapsible block per season ===== */
+  function renderEpisodeList(seasons, keys) {
+    if (!keys.length) return "";
+    const blocks = keys
+      .map((key) => {
+        const entries = [...seasons.get(key).entries()].sort((a, b) => a[0] - b[0]);
+        const have = entries.filter(([, e]) => ["present", "broken", "duplicate"].includes(e.state)).length;
+        const items = entries
+          .map(([number, entry]) => {
+            const name = titleOf(key, number);
+            const label =
+              key === "films"
+                ? t("library.film_n", "Film {n}").replace("{n}", number)
+                : fill(t("series.episode_n", "Episode {n}"), { n: number });
+            return `<li class="sv-ep is-${entry.state}">
+                <span class="sv-ep-num" aria-hidden="true">${escape(String(number).padStart(2, "0"))}</span>
+                <span class="sv-ep-main">
+                  <span class="sv-ep-label">${escape(label)}</span>
+                  ${name ? `<span class="sv-ep-title" title="${escape(name)}">${escape(name)}</span>` : ""}
+                </span>
+                ${statusChip(entry.state)}
+              </li>`;
+          })
+          .join("");
+        const open = view.listOpen.has(key);
+        return `<details class="sv-eplist-season" data-season="${escape(key)}" ${open ? "open" : ""}>
+            <summary data-season="${escape(key)}">
+              <i class="fa-solid fa-chevron-right sv-eplist-caret" aria-hidden="true"></i>
+              <span class="sv-eplist-name">${escape(seasonName(key))}</span>
+              <span class="sv-eplist-count">${escape(
+                fill(t("series.season_have", "{have} of {total} episodes"), { have, total: entries.length })
+              )}</span>
+            </summary>
+            <ol class="sv-eplist-items">${items}</ol>
+          </details>`;
+      })
+      .join("");
+    return `<section class="sv-card sv-eplist" aria-label="${escape(t("series.episode_list", "Episode list"))}">
+        <h2><i class="fa-solid fa-list-ol" aria-hidden="true"></i> ${escape(t("series.episode_list", "Episode list"))}</h2>
+        ${blocks}
+      </section>`;
+  }
+
+  // "toggle" does not bubble: listen in the capture phase
+  body.addEventListener(
+    "toggle",
+    (event) => {
+      const details = event.target;
+      if (!details.matches || !details.matches("details.sv-eplist-season") || !view.listOpen) return;
+      if (details.open) view.listOpen.add(details.dataset.season);
+      else view.listOpen.delete(details.dataset.season);
+    },
+    true
+  );
+
   /* ===== Manual match (same search as the library check panel) ===== */
   function renderMatchBox(row) {
     const sto = row.site === "sto";
@@ -720,6 +967,36 @@
       pollCheck();
     }
     render();
+    loadTitles();
+  }
+
+  /* Titles come after the page: the first visit may have to load the season pages */
+  async function loadTitles() {
+    const row = view.data && view.data.row;
+    const url = row && row.series_url;
+    if (!url) {
+      view.titles = null;
+      view.titlesFor = null;
+      return;
+    }
+    if (view.titlesFor === url) return;
+    view.titlesFor = url;
+    let found;
+    try {
+      found = await apiFetch(
+        `/api/library/series/titles?folder=${encodeURIComponent(folder)}&where=${encodeURIComponent(
+          where
+        )}&lang=${uiLang}`,
+        { timeoutMs: 90000 }
+      );
+    } catch {
+      return; // no titles, the page works without them
+    }
+    if (!view.data || !view.data.row || view.data.row.series_url !== url) return;
+    view.titles = found && typeof found.titles === "object" ? found.titles : null;
+    if (!hasTitles()) return;
+    // Do not pull an open search box or menu out from under the user
+    if (!view.matchOpen && !view.menuOpen) render();
   }
 
   async function pollCheck() {
@@ -780,11 +1057,50 @@
   });
 
   body.addEventListener("click", async (event) => {
+    if (event.target.closest('a[data-action="open-site"]')) {
+      closeMenu(false); // the link itself opens the site in a new tab
+      return;
+    }
     const el = event.target.closest("button[data-action]");
     if (!el || !view.data) return;
     const action = el.dataset.action;
     const row = view.data.row;
 
+    if (action === "menu") {
+      if (view.menuOpen) closeMenu(false);
+      else openMenu(false);
+      return;
+    }
+    if (el.closest("#svMenu")) closeMenu(false);
+    if (action === "copy-link" || action === "copy-path") {
+      const text = action === "copy-link" ? row.series_url : view.data.folder_path;
+      copyText(text).then(
+        () =>
+          showToast(
+            action === "copy-link"
+              ? t("series.copied_link", "Series link copied")
+              : t("series.copied_path", "Folder path copied")
+          ),
+        () => window.prompt(t("series.copy_prompt", "Copy:"), text)
+      );
+      return;
+    }
+    if (action === "ignore-season") {
+      const seasons = buildSeasons(view.data);
+      const urls = seasonMissing(seasons);
+      if (!urls.length) return;
+      const question = fill(t("series.ignore_season_confirm", "Ignore the {n} missing episodes of {season}?"), {
+        n: urls.length,
+        season: seasonName(view.season)
+      });
+      if (!window.confirm(question)) return;
+    }
+    if (action === "unignore-all") {
+      const question = fill(t("series.unignore_all_confirm", "Show all {n} ignored episodes again?"), {
+        n: (row.ignored_episodes || []).length
+      });
+      if (!window.confirm(question)) return;
+    }
     if (action === "season") {
       view.season = el.dataset.season;
       render();
@@ -867,9 +1183,16 @@
                   ? t("library.queue_uptodate", "Already complete, the list was updated")
                   : t("library.queue_nothing", "Nothing to queue"))
         );
-      } else if (action === "ignore-picked" || action === "unignore") {
-        const ignore = action === "ignore-picked";
-        const episodes = ignore ? pickedUrls() : [el.dataset.url];
+      } else if (["ignore-picked", "unignore", "ignore-season", "unignore-all"].includes(action)) {
+        const ignore = action === "ignore-picked" || action === "ignore-season";
+        const episodes =
+          action === "ignore-picked"
+            ? pickedUrls()
+            : action === "ignore-season"
+              ? seasonMissing(buildSeasons(view.data))
+              : action === "unignore-all"
+                ? [...(row.ignored_episodes || [])]
+                : [el.dataset.url];
         await apiSend("/api/library/check/ignore", "POST", {
           folder: row.folder,
           where: row.where || "",

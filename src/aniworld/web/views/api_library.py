@@ -24,6 +24,7 @@ def register(bp):
     )
     bp.add_url_rule("/library/check/status", view_func=library_check_status)
     bp.add_url_rule("/library/series", view_func=library_series)
+    bp.add_url_rule("/library/series/titles", view_func=library_series_titles)
     bp.add_url_rule(
         "/library/cache/clear", view_func=library_cache_clear, methods=["POST"]
     )
@@ -227,7 +228,7 @@ def library_series():
     from .. import db, paths
     from ..media import episode_files_in_folder
 
-    present, waiting, unreleased, poster = [], [], [], None
+    present, waiting, unreleased, poster, folder_path = [], [], [], None, None
     for path, label, path_id in completeness._title_folders(paths.download_roots()):
         if path.name != folder or (label or "") != where:
             continue
@@ -236,6 +237,7 @@ def library_series():
         except OSError:
             have = {}
         present = sorted([season, episode] for season, episode in have)
+        folder_path = str(path)
         params = {"folder": folder}
         if path_id is not None:
             params["path_id"] = path_id
@@ -261,6 +263,7 @@ def library_series():
             "waiting_episodes": waiting,
             "unreleased_episodes": unreleased,
             "poster": poster,
+            "folder_path": folder_path,
             "repairs": [
                 r
                 for r in completeness.pending_repairs()
@@ -269,6 +272,44 @@ def library_series():
             "running": completeness.is_running(),
         }
     )
+
+
+def library_series_titles():
+    """Homelab: the episode titles of one report row's series. Read-only.
+
+    {"titles": {season: {episode: {"de", "en", "title"}}}}, where ``title`` is
+    the one in the UI language (``lang``), else the other. Kept on disk per
+    series for a week, so only the first visit loads the season pages. When
+    loading fails the page just shows no titles.
+    """
+    _guard()
+    folder = request.args.get("folder", "").strip()
+    where = request.args.get("where", "").strip()
+    lang = "de" if request.args.get("lang", "").strip().lower() == "de" else "en"
+    if not folder:
+        return jsonify({"error": "folder is required"}), 400
+    row = completeness._report_row(folder, where)
+    series_url = (row or {}).get("series_url")
+    if not series_url:
+        return jsonify({"titles": {}})
+    try:
+        raw = completeness.episode_titles(series_url)
+    except Exception as exc:  # network or parser trouble: the page goes on without
+        logger.info("Episode titles for %s failed: %s", series_url, exc)
+        return jsonify({"titles": {}, "error": "Could not load the titles"}), 502
+    titles = {}
+    for season, episodes in raw.items():
+        if not isinstance(episodes, dict):
+            continue
+        for number, entry in episodes.items():
+            title = completeness.pick_title(entry, lang)
+            if title:
+                titles.setdefault(str(season), {})[str(number)] = {
+                    "de": entry.get("de"),
+                    "en": entry.get("en"),
+                    "title": title,
+                }
+    return jsonify({"titles": titles})
 
 
 def library_cache_clear():
