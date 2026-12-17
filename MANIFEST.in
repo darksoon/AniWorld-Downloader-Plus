@@ -5,6 +5,6 @@ include src/aniworld/aniskip/scripts/autostart.lua
 include src/aniworld/ascii/ASCII.txt
 include src/aniworld/browsers.jsonl
 
-recursive-include src/aniworld/web/static *.css *.ico *.js *.png *.svg *.webp
+recursive-include src/aniworld/web/static *.css *.ico *.js *.png *.svg *.webp *.webmanifest
 include src/aniworld/web/static/flags/LICENSE.txt
 recursive-include src/aniworld/web/templates *.html
