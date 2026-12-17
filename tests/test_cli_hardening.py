@@ -651,3 +651,69 @@ def test_declined_confirmation_is_exit_2_and_json(monkeypatch):
     }
     code, _, err = _run(["queue", "cancel", "3"], transport)
     assert code == 2 and "Nothing cancelled." in err
+
+
+# ---------------------------------------------------------------------------
+# Read-only commands leave the config folder alone
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["config", "path"],
+        ["config", "show"],
+        ["config", "get", "language"],
+        ["doctor", "--offline", "--server", "http://127.0.0.1:9"],
+        ["search", "x", "--site", "not-a-site"],
+    ],
+)
+def test_read_only_commands_create_no_env(tmp_path, argv):
+    import os
+    import subprocess
+    import sys
+
+    home = tmp_path / "home"
+    home.mkdir()
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(("ANIWORLD_", "HTTP", "http", "NO_PROXY", "no_proxy"))
+    }
+    env["HOME"] = str(home)
+    env["ANIWORLD_INSTALL_FOLDER"] = str(home / ".aniworld")
+    result = subprocess.run(
+        [sys.executable, "-m", "aniworld", *argv],
+        env=env,
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert result.returncode in (0, 1, 2, 3), result.stderr
+    assert "Traceback" not in result.stderr
+    folder = home / ".aniworld"
+    assert not (folder / ".env").exists()
+    assert not (folder / ".env.lock").exists()
+
+
+def test_config_set_still_creates_the_env(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    home = tmp_path / "home"
+    home.mkdir()
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ANIWORLD_")}
+    env["HOME"] = str(home)
+    env["ANIWORLD_INSTALL_FOLDER"] = str(home / ".aniworld")
+    result = subprocess.run(
+        [sys.executable, "-m", "aniworld", "config", "set", "language", "German Sub"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    text = (home / ".aniworld" / ".env").read_text()
+    assert "ANIWORLD_LANGUAGE='German Sub'" in text

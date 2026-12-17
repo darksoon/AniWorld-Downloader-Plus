@@ -45,7 +45,7 @@ def register(add, common):
     p.add_argument(
         "--force", action="store_true", help="also keys the template does not know"
     )
-    p.set_defaults(handler=cmd_set)
+    p.set_defaults(handler=cmd_set, writes_env=True)
 
 
 def mask(key, value, reveal=False, *, unicode=True):

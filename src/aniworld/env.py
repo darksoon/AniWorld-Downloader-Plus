@@ -49,6 +49,18 @@ def _env_lines(text: str) -> list[str]:
 
 _thread_locks = {}
 _thread_locks_guard = threading.Lock()
+# Read-only commands (doctor, config show, search) set this before config is
+# imported: the .env is then read and merged in memory, nothing is written.
+_read_only = {"on": False}
+
+
+def set_read_only(on: bool = True) -> None:
+    """Load settings without creating or rewriting the .env (or its lock)."""
+    _read_only["on"] = bool(on)
+
+
+def is_read_only() -> bool:
+    return _read_only["on"]
 
 
 def _thread_lock(path: Path):
@@ -248,6 +260,11 @@ def initialize_app_env(example_path: Path, default_dir: Path) -> Path:
     app_dir = resolve_app_dir(default_dir)
 
     env_path = app_dir / ".env"
+    if is_read_only():
+        if not env_path.exists() and default_env_path.exists():
+            env_path = default_env_path
+        _load_merged(example_path, env_path)
+        return app_dir
     if (
         env_path != default_env_path
         and not env_path.exists()
@@ -258,6 +275,20 @@ def initialize_app_env(example_path: Path, default_dir: Path) -> Path:
 
     merge_env(example_path, env_path)
     return app_dir
+
+
+def _load_merged(example_path: Path, env_path: Path):
+    """What merge_env would load, without touching the file."""
+    try:
+        current = _read_env_file(env_path) if env_path.exists() else ""
+    except OSError:
+        current = ""
+    example_path = Path(example_path)
+    if example_path.exists():
+        text = _merged_env_text(example_path.read_text(encoding="utf-8"), current)
+    else:
+        text = current
+    load_dotenv(stream=StringIO(text))
 
 
 def merge_env(example_path: Path, env_path: Path):

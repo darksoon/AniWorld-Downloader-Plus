@@ -289,6 +289,18 @@ def run(argv, *, output=None, client_factory=None) -> int:
         # Before the handler: a command that loads aniworld.config copies the
         # .env into the environment, which would hide where a value came from.
         ctx.connection  # noqa: B018
+    from ...env import is_read_only, set_read_only
+
+    # Only "config set" may create or rewrite the .env; everything else reads.
+    was_read_only = is_read_only()
+    set_read_only(not getattr(args, "writes_env", False))
+    try:
+        return _call(handler, ctx, out)
+    finally:
+        set_read_only(was_read_only)
+
+
+def _call(handler, ctx, out) -> int:
     try:
         code = handler(ctx)
     except KeyboardInterrupt:
