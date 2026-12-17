@@ -350,10 +350,63 @@ def test_storage_reports_used_and_total_of_the_download_target(
         "used_bytes": 425 * 1024**3,
         "free_bytes": 75 * 1024**3,
         "percent": 85.0,
+        "low": False,
     }
     # a target that does not exist yet is measured at its nearest parent
     assert seen == [tmp_path]
     assert "path" not in body["storage"]
+
+
+def test_storage_flags_low_space_with_the_min_free_setting(
+    client, fresh_storage, monkeypatch, tmp_path
+):
+    from collections import namedtuple
+
+    from aniworld.web import paths
+
+    usage = namedtuple("usage", "total used free")
+    monkeypatch.setattr(paths, "default_download_path", lambda: tmp_path)
+    monkeypatch.setattr(
+        api_notifications.shutil,
+        "disk_usage",
+        lambda path: usage(500 * 1024**3, 0, 20 * 1024**3),
+    )
+    monkeypatch.setenv("ANIWORLD_MIN_FREE_GB", "50")
+    assert client.get("/api/storage").get_json()["storage"]["low"] is True
+    api_notifications._storage_cache["at"] = 0.0
+    monkeypatch.setenv("ANIWORLD_MIN_FREE_GB", "10")
+    assert client.get("/api/storage").get_json()["storage"]["low"] is False
+    # 0 switches the guard off, so nothing is ever "low"
+    api_notifications._storage_cache["at"] = 0.0
+    monkeypatch.setenv("ANIWORLD_MIN_FREE_GB", "0")
+    assert client.get("/api/storage").get_json()["storage"]["low"] is False
+
+
+def test_storage_cache_follows_a_new_download_path(
+    client, fresh_storage, monkeypatch, tmp_path
+):
+    from collections import namedtuple
+
+    from aniworld.web import paths
+
+    usage = namedtuple("usage", "total used free")
+    first, second = tmp_path / "a", tmp_path / "b"
+    first.mkdir()
+    second.mkdir()
+    sizes = {str(first): 100 * 1024**3, str(second): 900 * 1024**3}
+    monkeypatch.setattr(
+        api_notifications.shutil,
+        "disk_usage",
+        lambda path: usage(sizes[str(path)], 0, 10 * 1024**3),
+    )
+    target = {"path": first}
+    monkeypatch.setattr(paths, "default_download_path", lambda: target["path"])
+    body = client.get("/api/storage").get_json()
+    assert body["storage"]["total_bytes"] == 100 * 1024**3
+    # a saved new path must not wait for the cache to run out
+    target["path"] = second
+    body = client.get("/api/storage").get_json()
+    assert body["storage"]["total_bytes"] == 900 * 1024**3
 
 
 def test_storage_is_none_when_the_disk_cannot_be_read(

@@ -110,6 +110,10 @@ every page in base.html. #}
     </p>
     <div class="captcha-screen-wrap cap-frame">
       <img id="captchaScreenshot" class="captcha-screen" alt="Captcha browser" draggable="false" />
+      <p class="cap-gone" id="captchaGone" role="status" hidden>
+        <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+        <span data-i18n="captcha.v3.gone">This captcha is no longer open – the episode was parked or continues on its own.</span>
+      </p>
     </div>
     <div class="cap-foot">
       <span class="cap-clock" id="captchaClock" hidden>
@@ -118,7 +122,7 @@ every page in base.html. #}
       </span>
       <div class="cap-actions">
         <button type="button" class="btn btn-ghost" id="captchaSkip"
-          title="Close the viewer. If nobody solves it in time, the episode is parked and the queue goes on."
+          title="Give up on this captcha now: the episode is parked and the queue goes on. You can solve it later from the queue."
           data-i18n-title="captcha.v3.skip_hint" data-i18n="captcha.v3.skip">Skip for now (park)</button>
         <button type="button" class="btn btn-primary" id="captchaDone" data-i18n="captcha.v3.done">Done</button>
       </div>

@@ -22,6 +22,7 @@ window.addTranslations("de", {
   "home.status.running": "{n} aktiv",
   "home.status.waiting": "{n} wartend",
   "home.status.attention": "{n} brauchen Aufmerksamkeit",
+  "home.status.attention_one": "1 braucht Aufmerksamkeit",
   "home.status.paused": "Downloads pausiert",
   "home.status.next_window": "Nächstes Download-Fenster {time}",
   "home.status.throttled": "Von der Seite gebremst",

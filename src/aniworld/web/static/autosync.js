@@ -10,6 +10,7 @@
 
   const exclusionsBody = el("exclusionsBody");
   const listBox = el("asList");
+  const listEmpty = el("asListEmpty");
   const panel = el("asPanel");
   let excludedUrls = new Set();
 
@@ -162,6 +163,23 @@
     renderReport(report);
   }
 
+  // What a poll has to change before anything is drawn again. Everything
+  // else on the page only ages ("5 min ago"), and that is updated in place:
+  // redrawing the list and the panel every few seconds took the keyboard
+  // focus away and made screen readers read them again.
+  let statusSig = null;
+
+  function signatureOf(data) {
+    return JSON.stringify([
+      data.running,
+      data.next_run,
+      data.last_run,
+      data.last_report,
+      data.schedule,
+      data.new_only
+    ]);
+  }
+
   async function load() {
     let data;
     try {
@@ -172,6 +190,13 @@
     }
     const wasRunning = status && status.running;
     status = data;
+    const sig = signatureOf(data);
+    if (sig === statusSig) {
+      refreshTimes();
+      schedule(data.running);
+      return;
+    }
+    statusSig = sig;
     renderStatus(data);
     // a run just finished: its results belong in the list
     if (wasRunning && !data.running) loadSeries();
@@ -180,12 +205,34 @@
     schedule(data.running);
   }
 
+  /* Only the texts that depend on the clock, no markup is replaced */
+  function refreshTimes() {
+    if (status) {
+      const next = el("nextRun");
+      if (!status.running) next.textContent = shortWhen(status.next_run);
+      if (status.last_run) {
+        el("lastRun").textContent = t("autosync.v3.last_run_ago", "Last run {when}", { when: ago(status.last_run) });
+      }
+    }
+    document.querySelectorAll("[data-ago]").forEach((node) => {
+      node.textContent = ago(node.dataset.ago);
+    });
+    document.querySelectorAll("[data-next-compact]").forEach((node) => {
+      node.textContent = shortWhen(node.dataset.nextCompact, true);
+    });
+    const checked = document.querySelector("[data-checked-at]");
+    if (checked) {
+      checked.textContent = t("autosync.v3.checked_at", "Checked {when}", { when: ago(checked.dataset.checkedAt) });
+    }
+    if (previewAt) el("previewWhen").textContent = ago(previewAt);
+  }
+
   /* ===== The followed series ===== */
   async function loadSeries() {
     try {
       seriesData = await apiFetch("/api/autosync/series");
     } catch (error) {
-      listBox.innerHTML = `<div class="empty-state">${esc(error.message)}</div>`;
+      showListMessage(esc(error.message));
       return;
     }
     const rows = seriesData.series || [];
@@ -202,12 +249,21 @@
     return (seriesData.series || []).find((row) => keyOf(row) === selectedKey) || null;
   }
 
+  // a span: it also sits inside the row's <button>, where a div is not allowed
   function posterMarkup(row, cls) {
     const initial = esc(String(row.title || "?").trim().charAt(0).toUpperCase());
     const img = row.poster
       ? `<img src="${esc(row.poster)}" alt="" loading="lazy" decoding="async" onerror="this.remove()" />`
       : "";
-    return `<div class="${cls}" aria-hidden="true"><span>${initial}</span>${img}</div>`;
+    return `<span class="${cls}" aria-hidden="true"><span>${initial}</span>${img}</span>`;
+  }
+
+  // the empty / error text sits beside the list (a role=list holds only listitems)
+  function showListMessage(html) {
+    listEmpty.innerHTML = html;
+    listEmpty.hidden = false;
+    listBox.hidden = true;
+    listBox.innerHTML = "";
   }
 
   function siteLabel(row) {
@@ -250,14 +306,21 @@
       : "";
 
     if (!rows.length) {
-      listBox.innerHTML = `<div class="empty-state">${esc(
+      showListMessage(`${esc(
         seriesData.check_running
           ? t("autosync.v3.check_running", "The library check is running. The list fills in when it is done.")
           : t("autosync.v3.no_series", "No series yet. Run the library check so Auto-Sync knows which series you have.")
-      )} <a href="/library">${esc(t("nav.library", "Library"))}</a></div>`;
+      )} <a href="/library">${esc(t("nav.library", "Library"))}</a>`);
       el("asListFoot").textContent = "";
       return;
     }
+    listEmpty.hidden = true;
+    listBox.hidden = false;
+
+    // keep the keyboard focus on the same control after the redraw
+    const active = document.activeElement;
+    const focusPick = active && listBox.contains(active) ? active.dataset.pick : undefined;
+    const focusCloud = active && listBox.contains(active) ? active.dataset.cloud : undefined;
 
     const running = status && status.running;
     const nextText = running ? t("autosync.running", "Running...") : shortWhen(status && status.next_run, true);
@@ -269,7 +332,11 @@
         // the state first: on a phone the end of this line gets cut
         const sub = [
           row.missing
-            ? `<span class="as-warn">${esc(t("autosync.v3.missing_n", "{n} missing", { n: row.missing }))}</span>`
+            ? `<span class="as-warn">${esc(
+              row.missing === 1
+                ? t("autosync.v3.missing_n_one", "1 missing")
+                : t("autosync.v3.missing_n", "{n} missing", { n: row.missing })
+            )}</span>`
             : esc(t("autosync.v3.complete", "complete")),
           esc(siteLabel(row))
         ];
@@ -286,11 +353,13 @@
             </span>
             <span class="as-row-col as-row-col-checked">
               <span class="as-col-label">${esc(t("autosync.v3.last_checked", "Last checked"))}</span>
-              <span class="as-col-value" title="${esc(formatTime(seriesData.checked_at))}">${esc(checked)}</span>
+              <span class="as-col-value" title="${esc(formatTime(seriesData.checked_at))}"
+                ${seriesData.checked_at ? `data-ago="${esc(seriesData.checked_at)}"` : ""}>${esc(checked)}</span>
             </span>
             <span class="as-row-col">
               <span class="as-col-label">${esc(t("autosync.next_run", "Next run"))}</span>
-              <span class="as-col-value ${row.autosync ? "as-time" : "as-muted"}">${esc(
+              <span class="as-col-value ${row.autosync ? "as-time" : "as-muted"}"
+                ${row.autosync && !running && status && status.next_run ? `data-next-compact="${esc(status.next_run)}"` : ""}>${esc(
                 row.autosync ? nextText : t("autosync.v3.manual", "Manual")
               )}</span>
             </span>
@@ -299,6 +368,12 @@
         </div>`;
       })
       .join("");
+    if (focusPick !== undefined || focusCloud !== undefined) {
+      const again = [...listBox.querySelectorAll(focusPick !== undefined ? "[data-pick]" : "[data-cloud]")].find(
+        (node) => (focusPick !== undefined ? node.dataset.pick === focusPick : node.dataset.cloud === focusCloud)
+      );
+      if (again) again.focus();
+    }
     el("asListFoot").textContent = t(
       "autosync.v3.list_foot",
       "\"Last checked\" is the last library check. The cloud switches Auto-Sync on or off per series."
@@ -422,15 +497,19 @@
     }
     const hit = previewRowFor(row);
     const when = previewAt
-      ? `<p class="as-panel-note">${esc(t("autosync.v3.checked_at", "Checked {when}", { when: ago(previewAt) }))}
+      ? `<p class="as-panel-note"><span data-checked-at="${esc(previewAt)}">${esc(
+        t("autosync.v3.checked_at", "Checked {when}", { when: ago(previewAt) })
+      )}</span>
           <button type="button" class="as-linkbtn" data-action="preview">${esc(t("autosync.v3.check_again", "Check again"))}</button></p>`
       : "";
     if (hit && hit.status === "would-queue") {
       if (!titleCache.has(keyOf(row))) loadTitles(row);
       return `<div class="as-verdict is-go"><i class="fa-solid fa-download" aria-hidden="true"></i>
-        <div><strong>${t("autosync.v3.would_queue", "Would queue {n} episodes", {
-          n: `<span class="as-big">${esc(hit.episodes)}</span>`
-        })}</strong>
+        <div><strong>${(Number(hit.episodes) === 1
+          ? t("autosync.v3.would_queue_one", "Would queue {n} episode", { n: `<span class="as-big">1</span>` })
+          : t("autosync.v3.would_queue", "Would queue {n} episodes", {
+            n: `<span class="as-big">${esc(hit.episodes)}</span>`
+          }))}</strong>
         <span>${esc(hit.language || "")}</span></div></div>
         ${when}${episodeList(row, hit)}`;
     }
@@ -445,16 +524,30 @@
       <span>${esc(text)}</span></div></div>${when}`;
   }
 
+  /* The panel is drawn in two parts: the frame (poster, title, run button)
+     only when it changes, the verdict into its own live region, so a screen
+     reader announces the result of a check and nothing else. */
+  let panelSig = null;
+  let verdictHtml = null;
+
   function renderPanel() {
     const row = currentRow();
     if (!row) {
+      panelSig = null;
       panel.innerHTML = `<div class="empty-state">${esc(t("autosync.v3.pick", "Pick a series to see what the next run would queue."))}</div>`;
       return;
     }
-    const running = status && status.running;
-    const seriesUrl = `/series?folder=${encodeURIComponent(row.folder)}&where=${encodeURIComponent(row.where || "")}`;
-    const nextRun = status && status.next_run ? shortWhen(status.next_run) : "";
-    panel.innerHTML = `
+    const running = Boolean(status && status.running);
+    const nextRunRaw = (status && status.next_run) || "";
+    const sig = JSON.stringify([keyOf(row), row.title, row.folder, row.autosync, row.languages, row.poster, running, nextRunRaw]);
+    const verdictBox = el("asVerdict");
+    if (sig !== panelSig || !verdictBox) {
+      panelSig = sig;
+      const hadFocus = panel.contains(document.activeElement) ? document.activeElement.dataset.action : null;
+      const seriesUrl = `/series?folder=${encodeURIComponent(row.folder)}&where=${encodeURIComponent(row.where || "")}`;
+      const nextRun = nextRunRaw ? shortWhen(nextRunRaw) : "";
+      verdictHtml = verdict(row);
+      panel.innerHTML = `
       ${posterMarkup(row, "as-hero")}
       <h2 class="as-panel-title">${esc(row.title)}</h2>
       <div class="as-panel-meta">
@@ -466,12 +559,28 @@
       </div>
       <a class="as-panel-link" href="${esc(seriesUrl)}"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
         ${esc(t("autosync.v3.open_series", "Open series page"))}</a>
-      ${verdict(row)}
+      <div id="asVerdict" aria-live="polite">${verdictHtml}</div>
       <button type="button" class="btn btn-primary as-run" id="syncNowBtn" data-action="run" ${running ? "disabled" : ""}>
         <i class="fa-solid ${running ? "fa-spinner fa-spin" : "fa-play"}" aria-hidden="true"></i>
         ${esc(running ? t("autosync.running", "Running...") : t("autosync.v3.run_now", "Run now"))}</button>
       <p class="as-panel-foot">${esc(t("autosync.v3.run_hint", "Runs Auto-Sync for all followed series."))}
         ${nextRun ? esc(t("autosync.v3.also_runs", "Also runs by itself: {when}.", { when: nextRun })) : ""}</p>`;
+      if (hadFocus) {
+        const again = panel.querySelector(`[data-action="${hadFocus}"]`);
+        if (again && !again.disabled) again.focus();
+      }
+      return;
+    }
+    const html = verdict(row);
+    if (verdictHtml !== html) {
+      const hadFocus = verdictBox.contains(document.activeElement) ? document.activeElement.dataset.action : null;
+      verdictBox.innerHTML = html;
+      verdictHtml = html;
+      if (hadFocus) {
+        const again = verdictBox.querySelector(`[data-action="${hadFocus}"]`);
+        if (again) again.focus();
+      }
+    }
   }
 
   panel.addEventListener("click", (event) => {

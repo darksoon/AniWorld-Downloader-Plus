@@ -202,6 +202,8 @@
 /* ===== Cards ===== */
 .sv3-card {
   min-width: 0;
+  /* deep links (settings#api) scroll a card to the top: keep it clear of the top bar */
+  scroll-margin-top: calc(var(--topbar-height, 64px) + 12px);
   padding: 20px 22px;
   background: var(--bg-card);
   border: 1px solid var(--border);

@@ -2,6 +2,7 @@
 window.addTranslations("de", {
   "settings.v3.subtitle": "Lege fest, wie AniWorld-Downloader Plus für dich arbeitet.",
   "settings.v3.autosaved": "Änderungen werden sofort gespeichert",
+  "settings.v3.sections": "Einstellungsbereiche",
   "settings.v3.tab.general": "Allgemein",
   "settings.v3.tab.notifications": "Benachrichtigungen",
   "settings.v3.tab.advanced": "Erweitert",

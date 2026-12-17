@@ -100,3 +100,34 @@
     flex: 1;
   }
 }
+
+/* Opened on a captcha that is already over: a line instead of an empty frame */
+.cap-frame .captcha-screen[hidden] {
+  display: none;
+}
+
+.cap-gone {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 28px 20px;
+  color: var(--text-secondary);
+}
+
+.cap-gone[hidden] {
+  display: none;
+}
+
+.cap-gone i {
+  color: var(--v2-accent-light, #a78bfa);
+  font-size: 1.2rem;
+}
+
+.cap-actions .btn[hidden] {
+  display: none;
+}
+
+.cap-hint[hidden] {
+  display: none;
+}

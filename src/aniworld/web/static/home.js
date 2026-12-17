@@ -1167,30 +1167,50 @@
   }
 
   function sizeText(gb) {
-    return gb >= 1024
-      ? `${(gb / 1024).toFixed(1)} TB`
-      : `${gb >= 100 ? Math.round(gb) : gb.toFixed(1)} GB`;
+    return formatBytes(gb * 1024 ** 3);
   }
 
   // /api/health answers 503 when something needs a look, the body is still
-  // the same JSON, so it is read either way (apiFetch would throw on it)
+  // the same JSON, so it is read either way (apiFetch would throw on it).
+  // It measures every disk, which can hang on a dead network mount, so it
+  // gets its own deadline and the strip does not wait for it.
+  const HEALTH_TIMEOUT_MS = 8000;
   async function loadDisks() {
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS) : null;
     try {
-      const response = await fetch("/api/health");
+      const response = await fetch("/api/health", controller ? { signal: controller.signal } : undefined);
       const data = await response.json();
       return Array.isArray(data.disks) ? data.disks : [];
     } catch (e) {
       return [];
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
+  // queue numbers and the pause state come fast, the disks may not: the
+  // strip is drawn from the first two and the disks join when they arrive
+  let statusSeq = 0;
+  let lastDisks = [];
+
   async function loadStatus() {
     if (!statusBar) return;
-    const [counts, pause, disks] = await Promise.all([
+    const seq = ++statusSeq;
+    const disksPromise = loadDisks();
+    const [counts, pause] = await Promise.all([
       apiFetch("/api/queue/counts").then((d) => d.counts || null).catch(() => null),
-      apiFetch("/api/queue/pause").catch(() => null),
-      loadDisks()
+      apiFetch("/api/queue/pause").catch(() => null)
     ]);
+    if (seq !== statusSeq) return;
+    drawStatus(counts, pause, lastDisks);
+    const disks = await disksPromise;
+    if (seq !== statusSeq) return;
+    lastDisks = disks;
+    drawStatus(counts, pause, disks);
+  }
+
+  function drawStatus(counts, pause, disks) {
     if (!counts && !pause && !disks.length) {
       statusBar.hidden = true;
       return;
@@ -1206,7 +1226,11 @@
       queueBits.push(t("home.status.waiting", "{n} waiting").replace("{n}", counts.queued || 0));
       if (counts.failed) {
         tone = "warn";
-        queueBits.push(t("home.status.attention", "{n} need a look").replace("{n}", counts.failed));
+        queueBits.push(
+          counts.failed === 1
+            ? t("home.status.attention_one", "1 needs a look")
+            : t("home.status.attention", "{n} need a look").replace("{n}", counts.failed)
+        );
       }
       parts.push(`${t("home.status.queue", "Queue")}: ${queueBits.join(", ")}`);
     }

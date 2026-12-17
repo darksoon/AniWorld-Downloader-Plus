@@ -55,7 +55,8 @@
         <div class="as-list-actions">
           <a class="btn btn-ghost as-follow" href="{{ url_for('pages.index') }}"
             title="Auto-Sync follows every series in your library: download one to follow it"
-            data-i18n-title="autosync.v3.follow_hint">
+            data-i18n-title="autosync.v3.follow_hint"
+            aria-label="Follow series" data-i18n-aria="autosync.v3.follow">
             <i class="fa-solid fa-plus" aria-hidden="true"></i>
             <span data-i18n="autosync.v3.follow">Follow series</span>
           </a>
@@ -87,9 +88,10 @@
       </div>
 
 
-      <div class="as-list" id="asList" role="list">
-        <div class="empty-state" data-i18n="common.loading">Loading...</div>
-      </div>
+      {# Empty, loading and error texts live next to the list, not in it:
+         a role=list may only hold listitems #}
+      <div class="empty-state" id="asListEmpty" role="status" data-i18n="common.loading">Loading...</div>
+      <div class="as-list" id="asList" role="list" hidden></div>
       <p class="as-list-foot" id="asListFoot"></p>
       {# Only worth saying when the setting that solves it is off. #}
       {% if not lang_separation %}
@@ -108,7 +110,7 @@
       {% endif %}
     </section>
 
-    <aside class="as-panel" id="asPanel" aria-live="polite" aria-label="Selected series"
+    <aside class="as-panel" id="asPanel" aria-label="Selected series"
       data-i18n-aria="autosync.v3.selected">
       <div class="empty-state" data-i18n="autosync.v3.pick">Pick a series to see what the next run would queue.</div>
     </aside>

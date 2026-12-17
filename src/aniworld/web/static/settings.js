@@ -56,6 +56,39 @@
     window: "downloads"
   };
 
+  // The card an alias points at inside its tab (the id of its heading)
+  const ALIAS_CARDS = {
+    sites: "h-sites",
+    appearance: "h-appearance",
+    autosync: "h-autosync",
+    users: "h-users",
+    api: "h-api",
+    integrations: "h-webhook",
+    webhook: "h-webhook",
+    discord: "h-discord",
+    administration: "h-users",
+    window: "h-window"
+  };
+
+  // Scroll to the card and put the focus on its heading, so a link like
+  // settings#api lands on the API keys and not on the top of the tab
+  function revealCard(headingId) {
+    const heading = el(headingId);
+    if (!heading) return;
+    const card = heading.closest(".sv3-card") || heading;
+    if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+    const go = () => {
+      card.scrollIntoView({ block: "start" });
+      heading.focus({ preventScroll: true });
+    };
+    requestAnimationFrame(go);
+    // the cards above it fill in from the API and push it down; follow once
+    // more unless the user has moved on in the meantime
+    setTimeout(() => {
+      if (document.activeElement === heading) card.scrollIntoView({ block: "start" });
+    }, 600);
+  }
+
   function showSection(name, { focus = false } = {}) {
     const wanted = SECTION_ALIASES[name] || name;
     const known = navItems.some((item) => item.dataset.pane === wanted);
@@ -81,7 +114,11 @@
       }
     });
 
-    if (window.location.hash.slice(1) !== target) {
+    const alias = known && name !== target && ALIAS_CARDS[name];
+    if (alias) {
+      // the alias stays in the URL: a reload lands on the same card again
+      revealCard(alias);
+    } else if (window.location.hash.slice(1) !== target) {
       // replace, not push: the back button should leave the settings page
       history.replaceState(null, "", `#${target}`);
     }
@@ -182,8 +219,8 @@
     const low = data.min_free > 0 && data.free < data.min_free;
     line.classList.toggle("is-low", low);
     const parts = [
-      t("settings.v3.disk_free", "Free space: {size}", { size: formatSize(data.free) }),
-      t("settings.v3.disk_total", "Total: {size}", { size: formatSize(data.total) })
+      t("settings.v3.disk_free", "Free space: {size}", { size: formatBytes(data.free) }),
+      t("settings.v3.disk_total", "Total: {size}", { size: formatBytes(data.total) })
     ];
     line.innerHTML = parts.map((part) => `<span>${esc(part)}</span>`).join('<span aria-hidden="true">•</span>');
     if (low) {
@@ -192,7 +229,7 @@
       warn.textContent = t(
         "settings.v3.disk_low",
         "Below the {size} minimum, new downloads are refused",
-        { size: formatSize(data.min_free) }
+        { size: formatBytes(data.min_free) }
       );
       line.appendChild(warn);
     }
@@ -1339,13 +1376,7 @@ out vec4 fragColor;
   async function sendWindow(value) {
     try {
       windowState = await apiSend("/api/queue/pause", "POST", { window: value });
-      if (value) {
-        try {
-          localStorage.setItem(WINDOW_KEY, value);
-        } catch (error) {
-          /* nothing to remember it in */
-        }
-      }
+      if (value) rememberWindow(value);
       showToast(t("settings.saved", "Saved"));
     } catch (error) {
       showToast(`${t("settings.save_failed", "Could not save")}: ${error.message}`);
@@ -1363,8 +1394,29 @@ out vec4 fragColor;
     return `${from}-${to}`;
   }
 
-  windowEnabled.addEventListener("change", () => {
+  function rememberWindow(value) {
+    if (!/^\d{2}:\d{2}-\d{2}:\d{2}$/.test(value || "")) return;
+    try {
+      localStorage.setItem(WINDOW_KEY, value);
+    } catch (error) {
+      /* nothing to remember it in */
+    }
+  }
+
+  windowEnabled.addEventListener("change", async () => {
     if (!windowEnabled.checked) {
+      // Remember the window that is really active before it is cleared, so
+      // switching back on restores it. Asked fresh: the queue page may have
+      // changed it since this page loaded.
+      windowEnabled.disabled = true;
+      let current = windowState;
+      try {
+        current = await apiFetch("/api/queue/pause", { timeoutMs: 8000 });
+      } catch (error) {
+        /* the state from page load has to do */
+      }
+      rememberWindow(current && current.window);
+      windowEnabled.disabled = false;
       sendWindow("");
       return;
     }

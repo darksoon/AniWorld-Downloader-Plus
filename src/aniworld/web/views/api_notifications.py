@@ -461,44 +461,63 @@ def notifications():
 # Storage widget in the sidebar
 # ---------------------------------------------------------------------------
 _STORAGE_TTL = 60  # seconds; statvfs on a network share is not free
-_storage_cache = {"at": 0.0, "value": None}
+# keyed by the download path, so saving a new path shows the new disk at once
+_storage_cache = {"at": 0.0, "key": None, "value": None}
 
 
-def _storage_usage():
+def _storage_usage(target=None):
     """Used and total bytes of the disk the default download path lives on,
-    or None when that cannot be read (stale mount, missing drive)."""
+    or None when that cannot be read (stale mount, missing drive).
+
+    ``low`` uses the same ANIWORLD_MIN_FREE_GB minimum as the worker's disk
+    guard and /api/settings/disk-space, so every place agrees on "full"."""
     from .. import disk_guard, paths
 
+    if target is None:
+        target = paths.default_download_path()
     try:
-        usage = shutil.disk_usage(
-            disk_guard.existing_parent(paths.default_download_path())
-        )
+        usage = shutil.disk_usage(disk_guard.existing_parent(target))
     except OSError:
         return None
     if not usage.total:
         return None
     used = usage.total - usage.free
+    needed = disk_guard.min_free_bytes()
     return {
         "total_bytes": usage.total,
         "used_bytes": used,
         "free_bytes": usage.free,
         "percent": round(used / usage.total * 100, 1),
+        "low": bool(needed and usage.free < needed),
     }
 
 
 def storage():
     """GET /api/storage: how full the download target is. ``storage`` is None
     when it cannot be read; no path is given out."""
+    from .. import paths
+
     now = time.time()
+    try:
+        target = paths.default_download_path()
+        key = str(target)
+    except Exception as exc:
+        logger.debug("storage: no download path: %s", exc)
+        target, key = None, None
     with _system_lock:
-        if now - _storage_cache["at"] < _STORAGE_TTL:
+        if (
+            key is not None
+            and _storage_cache["key"] == key
+            and now - _storage_cache["at"] < _STORAGE_TTL
+        ):
             return jsonify({"storage": _storage_cache["value"]})
     try:
-        value = _storage_usage()
+        value = _storage_usage(target) if target is not None else None
     except Exception as exc:  # the sidebar must never break a page
         logger.debug("storage: check failed: %s", exc)
         value = None
     with _system_lock:
         _storage_cache["at"] = now
+        _storage_cache["key"] = key
         _storage_cache["value"] = value
     return jsonify({"storage": value})

@@ -170,19 +170,10 @@
      hidden while that is unknown (no answer yet, disk unreadable). */
   var STORAGE_INTERVAL = 5 * 60 * 1000;
 
+  // common.js loads after this file but before DOMContentLoaded
   function storageSize(bytes) {
-    var gb = bytes / Math.pow(1024, 3);
-    var value = gb >= 1000 ? gb / 1024 : gb;
-    var unit = gb >= 1000 ? "TB" : "GB";
-    var digits = value >= 100 ? 0 : 1;
-    try {
-      return value.toLocaleString(window.UI_LANGUAGE || undefined, {
-        minimumFractionDigits: digits,
-        maximumFractionDigits: digits
-      }) + " " + unit;
-    } catch (e) {
-      return value.toFixed(digits) + " " + unit;
-    }
+    if (typeof window.formatBytes === "function") return window.formatBytes(bytes);
+    return (bytes / Math.pow(1024, 3)).toFixed(1) + " GB";
   }
 
   function initStorage() {
@@ -216,7 +207,10 @@
       fill.style.width = percent + "%";
       bar.setAttribute("aria-valuenow", String(rounded));
       bar.setAttribute("aria-valuetext", text + ", " + rounded + " %");
-      box.dataset.level = percent >= 95 ? "bad" : percent >= 90 ? "warn" : "ok";
+      // "low" is the server's ANIWORLD_MIN_FREE_GB check, the same one that
+      // refuses downloads; 95 % stays as a fallback for older servers
+      var low = typeof info.low === "boolean" ? info.low : percent >= 95;
+      box.dataset.level = low ? "bad" : percent >= 90 ? "warn" : "ok";
       box.title = t("shell.storage.free", "{free} free", { free: storageSize(info.free_bytes) });
       box.hidden = false;
     }

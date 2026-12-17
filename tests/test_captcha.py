@@ -1689,3 +1689,37 @@ def test_solve_captcha_page_waits_for_the_main_document(
     assert captcha.solve_captcha_page(page.url) == "<html>player</html>"
     page.content.assert_called_once_with()
     handle.close.assert_called_once()
+
+
+def test_skipping_in_the_viewer_ends_the_wait_with_a_parkable_timeout(
+    browser, monkeypatch
+):
+    """The queue viewer's "Skip for now" ends the wait at once. The error reads
+    like a player timeout, which is what the worker parks an episode on."""
+    from aniworld.web import worker
+
+    handle, page = browser
+    monkeypatch.setattr(captcha._local, "queue_id", 42)
+    monkeypatch.setattr(captcha, "_on_captcha_start", Mock())
+    monkeypatch.setattr(captcha, "_on_captcha_end", Mock())
+    monkeypatch.setattr(captcha, "_is_captcha_page_dom", lambda page: True)
+    solver = Mock()
+    solver.ready_to_submit.return_value = False
+    monkeypatch.setattr(captcha, "_ChallengeSolver", lambda **_: solver)
+    sessions = []
+
+    def navigate(*args, **kwargs):
+        session = captcha._active_sessions[42]
+        sessions.append(session)
+        session.abandon()
+
+    page.goto.side_effect = navigate
+    page.screenshot.return_value = b"jpeg"
+    with pytest.raises(PlayerVerificationTimeout) as caught:
+        # a long timeout: only the skip can end it within the test
+        captcha._solve(SOURCE, timeout=3600)
+    assert worker._captcha_unsolved(caught.value)
+    assert sessions[0].done
+    assert 42 not in captcha._active_sessions
+    page.wait_for_timeout.assert_not_called()
+    handle.close.assert_called_once()
