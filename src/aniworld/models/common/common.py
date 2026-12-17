@@ -474,7 +474,7 @@ def _resolve_stream_url_with_fallback(self, action_name):
             _set_selected_provider(self, provider_name)
             _reset_provider_resolution_cache(self)
             return self.stream_url, provider_name
-        except PlayerVerificationTimeout:
+        except (PlayerVerificationTimeout, DownloadCancelled):
             raise
         except Exception as exc:
             provider_errors[provider_name] = exc
