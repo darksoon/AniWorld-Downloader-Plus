@@ -34,26 +34,51 @@
   }
 
   /* ===== Sections =====
-     One pane at a time. The sidebar drives it and the URL carries it, so a
+     One pane at a time. The tab row drives it and the URL carries it, so a
      reload lands back where you were, including the reload a site toggle
      triggers. Panes stay in the DOM: the rest of this file reaches into
      fields that live in sections nobody has opened yet. */
   const settingsNav = el("settingsNav");
-  const navItems = Array.from(settingsNav.querySelectorAll(".settings-nav-item"));
+  const navItems = Array.from(settingsNav.querySelectorAll(".sv3-tab"));
+  const DEFAULT_SECTION = "downloads";
+  // Links and bookmarks from before the tabs were grouped still land right
+  const SECTION_ALIASES = {
+    sites: "general",
+    appearance: "advanced",
+    autosync: "library",
+    users: "advanced",
+    api: "advanced",
+    integrations: "notifications",
+    webhook: "notifications",
+    discord: "notifications",
+    telegram: "notifications",
+    administration: "advanced",
+    window: "downloads"
+  };
 
   function showSection(name, { focus = false } = {}) {
-    const known = navItems.some((item) => item.dataset.pane === name);
-    const target = known ? name : navItems[0].dataset.pane;
+    const wanted = SECTION_ALIASES[name] || name;
+    const known = navItems.some((item) => item.dataset.pane === wanted);
+    const target = known ? wanted : DEFAULT_SECTION;
 
     navItems.forEach((item) => {
       const active = item.dataset.pane === target;
       item.classList.toggle("active", active);
       item.setAttribute("aria-selected", String(active));
-      // roving tabindex: one stop for the whole sidebar, arrows do the rest
+      // roving tabindex: one stop for the whole row, arrows do the rest
       item.tabIndex = active ? 0 : -1;
       const pane = el(`pane-${item.dataset.pane}`);
       if (pane) pane.hidden = !active;
-      if (active && focus) item.focus();
+      if (active) {
+        if (focus) item.focus();
+        // on a phone the row scrolls sideways, keep the chosen tab in view
+        if (settingsNav.scrollWidth > settingsNav.clientWidth) {
+          settingsNav.scrollTo({
+            left: item.offsetLeft - (settingsNav.clientWidth - item.offsetWidth) / 2,
+            behavior: "smooth"
+          });
+        }
+      }
     });
 
     if (window.location.hash.slice(1) !== target) {
@@ -63,12 +88,12 @@
   }
 
   settingsNav.addEventListener("click", (event) => {
-    const item = event.target.closest(".settings-nav-item");
+    const item = event.target.closest(".sv3-tab");
     if (item) showSection(item.dataset.pane);
   });
 
   settingsNav.addEventListener("keydown", (event) => {
-    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
     let next = null;
     if (step) {
       const index = navItems.findIndex((item) => item.classList.contains("active"));
@@ -127,9 +152,52 @@
     });
   });
 
-  el("saveDownloadPathBtn").addEventListener("click", () => {
-    save({ download_path: el("downloadPath").value.trim() });
+  el("saveDownloadPathBtn").addEventListener("click", async () => {
+    if (await save({ download_path: el("downloadPath").value.trim() })) loadDiskSpace();
   });
+
+  el("downloadPath").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") el("saveDownloadPathBtn").click();
+  });
+
+  /* ===== Free space under the download path =====
+     Measured on the server at the saved path (or its nearest existing
+     parent), so it is the disk a download would really write to. */
+  async function loadDiskSpace() {
+    const line = el("diskSpace");
+    let data;
+    try {
+      data = await apiFetch("/api/settings/disk-space");
+    } catch (error) {
+      line.hidden = true;
+      return;
+    }
+    line.hidden = false;
+    line.classList.remove("is-low", "is-gone");
+    if (data.free === null || data.total === null) {
+      line.classList.add("is-gone");
+      line.textContent = t("settings.v3.disk_unreadable", "Free space cannot be read (storage unreachable?)");
+      return;
+    }
+    const low = data.min_free > 0 && data.free < data.min_free;
+    line.classList.toggle("is-low", low);
+    const parts = [
+      t("settings.v3.disk_free", "Free space: {size}", { size: formatSize(data.free) }),
+      t("settings.v3.disk_total", "Total: {size}", { size: formatSize(data.total) })
+    ];
+    line.innerHTML = parts.map((part) => `<span>${esc(part)}</span>`).join('<span aria-hidden="true">•</span>');
+    if (low) {
+      const warn = document.createElement("span");
+      warn.className = "sv3-disk-warn";
+      warn.textContent = t(
+        "settings.v3.disk_low",
+        "Below the {size} minimum, new downloads are refused",
+        { size: formatSize(data.min_free) }
+      );
+      line.appendChild(warn);
+    }
+    line.title = data.measured_at;
+  }
 
   /* ===== Where a download lands =====
      The path is put together on the server, by the same rules the downloader
@@ -1159,6 +1227,173 @@ out vec4 fragColor;
     });
   }
 
+  /* ===== Download window =====
+     The same daily window the queue page sets, through the same API. There
+     is no separate on/off: an empty window means "around the clock", so the
+     switch sends the two selects or an empty window. The last window is
+     remembered in the browser so switching it back on restores it. */
+  const WINDOW_KEY = "aw.settings.lastWindow";
+  const windowEnabled = el("windowEnabled");
+  const windowFromSel = el("windowFromSel");
+  const windowToSel = el("windowToSel");
+  let windowState = null;
+
+  function halfHours() {
+    const list = [];
+    for (let minutes = 0; minutes < 24 * 60; minutes += 30) {
+      list.push(`${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`);
+    }
+    return list;
+  }
+
+  function fillTimes(select, value) {
+    const times = halfHours();
+    if (value && !times.includes(value)) {
+      times.push(value);
+      times.sort();
+    }
+    select.innerHTML = times.map((time) => `<option value="${time}">${time}</option>`).join("");
+    if (value) select.value = value;
+  }
+
+  function minutesOf(time) {
+    const [h, m] = time.split(":").map(Number);
+    return h * 60 + m;
+  }
+
+  function rememberedWindow() {
+    try {
+      const saved = localStorage.getItem(WINDOW_KEY) || "";
+      if (/^\d{2}:\d{2}-\d{2}:\d{2}$/.test(saved)) return saved;
+    } catch (error) {
+      /* private mode: fall back to the default */
+    }
+    return "23:00-07:00";
+  }
+
+  function paintWindowBar(from, to, on) {
+    const track = el("windowBarTrack");
+    const start = (minutesOf(from) / 1440) * 100;
+    const end = (minutesOf(to) / 1440) * 100;
+    // past midnight the range is two pieces: to the end of the day and from its start
+    const pieces = start < end ? [[start, end]] : [[start, 100], [0, end]];
+    track.innerHTML = pieces
+      .filter(([a, b]) => b > a)
+      .map(([a, b]) => `<span class="sv3-bar-fill" style="left:${a}%;width:${b - a}%"></span>`)
+      .join("");
+    el("windowBar").classList.toggle("is-off", !on);
+  }
+
+  function paintWindow() {
+    if (!windowState) return;
+    const on = Boolean(windowState.window);
+    const [from, to] = (windowState.window || rememberedWindow()).split("-");
+    windowEnabled.disabled = false;
+    windowEnabled.checked = on;
+    fillTimes(windowFromSel, from);
+    fillTimes(windowToSel, to);
+    paintWindowRange(from, to, on);
+
+    const status = el("windowStatus");
+    const blocked = windowState.blocked;
+    let text = "";
+    if (blocked && blocked.reason === "window" && blocked.until) {
+      const at = new Date(blocked.until * 1000).toLocaleTimeString(document.documentElement.lang || undefined, {
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+      text = t("settings.v3.window_waiting", "Outside the window right now, the queue continues at {time}.", { time: at });
+    } else if (windowState.paused) {
+      text = t("settings.v3.window_paused", "The queue is also paused by hand. That switch is on the queue page.");
+    }
+    status.textContent = text;
+    status.hidden = !text;
+  }
+
+  function paintWindowRange(from, to, on) {
+    const range = el("windowActiveRange");
+    if (on) {
+      const nextDay = minutesOf(to) <= minutesOf(from);
+      range.textContent = nextDay
+        ? t("settings.v3.window_range_next", "{from} – {to} (next day)", { from, to })
+        : `${from} – ${to}`;
+    } else {
+      range.textContent = t("settings.v3.window_off", "Off, downloads run around the clock");
+    }
+    el("windowActiveLabel").hidden = !on;
+    windowFromSel.disabled = false;
+    windowToSel.disabled = false;
+    paintWindowBar(from, to, on);
+  }
+
+  async function loadWindow() {
+    try {
+      windowState = await apiFetch("/api/queue/pause");
+      paintWindow();
+    } catch (error) {
+      el("windowStatus").textContent = error.message;
+      el("windowStatus").hidden = false;
+    }
+  }
+
+  async function sendWindow(value) {
+    try {
+      windowState = await apiSend("/api/queue/pause", "POST", { window: value });
+      if (value) {
+        try {
+          localStorage.setItem(WINDOW_KEY, value);
+        } catch (error) {
+          /* nothing to remember it in */
+        }
+      }
+      showToast(t("settings.saved", "Saved"));
+    } catch (error) {
+      showToast(`${t("settings.save_failed", "Could not save")}: ${error.message}`);
+    }
+    paintWindow();
+  }
+
+  function windowFromSelects() {
+    const from = windowFromSel.value;
+    const to = windowToSel.value;
+    if (from === to) {
+      showToast(t("queue.window.invalid", "Pick two different times"));
+      return null;
+    }
+    return `${from}-${to}`;
+  }
+
+  windowEnabled.addEventListener("change", () => {
+    if (!windowEnabled.checked) {
+      sendWindow("");
+      return;
+    }
+    const value = windowFromSelects();
+    if (value) sendWindow(value);
+    else windowEnabled.checked = false;
+  });
+
+  [windowFromSel, windowToSel].forEach((select) => {
+    select.addEventListener("change", () => {
+      const on = windowEnabled.checked;
+      paintWindowRange(windowFromSel.value, windowToSel.value, on);
+      if (!on) {
+        // off: only a draft for when it gets switched on
+        if (windowFromSel.value !== windowToSel.value) {
+          try {
+            localStorage.setItem(WINDOW_KEY, `${windowFromSel.value}-${windowToSel.value}`);
+          } catch (error) {
+            /* fine, it is only a draft */
+          }
+        }
+        return;
+      }
+      const value = windowFromSelects();
+      if (value) sendWindow(value);
+      else paintWindow();
+    });
+  });
+
   /* ===== IP check (never runs on its own) ===== */
   el("revealIpBtn").addEventListener("click", async () => {
     const value = el("publicIpValue");
@@ -1201,6 +1436,8 @@ out vec4 fragColor;
   }
 
   load();
+  loadDiskSpace();
+  loadWindow();
   loadCustomCss();
   loadShader();
   loadCustomPaths();

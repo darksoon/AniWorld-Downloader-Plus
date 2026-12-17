@@ -275,11 +275,9 @@ def test_quoting_leaves_an_empty_value_bare():
 # ---------------------------------------------------------------------------
 # The page
 # ---------------------------------------------------------------------------
-def test_the_integrations_pane_has_the_webhook_card(client):
+def test_the_notifications_pane_has_the_webhook_card(client):
     body = client.get("/settings").get_data(as_text=True)
-    pane = body.split('id="pane-integrations"', 1)[1].split('class="settings-pane"', 1)[
-        0
-    ]
+    pane = body.split('id="pane-notifications"', 1)[1].split('class="sv3-pane"', 1)[0]
 
     for element in (
         "webhookUrl",
