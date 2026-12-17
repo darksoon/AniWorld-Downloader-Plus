@@ -238,6 +238,7 @@ def library_series():
     from ..media import episode_files_in_folder
 
     present, waiting, unreleased, poster, folder_path = [], [], [], None, None
+    episode_languages = {}
     for path, label, path_id in completeness._title_folders(paths.download_roots()):
         if path.name != folder or (label or "") != where:
             continue
@@ -264,6 +265,12 @@ def library_series():
                 _loadable, waiting, unreleased = completeness.split_by_language(
                     cached[1], row.get("languages") or []
                 )
+                # the languages each missing episode is out in, for the flags
+                episode_languages = {
+                    url: sorted(labels)
+                    for url, labels in cached[1].items()
+                    if labels
+                }
         break
     return jsonify(
         {
@@ -271,6 +278,7 @@ def library_series():
             "present": present,
             "waiting_episodes": waiting,
             "unreleased_episodes": unreleased,
+            "episode_languages": episode_languages,
             "poster": poster,
             "folder_path": folder_path,
             "repairs": [

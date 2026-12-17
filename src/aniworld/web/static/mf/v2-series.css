@@ -1178,3 +1178,23 @@
     padding: 6px 8px;
   }
 }
+
+/* Language flags: the copy on disk in the season header, per episode in the table */
+.sv-copy-lang {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.sv-copy-lang .lang-badges,
+.sv-col-lang .lang-badges {
+  margin: 0;
+  flex-wrap: wrap;
+}
+
+.sv-col-lang {
+  white-space: nowrap;
+}
