@@ -1,4 +1,4 @@
-# Dependency updates for the homelab fork. Watches Python deps (pyproject) and
+# Dependency updates. Watches Python deps (pyproject) and
 # the GitHub Actions used by CI. Grouped and rate-limited to keep noise low.
 version: 2
 updates:
@@ -13,6 +13,14 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: "deps"
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "docker"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
