@@ -55,7 +55,9 @@ async function apiFetch(url, options) {
   }
   if (!response.ok) {
     const message = (data && data.error) || `Request failed (${response.status})`;
-    throw new Error(message);
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
   }
   return data || {};
 }
