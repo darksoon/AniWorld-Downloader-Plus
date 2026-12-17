@@ -12,12 +12,10 @@ import socket
 from urllib.parse import urlencode, urlsplit
 
 DEFAULT_SERVER = "http://127.0.0.1:8080"
-# Read from the calling shell only, never from the .env: they say where the
-# web UI is, not how it behaves, so they stay out of .env.example (and the
-# template coverage test, which looks for literal setting names).
-_PREFIX = "ANIWORLD_"
-SERVER_ENV = _PREFIX + "SERVER"
-API_KEY_ENV = _PREFIX + "API_KEY"
+# Where the commands find the web UI. Usually set in the calling shell; empty
+# values (the .env template default) mean the local default server.
+SERVER_ENV = "ANIWORLD_SERVER"
+API_KEY_ENV = "ANIWORLD_API_KEY"
 API_KEY_HEADER = "X-API-Key"
 
 
