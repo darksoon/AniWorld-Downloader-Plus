@@ -636,3 +636,67 @@ def test_the_loop_survives_a_crashing_item(
 
     assert db.get_queue_item(crashing)["status"] == "failed"
     assert webhook_calls == [1]
+
+
+# ---------------------------------------------------------------------------
+# Open file repairs
+# ---------------------------------------------------------------------------
+class _StopLoop(BaseException):
+    pass
+
+
+def test_the_idle_worker_settles_open_repairs(monkeypatch):
+    from aniworld.web import queue_pause
+
+    settled = []
+    sleeps = []
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        if len(sleeps) >= 3:
+            raise _StopLoop
+
+    monkeypatch.setattr(worker, "_settle_repairs", lambda: settled.append(1))
+    monkeypatch.setattr(worker, "_claim_next", lambda: None)
+    monkeypatch.setattr(worker, "_after_item", lambda status, finished: 0)
+    monkeypatch.setattr(queue_pause, "blocked", lambda: None)
+    monkeypatch.setattr(worker, "SETTLE_SECONDS", 0)
+    monkeypatch.setattr(worker.time, "sleep", sleep)
+    with pytest.raises(_StopLoop):
+        worker._run()
+    # once at the start, then on every idle round past SETTLE_SECONDS
+    assert len(settled) == 4
+
+
+def test_settle_soon_only_starts_with_open_repairs(monkeypatch):
+    from aniworld.web import completeness
+
+    started = []
+    monkeypatch.setattr(worker, "_settle_repairs", lambda: started.append(1))
+    monkeypatch.setattr(completeness, "repairs_pending", lambda: False)
+    worker.settle_repairs_soon()
+    assert started == []
+    monkeypatch.setattr(completeness, "repairs_pending", lambda: True)
+    worker.settle_repairs_soon()
+    for thread in list(__import__("threading").enumerate()):
+        if thread.name == "aniworld-settle-repairs":
+            thread.join(5)
+    assert started == [1]
+
+
+@pytest.mark.parametrize("action", ["remove", "cancel", "force"])
+def test_removing_or_cancelling_settles_repairs(
+    client, queue_item, monkeypatch, action
+):
+    calls = []
+    monkeypatch.setattr(worker, "settle_repairs_soon", lambda: calls.append(1))
+    queue_id = queue_item()
+    if action == "remove":
+        db.set_queue_status(queue_id, "failed")
+        response = client.delete(f"/api/queue/{queue_id}")
+    elif action == "cancel":
+        response = client.post(f"/api/queue/{queue_id}/cancel")
+    else:
+        response = client.post(f"/api/queue/{queue_id}/force-cancel")
+    assert response.status_code == 200, response.get_json()
+    assert calls == [1]

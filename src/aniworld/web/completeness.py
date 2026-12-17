@@ -1518,6 +1518,11 @@ def _reads_fine(path):
     return _reads_ok(result)
 
 
+def repairs_pending():
+    """Whether a broken file is moved aside and waits for its replacement."""
+    return bool(_load_repairs()["pending"])
+
+
 def settle_repairs():
     """Finish repairs whose download is over: delete the old file once a
     readable one of at least its length is there, otherwise put the old file
