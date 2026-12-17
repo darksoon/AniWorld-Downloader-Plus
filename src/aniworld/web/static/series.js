@@ -636,9 +636,16 @@
     Japanese: { flags: ["jp"], text: "Dub", css: "badge-german-dub" }
   };
 
+  const LANGUAGE_ORDER = ["German Dub", "German Sub", "English Dub", "English Sub", "Japanese"];
+
   function langBadges(labels) {
     if (!labels || !labels.length) return "";
-    const badges = labels
+    const rank = (label) => {
+      const i = LANGUAGE_ORDER.indexOf(label);
+      return i < 0 ? LANGUAGE_ORDER.length : i;
+    };
+    const badges = [...labels]
+      .sort((a, b) => rank(a) - rank(b))
       .map((label) => {
         const badge = LANGUAGE_BADGES[label];
         if (!badge) return `<span class="lang-badge" title="${escape(label)}">${escape(label)}</span>`;
@@ -699,9 +706,8 @@
           <td class="sv-col-box">${box}</td>
           <td class="sv-col-ep">${escape(label)}</td>
           ${withTitles ? `<td class="sv-col-title" title="${escape(name)}">${escape(name)}</td>` : ""}
-          <td>${statusChip(kind)}</td>
+          <td title="${escape(reasons[kind])}">${statusChip(kind)}<span class="sv-reason-sub">${escape(reasons[kind])}</span></td>
           <td class="sv-col-lang">${langBadges((data.episode_languages || {})[url])}</td>
-          <td class="sv-col-reason">${escape(reasons[kind])}</td>
         </tr>`;
     };
 
@@ -725,7 +731,6 @@
             ${withTitles ? `<th class="sv-col-title">${escape(t("series.col_title", "Title"))}</th>` : ""}
             <th>${escape(t("series.col_status", "Status"))}</th>
             <th class="sv-col-lang">${escape(t("series.col_languages", "Online in"))}</th>
-            <th class="sv-col-reason">${escape(t("series.col_reason", "Reason"))}</th>
           </tr></thead>
           <tbody>${rows.join("")}</tbody>
         </table></div>`

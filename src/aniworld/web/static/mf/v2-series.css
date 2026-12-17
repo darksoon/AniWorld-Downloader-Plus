@@ -1204,6 +1204,11 @@
   white-space: nowrap;
 }
 
-.sv-table .sv-col-reason {
-  min-width: 9rem;
+/* the reason sits under the status chip (the flags say the rest) */
+.sv-reason-sub {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  white-space: normal;
 }
