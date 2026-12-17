@@ -273,6 +273,21 @@ def test_a_force_cancel_does_not_count_the_broken_episode(queue_item, run_worker
     assert item["current_episode"] == 0, "the half written episode does not count"
 
 
+def test_a_vanished_row_stops_the_worker(queue_item, run_worker):
+    """Removed behind the worker's back: nothing more is downloaded."""
+    queue_id = queue_item(episodes=["https://x/ep1", "https://x/ep2", "https://x/ep3"])
+    db.set_queue_status(queue_id, "running")
+
+    def delete_during_first(url):
+        with db.session() as conn:
+            conn.execute("DELETE FROM download_queue WHERE id = ?", (queue_id,))
+
+    calls = run_worker(queue_id, on_download=delete_during_first)
+    assert [c["url"] for c in calls] == ["https://x/ep1"]
+    assert calls.status == "cancelled"
+    assert db.get_queue_item(queue_id) is None
+
+
 def test_a_force_cancel_records_no_error(queue_item, run_worker):
     """Killing ffmpeg on purpose is not a failure worth showing the user."""
     queue_id = queue_item(episodes=["https://x/ep1"])

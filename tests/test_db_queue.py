@@ -265,9 +265,10 @@ def test_cancelling_a_missing_item_reports_it():
     assert error == "Item not found"
 
 
-def test_flags_of_a_missing_item_are_false():
-    assert db.cancel_flags(4242) == (False, False)
-    assert db.is_queue_force_cancelled(4242) is False
+def test_a_vanished_item_reads_as_force_cancelled():
+    """The worker must stop when the row it works on disappears."""
+    assert db.cancel_flags(4242) == (True, True)
+    assert db.is_queue_force_cancelled(4242) is True
 
 
 def test_cancelling_one_item_leaves_the_others_alone(queue_item):
@@ -338,6 +339,38 @@ def test_a_running_item_must_be_cancelled_before_removal(queue_item):
     assert not ok
     assert "Cancel" in error
     assert db.get_queue_item(queue_id) is not None
+
+
+def test_the_item_the_worker_is_still_on_cannot_be_removed(queue_item, monkeypatch):
+    from aniworld.web import worker
+
+    queue_id = queue_item()
+    db.set_queue_status(queue_id, "running")
+    db.cancel_queue_item(queue_id, force=True)
+    assert db.get_queue_item(queue_id)["status"] == "cancelled"
+    monkeypatch.setattr(worker, "current_item_id", queue_id)
+
+    ok, error = db.remove_from_queue(queue_id)
+    assert not ok and "still stopping" in error
+    db.clear_completed()
+    assert db.get_queue_item(queue_id) is not None
+    assert db.requeue_item(queue_id) is False
+
+    monkeypatch.setattr(worker, "current_item_id", None)
+    assert db.remove_from_queue(queue_id) == (True, None)
+
+
+def test_clear_completed_spares_only_the_busy_item(queue_item, monkeypatch):
+    from aniworld.web import worker
+
+    busy = queue_item("cancelled")
+    db.set_queue_status(busy, "cancelled")
+    other = queue_item("failed")
+    db.set_queue_status(other, "failed")
+    monkeypatch.setattr(worker, "current_item_id", busy)
+    db.clear_completed()
+    assert db.get_queue_item(busy) is not None
+    assert db.get_queue_item(other) is None
 
 
 def test_removing_a_missing_item_reports_it():

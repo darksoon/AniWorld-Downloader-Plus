@@ -864,18 +864,25 @@ def cancel_queue_item(queue_id, force=False):
 
 
 def is_queue_force_cancelled(queue_id):
-    """Polled from the ffmpeg progress loop so a force cancel lands mid episode."""
+    """Polled from the ffmpeg progress loop so a force cancel lands mid episode.
+
+    A row that vanished counts as force cancelled: nobody may keep writing
+    files for a queue item that is no longer visible anywhere.
+    """
     with session() as conn:
         row = _row(
             conn,
             "SELECT force_cancelled FROM download_queue WHERE id = ?",
             (queue_id,),
         )
-    return bool(row and row["force_cancelled"])
+    return bool(row is None or row["force_cancelled"])
 
 
 def cancel_flags(queue_id):
-    """Return (cancelled, force) for the running worker to poll."""
+    """Return (cancelled, force) for the running worker to poll.
+
+    A vanished row reads as a forced cancel, see is_queue_force_cancelled.
+    """
     with session() as conn:
         item = _row(
             conn,
@@ -883,11 +890,23 @@ def cancel_flags(queue_id):
             (queue_id,),
         )
     if not item:
-        return False, False
+        return True, True
     return bool(item["cancel_requested"]), bool(item["force_cancelled"])
 
 
+_STILL_STOPPING = "The download is still stopping. Try again in a moment."
+
+
+def _worker_item_id():
+    """The queue item the worker thread of this process is working on."""
+    from . import worker
+
+    return worker.current_item_id
+
+
 def requeue_item(queue_id):
+    if _worker_item_id() == queue_id:
+        return False
     with session() as conn:
         item = _row(conn, "SELECT status FROM download_queue WHERE id = ?", (queue_id,))
         if not item or item["status"] not in ("failed", "cancelled"):
@@ -971,6 +990,8 @@ def requeue_failed_episodes(queue_id):
     part way (disk full, crash, cancel): it goes back whole, episodes already
     on disk are skipped anyway. Returns how many episodes were queued.
     """
+    if _worker_item_id() == queue_id:
+        return 0
     with session() as conn:
         item = _row(
             conn,
@@ -1016,6 +1037,9 @@ def remove_from_queue(queue_id):
             return False, "Item not found"
         if item["status"] == "running":
             return False, "Cancel the item before removing it"
+        # A force cancel marks the row cancelled before the worker has let go
+        if _worker_item_id() == queue_id:
+            return False, _STILL_STOPPING
         conn.execute("DELETE FROM download_queue WHERE id = ?", (queue_id,))
     return True, None
 
@@ -1058,9 +1082,13 @@ def move_queue_item(queue_id, direction):
 
 
 def clear_completed():
+    """Remove finished items, except the one the worker is still stopping."""
+    busy = _worker_item_id()
     with session() as conn:
         conn.execute(
-            "DELETE FROM download_queue WHERE status IN ('completed','failed','cancelled')"
+            "DELETE FROM download_queue WHERE status IN ('completed','failed','cancelled') "
+            "AND id IS NOT ?",
+            (busy,),
         )
 
 
