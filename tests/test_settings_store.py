@@ -706,3 +706,71 @@ def test_the_settings_carry_a_preview_for_the_page():
     preview = settings_store.read_settings()["path_preview"]
     assert preview["episode"].endswith(".mkv")
     assert preview["movie"].endswith(".mkv")
+
+
+# ---------------------------------------------------------------------------
+# What may reach the .env
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def env_file(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings_store, "ANIWORLD_CONFIG_DIR", tmp_path)
+    return tmp_path / ".env"
+
+
+@pytest.mark.parametrize(
+    "bad", ["a\nb", "a\rb", "a\0b", "a b", "a b", "a\x85b", "a\x0bb"]
+)
+def test_a_discord_token_must_fit_on_one_line(monkeypatch, env_file, bad):
+    monkeypatch.setenv("ANIWORLD_DISCORD_TOKEN", "old-token")
+    with pytest.raises(settings_store.SettingsError):
+        settings_store.update_settings({"discord": {"token": bad}})
+    assert os.environ["ANIWORLD_DISCORD_TOKEN"] == "old-token"
+    assert not env_file.exists()
+
+
+def test_no_setting_may_span_lines(monkeypatch, env_file):
+    with pytest.raises(settings_store.SettingsError):
+        settings_store.update_settings({"download_path": "/data X=1"})
+    assert not env_file.exists()
+
+
+def test_the_discord_token_is_written_quoted(monkeypatch, env_file):
+    monkeypatch.delenv("ANIWORLD_DISCORD_TOKEN", raising=False)
+    settings_store.update_settings({"discord": {"token": "abc #def 'x'"}})
+    assert "ANIWORLD_DISCORD_TOKEN='abc #def \\'x\\''" in env_file.read_text()
+
+
+def test_the_mask_keeps_the_stored_token(monkeypatch, env_file):
+    monkeypatch.setenv("ANIWORLD_DISCORD_TOKEN", "real-token")
+    settings_store.update_settings(
+        {"discord": {"token": settings_store.SECRET_PLACEHOLDER}}
+    )
+    assert os.environ["ANIWORLD_DISCORD_TOKEN"] == "real-token"
+
+
+def test_the_mask_with_typed_characters_is_refused(monkeypatch, env_file):
+    monkeypatch.setenv("ANIWORLD_DISCORD_TOKEN", "real-token")
+    with pytest.raises(settings_store.SettingsError, match="mask"):
+        settings_store.update_settings(
+            {"discord": {"token": settings_store.SECRET_PLACEHOLDER + "abc"}}
+        )
+    assert os.environ["ANIWORLD_DISCORD_TOKEN"] == "real-token"
+    with pytest.raises(settings_store.SettingsError, match="mask"):
+        settings_store.update_settings(
+            {"webhook": {"headers": "X: 1" + settings_store.SECRET_PLACEHOLDER}}
+        )
+
+
+@pytest.mark.parametrize("path", ["", "   ", None])
+def test_an_empty_download_path_is_an_error(monkeypatch, env_file, path):
+    monkeypatch.setenv("ANIWORLD_DOWNLOAD_PATH", "/media/anime")
+    with pytest.raises(settings_store.SettingsError, match="empty"):
+        settings_store.update_settings({"download_path": path})
+    assert os.environ["ANIWORLD_DOWNLOAD_PATH"] == "/media/anime"
+
+
+def test_a_variable_in_the_download_path_is_an_error(monkeypatch, env_file):
+    monkeypatch.setenv("ANIWORLD_DOWNLOAD_PATH", "/media/anime")
+    with pytest.raises(settings_store.SettingsError, match="variable"):
+        settings_store.update_settings({"download_path": "${HOME}/x"})
+    assert os.environ["ANIWORLD_DOWNLOAD_PATH"] == "/media/anime"
