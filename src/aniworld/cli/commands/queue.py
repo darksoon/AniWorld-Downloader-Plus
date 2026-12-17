@@ -422,7 +422,10 @@ def _row(out, ident, title, meta, when):
     width = out.console.width
     when_width = len(str(when))
     title_min = 16 if width >= 60 else 10
-    budget = width - len(ident) - title_min - when_width - 3
+    # id column (at least 4) and the three gaps between the four columns
+    free = width - max(4, len(ident)) - when_width - 3
+    # The title keeps two thirds of the free room on narrow terminals
+    budget = free if width >= 100 else free - max(title_min, free * 2 // 3)
     meta = str(meta or "")
     if budget < 8:
         meta = ""
