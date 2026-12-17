@@ -61,8 +61,19 @@ class _Connection(sqlite3.Connection):
         return _retry(super().commit)
 
 
+def _create_private(path):
+    """Create a missing database file as 0600; SQLite gives its -wal and -shm
+    files the same mode. An existing file is left as it is."""
+    try:
+        fd = os.open(str(path), os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600)
+    except OSError:
+        return
+    os.close(fd)
+
+
 def get_db():
     ANIWORLD_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    _create_private(DB_PATH)
     conn = sqlite3.connect(str(DB_PATH), timeout=60.0, factory=_Connection)
     conn.row_factory = sqlite3.Row
     try:
