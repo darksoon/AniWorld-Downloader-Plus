@@ -20,24 +20,61 @@
     }
   }
 
+  // On phones the closed drawer is off screen: keep it out of the tab order
+  // and away from screen readers, whatever a theme does to its visibility
+  var phone = window.matchMedia ? window.matchMedia("(max-width: 768px)") : null;
+
+  function syncSidebarInert() {
+    var sidebar = document.getElementById("sidebar");
+    if (!sidebar) return;
+    var open = sidebar.classList.contains("open");
+    var offCanvas = phone ? phone.matches : window.innerWidth <= 768;
+    sidebar.inert = offCanvas && !open;
+    var hamburger = document.getElementById("hamburgerBtn");
+    if (hamburger) hamburger.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
   window.toggleSidebar = function () {
     var sidebar = document.getElementById("sidebar");
     var open = sidebar.classList.toggle("open");
     document.getElementById("sidebarBackdrop").classList.toggle("visible", open);
     document.getElementById("hamburgerBtn").classList.toggle("open", open);
     setScrollLock(open);
+    syncSidebarInert();
+    if (open) {
+      var first = sidebar.querySelector("a[href], button:not([disabled])");
+      if (first) first.focus();
+    }
   };
 
   window.closeSidebar = function () {
-    document.getElementById("sidebar").classList.remove("open");
+    var sidebar = document.getElementById("sidebar");
+    var wasOpen = sidebar.classList.contains("open");
+    sidebar.classList.remove("open");
     document.getElementById("sidebarBackdrop").classList.remove("visible");
     document.getElementById("hamburgerBtn").classList.remove("open");
     setScrollLock(false);
+    syncSidebarInert();
+    if (wasOpen && sidebar.contains(document.activeElement)) {
+      document.getElementById("hamburgerBtn").focus();
+    }
   };
 
   window.addEventListener("resize", function () {
     if (scrollLocked && window.innerWidth > 768) window.closeSidebar();
+    syncSidebarInert();
   });
+  document.addEventListener("keydown", function (event) {
+    var sidebar = document.getElementById("sidebar");
+    if (event.key === "Escape" && sidebar && sidebar.classList.contains("open")) {
+      window.closeSidebar();
+    }
+  });
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", syncSidebarInert);
+  } else {
+    syncSidebarInert();
+  }
 
   window.toggleSidebarMini = function () {
     var mini = document.documentElement.classList.toggle("sidebar-mini");

@@ -119,23 +119,57 @@ function syncModalState() {
     : "closed";
 }
 
+/* Focus moves into a dialog when it opens and back to what had it when the
+   dialog closes, however it closes (button, backdrop, Escape, code). */
+const MODAL_FOCUSABLE =
+  'button:not([disabled]):not([hidden]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function focusIntoModal(overlay) {
+  const dialog = overlay.querySelector('[role="dialog"], .modal') || overlay;
+  const target = [...dialog.querySelectorAll(MODAL_FOCUSABLE)].find(
+    (el) => el.offsetParent !== null
+  );
+  if (target) {
+    target.focus({ preventScroll: true });
+  } else {
+    if (!dialog.hasAttribute("tabindex")) dialog.setAttribute("tabindex", "-1");
+    dialog.focus({ preventScroll: true });
+  }
+}
+
 function openModal(id) {
   const overlay = document.getElementById(id);
-  if (overlay) overlay.classList.add("open");
+  if (overlay) {
+    if (!overlay.classList.contains("open")) overlay._returnFocus = document.activeElement;
+    overlay.classList.add("open");
+    focusIntoModal(overlay);
+  }
   syncModalState();
+}
+
+function closeOverlay(overlay, notify) {
+  if (!overlay.classList.contains("open")) return;
+  overlay.classList.remove("open");
+  if (notify) overlay.dispatchEvent(new CustomEvent("modal-closed"));
+  const back = overlay._returnFocus;
+  overlay._returnFocus = null;
+  if (back && document.contains(back) && overlay.contains(document.activeElement)) {
+    back.focus({ preventScroll: true });
+  } else if (back && document.contains(back) && document.activeElement === document.body) {
+    back.focus({ preventScroll: true });
+  }
 }
 
 function closeModal(id) {
   const overlay = document.getElementById(id);
-  if (overlay) overlay.classList.remove("open");
+  if (overlay) closeOverlay(overlay, false);
   syncModalState();
 }
 
 document.addEventListener("click", (event) => {
   const overlay = event.target.closest("[data-close-on-backdrop]");
   if (overlay && event.target === overlay) {
-    overlay.classList.remove("open");
-    overlay.dispatchEvent(new CustomEvent("modal-closed"));
+    closeOverlay(overlay, true);
     syncModalState();
     return;
   }
@@ -144,8 +178,7 @@ document.addEventListener("click", (event) => {
   if (closeBtn) {
     const parent = closeBtn.closest(".overlay");
     if (parent) {
-      parent.classList.remove("open");
-      parent.dispatchEvent(new CustomEvent("modal-closed"));
+      closeOverlay(parent, true);
       syncModalState();
     }
   }
@@ -153,10 +186,7 @@ document.addEventListener("click", (event) => {
 
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
-  document.querySelectorAll(".overlay.open").forEach((overlay) => {
-    overlay.classList.remove("open");
-    overlay.dispatchEvent(new CustomEvent("modal-closed"));
-  });
+  document.querySelectorAll(".overlay.open").forEach((overlay) => closeOverlay(overlay, true));
   syncModalState();
 });
 
