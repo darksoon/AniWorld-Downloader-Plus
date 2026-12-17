@@ -267,9 +267,7 @@ def library_series():
                 )
                 # the languages each missing episode is out in, for the flags
                 episode_languages = {
-                    url: sorted(labels)
-                    for url, labels in cached[1].items()
-                    if labels
+                    url: sorted(labels) for url, labels in cached[1].items() if labels
                 }
         break
     return jsonify(
