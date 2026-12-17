@@ -245,6 +245,8 @@ def template_path(root, template, values, *, is_series, movie_folder=True):
         part = part.replace("()", "")
         part = clean_title(part)
         part = re.sub(r"\s+", " ", part).strip(" .")
+        # an empty field before the extension ("Title ().mkv") left "Title .mkv"
+        part = re.sub(r" +\.([A-Za-z0-9]{1,5})$", r".\1", part)
         if part in {"", ".", ".."}:
             continue
         formatted.append(part)
