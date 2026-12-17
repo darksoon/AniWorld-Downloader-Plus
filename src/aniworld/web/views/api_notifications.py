@@ -17,6 +17,7 @@ Ongoing states come first, then everything else newest first.
 from __future__ import annotations
 
 import json
+import shutil
 import threading
 import time
 from datetime import UTC, datetime
@@ -38,6 +39,7 @@ _system_lock = threading.Lock()
 
 def register(bp):
     bp.add_url_rule("/notifications", view_func=notifications)
+    bp.add_url_rule("/storage", view_func=storage)
 
 
 # ---------------------------------------------------------------------------
@@ -453,3 +455,50 @@ def notifications():
             "now": _iso(time.time()),
         }
     )
+
+
+# ---------------------------------------------------------------------------
+# Storage widget in the sidebar
+# ---------------------------------------------------------------------------
+_STORAGE_TTL = 60  # seconds; statvfs on a network share is not free
+_storage_cache = {"at": 0.0, "value": None}
+
+
+def _storage_usage():
+    """Used and total bytes of the disk the default download path lives on,
+    or None when that cannot be read (stale mount, missing drive)."""
+    from .. import disk_guard, paths
+
+    try:
+        usage = shutil.disk_usage(
+            disk_guard.existing_parent(paths.default_download_path())
+        )
+    except OSError:
+        return None
+    if not usage.total:
+        return None
+    used = usage.total - usage.free
+    return {
+        "total_bytes": usage.total,
+        "used_bytes": used,
+        "free_bytes": usage.free,
+        "percent": round(used / usage.total * 100, 1),
+    }
+
+
+def storage():
+    """GET /api/storage: how full the download target is. ``storage`` is None
+    when it cannot be read; no path is given out."""
+    now = time.time()
+    with _system_lock:
+        if now - _storage_cache["at"] < _STORAGE_TTL:
+            return jsonify({"storage": _storage_cache["value"]})
+    try:
+        value = _storage_usage()
+    except Exception as exc:  # the sidebar must never break a page
+        logger.debug("storage: check failed: %s", exc)
+        value = None
+    with _system_lock:
+        _storage_cache["at"] = now
+        _storage_cache["value"] = value
+    return jsonify({"storage": value})
