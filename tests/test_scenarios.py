@@ -626,3 +626,19 @@ def test_every_pane_is_a_card(client):
         pane = body[body.index(f'id="pane-{name}"') :]
         pane = pane[: pane.index("\n      </section>")]
         assert '<section class="card">' in pane, f"the {name} pane has no card"
+
+
+def test_the_home_page_has_the_v3_parts(client):
+    """Hero search, library row, status strip and the home strings are wired up."""
+    body = client.get("/").get_data(as_text=True)
+    for needle in (
+        'id="searchInput"',
+        'id="searchBtn"',
+        'id="randomBtn"',
+        'role="radiogroup"',
+        'id="homeLibrary"',
+        'id="homeStatus"',
+        "mf/v3-home.css",
+        "i18n/home.de.js",
+    ):
+        assert needle in body, needle

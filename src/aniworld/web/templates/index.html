@@ -1,58 +1,102 @@
 {% extends "base.html" %}
 
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='mf/v3-home.css') }}?v={{ app_version }}" />
+<script src="{{ url_for('static', filename='i18n/home.de.js') }}?v={{ app_version }}"></script>
+{% endblock %}
+
 {% block content %}
-<div class="container">
-  <h1 data-i18n="index.heading">AniWorld Downloader</h1>
-
-  <div class="segmented" id="siteSwitch">
-    <div class="segmented-track" id="segmentedTrack">
-      <div class="segmented-thumb" id="segmentedThumb"></div>
-      {# Every site can be switched off in the settings. The first one still
-      standing is the one the page opens on, see home.js. #}
-      {% if sites.aniworld %}
-      <button class="segmented-btn" data-site="aniworld">AniWorld</button>
-      {% endif %}
-      {% if sites.sto %}
-      <button class="segmented-btn" data-site="sto">SerienStream</button>
-      {% endif %}
-      {% if sites.burningseries %}
-      <button class="segmented-btn" data-site="burningseries">BurningSeries</button>
-      {% endif %}
-      {% if sites.megakino %}
-      <button class="segmented-btn" data-site="megakino">MegaKino</button>
-      {% endif %}
-      {% if sites.kinox %}
-      <button class="segmented-btn" data-site="kinox">Kinox</button>
-      {% endif %}
-      {% if sites.filmpalast %}
-      <button class="segmented-btn" data-site="filmpalast">FilmPalast</button>
-      {% endif %}
-      {% if sites.moflix %}
-      <button class="segmented-btn" data-site="moflix">Moflix</button>
-      {% endif %}
-      {% if sites.filmo %}
-      <button class="segmented-btn" data-site="filmo">Filmo</button>
-      {% endif %}
-      {% if sites.htv %}
-      <button class="segmented-btn" data-site="htv">Hanime</button>
-      {% endif %}
-      {% if sites.hentaitv %}
-      <button class="segmented-btn" data-site="hentaitv">HentaiTV</button>
-      {% endif %}
-      {% if sites.hentaihaven %}
-      <button class="segmented-btn" data-site="hentaihaven">HentaiHaven</button>
-      {% endif %}
-      {% if sites.mangafire %}
-      <button class="segmented-btn" data-site="mangafire">MangaFire</button>
-      {% endif %}
+<div class="container v3home">
+  {# Hero: title, the one search of the app and the site it searches. The
+  backdrop is pure CSS (v3-home.css), no artwork. #}
+  <section class="v3home-hero" aria-labelledby="homeHeading">
+    <div class="v3home-hero-art" aria-hidden="true">
+      <span class="v3home-hero-sun"></span>
+      <span class="v3home-hero-ridge v3home-hero-ridge-back"></span>
+      <span class="v3home-hero-ridge v3home-hero-ridge-front"></span>
     </div>
-  </div>
+    <div class="v3home-hero-body">
+      <h1 class="v3home-title" id="homeHeading">AniWorld-Downloader <span class="v3home-title-plus">Plus</span></h1>
+      <p class="v3home-lead" data-i18n="home.lead">Search, queue and automatically download anime and series from the sites you have switched on.</p>
 
-  <div class="search-bar">
-    <input type="text" id="searchInput" placeholder="Search AniWorld..." data-i18n-placeholder="index.search_aniworld" autofocus />
-    <button class="btn btn-primary" id="searchBtn" data-i18n="index.search">Search</button>
-    <button class="btn btn-secondary" id="randomBtn" data-i18n="index.random">Random</button>
-  </div>
+      <div class="search-bar v3home-search" role="search">
+        <span class="v3home-search-icon" aria-hidden="true"><i class="fa-solid fa-magnifying-glass"></i></span>
+        <input type="text" id="searchInput" placeholder="Search AniWorld..." data-i18n-placeholder="index.search_aniworld"
+          aria-label="Search" data-i18n-aria="index.search" enterkeyhint="search" autocomplete="off" autofocus />
+        <button type="button" class="v3home-search-clear" id="searchClear" aria-label="Clear search" data-i18n-aria="home.clear" hidden>
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="btn btn-primary v3home-search-btn" id="searchBtn">
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+          <span data-i18n="index.search">Search</span>
+        </button>
+      </div>
+
+      <div class="v3home-sites">
+        <span class="v3home-sites-label" id="siteSwitchLabel" data-i18n="home.site">Site:</span>
+        {# Every site can be switched off in the settings. The first one still
+        standing is the one the page opens on, see home.js. #}
+        <div class="segmented v3home-site-list" id="siteSwitch" role="radiogroup" aria-labelledby="siteSwitchLabel">
+        {% if sites.aniworld %}
+        <button type="button" class="segmented-btn" data-site="aniworld" role="radio" aria-checked="false"><span class="v3home-radio" aria-hidden="true"></span>AniWorld</button>
+        {% endif %}
+        {% if sites.sto %}
+        <button type="button" class="segmented-btn" data-site="sto" role="radio" aria-checked="false"><span class="v3home-radio" aria-hidden="true"></span>SerienStream</button>
+        {% endif %}
+        {% if sites.burningseries %}
+        <button type="button" class="segmented-btn" data-site="burningseries" role="radio" aria-checked="false"><span class="v3home-radio" aria-hidden="true"></span>BurningSeries</button>
+        {% endif %}
+        {% if sites.megakino %}
+        <button type="button" class="segmented-btn" data-site="megakino" role="radio" aria-checked="false"><span class="v3home-radio" aria-hidden="true"></span>MegaKino</button>
+        {% endif %}
+        {% if sites.kinox %}
+        <button type="button" class="segmented-btn" data-site="kinox" role="radio" aria-checked="false"><span class="v3home-radio" aria-hidden="true"></span>Kinox</button>
+        {% endif %}
+        {% if sites.filmpalast %}
+        <button type="button" class="segmented-btn" data-site="filmpalast" role="radio" aria-checked="false"><span class="v3home-radio" aria-hidden="true"></span>FilmPalast</button>
+        {% endif %}
+        {% if sites.moflix %}
+        <button type="button" class="segmented-btn" data-site="moflix" role="radio" aria-checked="false"><span class="v3home-radio" aria-hidden="true"></span>Moflix</button>
+        {% endif %}
+        {% if sites.filmo %}
+        <button type="button" class="segmented-btn" data-site="filmo" role="radio" aria-checked="false"><span class="v3home-radio" aria-hidden="true"></span>Filmo</button>
+        {% endif %}
+        {% if sites.htv %}
+        <button type="button" class="segmented-btn" data-site="htv" role="radio" aria-checked="false"><span class="v3home-radio" aria-hidden="true"></span>Hanime</button>
+        {% endif %}
+        {% if sites.hentaitv %}
+        <button type="button" class="segmented-btn" data-site="hentaitv" role="radio" aria-checked="false"><span class="v3home-radio" aria-hidden="true"></span>HentaiTV</button>
+        {% endif %}
+        {% if sites.hentaihaven %}
+        <button type="button" class="segmented-btn" data-site="hentaihaven" role="radio" aria-checked="false"><span class="v3home-radio" aria-hidden="true"></span>HentaiHaven</button>
+        {% endif %}
+        {% if sites.mangafire %}
+        <button type="button" class="segmented-btn" data-site="mangafire" role="radio" aria-checked="false"><span class="v3home-radio" aria-hidden="true"></span>MangaFire</button>
+        {% endif %}
+        </div>
+        <button type="button" class="btn btn-secondary v3home-random" id="randomBtn">
+          <i class="fa-solid fa-shuffle" aria-hidden="true"></i>
+          <span data-i18n="index.random">Random</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  {% if is_admin %}
+  {# Titles of the library that have episodes waiting online, from the last
+  completeness check. Filled by home.js, stays hidden without a report. #}
+  <section class="v3home-section v3home-library" id="homeLibrary" aria-labelledby="homeLibraryHeading" hidden>
+    <div class="v3home-section-head">
+      <h2 class="v3home-section-title" id="homeLibraryHeading" data-i18n="home.library">Your library</h2>
+      <a class="v3home-more" href="{{ url_for('pages.library') }}">
+        <span data-i18n="home.view_library">View library</span>
+        <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+      </a>
+    </div>
+    <p class="v3home-section-note" id="homeLibraryNote" hidden></p>
+    <div class="v3home-row v3home-lib-row" id="homeLibraryRow"></div>
+  </section>
+  {% endif %}
 
   <div class="genre-bar" id="genreBar" hidden>
     <span class="genre-bar-title" data-i18n="browse.genres">Discover by genre</span>
@@ -66,7 +110,8 @@
     <button class="btn btn-secondary" id="genreMoreBtn" data-i18n="browse.load_more">Load more</button>
   </div>
 
-  <div id="browse">
+
+  <div id="browse" class="v3home-browse">
     {% if sites.aniworld %}
     <section class="browse-section" data-row="new_animes" data-sites="aniworld">
       <h2 class="browse-heading" data-i18n="browse.new_animes">New Animes</h2>
@@ -140,6 +185,12 @@
     </section>
     {% endif %}
   </div>
+
+  {# Queue, pause state and free space at a glance; filled by home.js #}
+  <a class="v3home-status" id="homeStatus" href="{{ url_for('pages.queue') }}" hidden>
+    <span class="v3home-status-icon" id="homeStatusIcon" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
+    <span class="v3home-status-parts" id="homeStatusParts"></span>
+  </a>
 </div>
 
 <div class="overlay" id="seriesOverlay" data-close-on-backdrop>
