@@ -1100,6 +1100,8 @@
     const left = Math.min(Math.max(8, rect.right - width), vw - width - 8);
     let top = rect.bottom + 6;
     if (top + height > vh - 8 && rect.top - height - 6 >= 8) top = rect.top - height - 6;
+    // fits neither below nor above: pin it so its own scrollbar shows all of it
+    if (top + height > vh - 8) top = Math.max(8, vh - height - 8);
     menu.style.left = `${Math.max(8, left)}px`;
     menu.style.top = `${Math.max(8, top)}px`;
   }
@@ -1330,9 +1332,22 @@
   const captchaDone = document.getElementById("captchaDone");
   const captchaHint = captchaOverlay.querySelector(".cap-hint");
   let captchaSeen = false; // the session was open at least once while watching
+  let captchaLoading = 0; // when the screenshot on its way was asked for, 0 = none
+  const CAPTCHA_FRAME_STALE_MS = 10000; // a frame that never arrives stops blocking
+  let captchaFails = 0; // status polls in a row that failed
+  const CAPTCHA_MAX_FAILS = 3;
+
+  captchaImage.addEventListener("load", () => {
+    captchaLoading = 0;
+  });
+  captchaImage.addEventListener("error", () => {
+    captchaLoading = 0;
+  });
 
   function resetCaptchaView() {
     captchaSeen = false;
+    captchaLoading = 0;
+    captchaFails = 0;
     captchaImage.hidden = false;
     captchaImage.removeAttribute("src");
     captchaGone.hidden = true;
@@ -1350,6 +1365,7 @@
     paintCaptchaClock();
     captchaImage.hidden = true;
     captchaImage.removeAttribute("src");
+    captchaLoading = 0;
     captchaGone.hidden = false;
     // "click into the picture" no longer applies, nor does "Captcha needed"
     if (captchaHint) captchaHint.hidden = true;
@@ -1364,6 +1380,8 @@
   }
 
   function openCaptcha(queueId) {
+    clearInterval(captchaTimer);
+    captchaTimer = null;
     captchaId = queueId;
     captchaSince = null;
     resetCaptchaView();
@@ -1384,10 +1402,12 @@
         timeoutMs: TIMEOUT
       });
     } catch (e) {
-      if (captchaId === id) closeCaptcha();
+      // a dropped poll on a shaky phone connection is no reason to close
+      if (captchaId === id && ++captchaFails >= CAPTCHA_MAX_FAILS) closeCaptcha();
       return;
     }
     if (captchaId !== id) return;
+    captchaFails = 0;
     if (!status.active || status.done) {
       // watched it end (solved, timed out, skipped): the viewer has done its job
       if (captchaSeen) closeCaptcha();
@@ -1395,8 +1415,12 @@
       return;
     }
     captchaSeen = true;
-    // the picture only once the session is known to be there, never a 404 frame
-    captchaImage.src = `/api/captcha/${id}/screenshot?ts=${Date.now()}`;
+    // the picture only once the session is known to be there, never a 404 frame;
+    // the next one only after the last arrived, so slow links do not pile up
+    if (!captchaLoading || Date.now() - captchaLoading > CAPTCHA_FRAME_STALE_MS) {
+      captchaLoading = Date.now();
+      captchaImage.src = `/api/captcha/${id}/screenshot?ts=${Date.now()}`;
+    }
     if (status.since) captchaSince = status.since;
     paintCaptchaClock();
   }
@@ -1445,9 +1469,11 @@
       showToast(t("captcha.skipped_now", "Skipped. The episode is parked and the queue goes on."));
       refresh();
     } catch (error) {
-      // 404: the captcha closed in the meantime
       captchaSkip.disabled = false;
-      if (captchaId === id) showCaptchaGone();
+      if (captchaId !== id) return;
+      // 404: the captcha closed in the meantime; anything else may pass
+      if (error.status === 404) showCaptchaGone();
+      else showToast(error.message);
     }
   });
 
@@ -1523,11 +1549,18 @@
           window: pauseState.window.replace("-", "–")
         })
       : t("queue.v2.window_always", "Downloads around the clock");
-    if (!windowTouched) {
-      const [from, to] = (pauseState.window || "-").split("-");
-      windowFrom.value = from || "";
-      windowTo.value = to || "";
-    }
+    // the poll must never overwrite times someone is typing: time inputs
+    // only fire "input" once a full value is there, so an open panel or a
+    // focused field counts as being edited too
+    const editing =
+      windowTouched || !windowPanel.hidden || windowPanel.contains(document.activeElement);
+    if (!editing) fillWindowInputs();
+  }
+
+  function fillWindowInputs() {
+    const [from, to] = ((pauseState && pauseState.window) || "-").split("-");
+    windowFrom.value = from || "";
+    windowTo.value = to || "";
   }
 
   async function sendPause(body) {
@@ -1545,9 +1578,13 @@
   }
 
   function setWindowOpen(open) {
+    // opening shows what is saved; closing without saving drops the edit
+    if (open && !windowTouched) fillWindowInputs();
+    if (!open) windowTouched = false;
     windowPanel.hidden = !open;
     windowBtn.setAttribute("aria-expanded", open ? "true" : "false");
     if (open) windowFrom.focus();
+    else paintPause();
   }
 
   if (pauseBox) {
@@ -1555,9 +1592,11 @@
       sendPause(pauseSwitch.checked ? { paused: true } : { run_now: true })
     );
     [windowFrom, windowTo].forEach((input) =>
-      input.addEventListener("input", () => {
-        windowTouched = true;
-      })
+      ["input", "change", "keydown"].forEach((type) =>
+        input.addEventListener(type, () => {
+          windowTouched = true;
+        })
+      )
     );
     windowBtn.addEventListener("click", () => setWindowOpen(windowPanel.hidden));
     document.addEventListener("click", (event) => {

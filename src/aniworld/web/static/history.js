@@ -690,7 +690,9 @@
       renderList(data.total || 0);
     } catch (error) {
       if (token !== listToken) return;
-      el("histList").innerHTML = empty(error.message);
+      // "Load more" failing keeps what is already listed
+      if (reset || !items.length) el("histList").innerHTML = empty(error.message);
+      else showToast(error.message);
     } finally {
       el("histMore").disabled = false;
     }

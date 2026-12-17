@@ -77,5 +77,9 @@ def script(shell):
 
 
 def cmd_completion(ctx):
-    print(script(ctx.args.shell), file=ctx.out.file, end="")
+    text = script(ctx.args.shell)
+    if ctx.json:
+        ctx.out.json({"shell": ctx.args.shell, "script": text})
+        return EXIT_OK
+    print(text, file=ctx.out.file, end="")
     return EXIT_OK

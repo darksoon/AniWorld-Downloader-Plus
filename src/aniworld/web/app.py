@@ -5,11 +5,20 @@ import os
 from urllib.parse import urlparse
 
 from flask import Flask, jsonify, redirect, request, url_for
-from flask_wtf.csrf import CSRFProtect
+from flask_wtf.csrf import CSRFError, CSRFProtect
 
 from .. import config
 from ..logger import get_logger
-from . import apikeys, autosync, db, settings_store, theming, worker
+from . import (
+    apikeys,
+    autosync,
+    db,
+    diskwatch,
+    hostcheck,
+    settings_store,
+    theming,
+    worker,
+)
 from .version import get_version
 from .views import ADMIN_ENDPOINTS, register_blueprints
 
@@ -102,6 +111,14 @@ def _setup_auth(app, base_url, sso_enabled, force_sso):
     app.register_blueprint(auth_bp)
     csrf.init_app(app)
 
+    @app.errorhandler(CSRFError)
+    def csrf_expired(error):
+        """A sign-in or setup form left open too long: back to a fresh form
+        with a note, instead of a bare "400 Bad Request"."""
+        if request.endpoint in ("auth.login", "auth.setup"):
+            return redirect(url_for(request.endpoint, expired=1))
+        return error
+
     if sso_enabled:
         init_oidc(app, force_sso=force_sso)
     else:
@@ -146,6 +163,8 @@ def create_app(auth_enabled=False, sso_enabled=False, force_sso=False):
 
     version = get_version()
     base_url = _apply_base_url(app)
+    # Outermost, so it sees the Host header before the base URL rewrites it
+    app.wsgi_app = hostcheck.wrap(app.wsgi_app)
 
     db.init_db()
 
@@ -256,6 +275,7 @@ def _start_background_services():
         return
 
     _wire_captcha_hooks()
+    diskwatch.ensure_started()
     worker.ensure_started()
     autosync.ensure_started()
     try:

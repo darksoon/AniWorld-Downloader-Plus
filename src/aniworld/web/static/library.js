@@ -188,7 +188,7 @@
           .map((episode) => {
             const file = episode.movie_path || episode.file;
             return `
-            <div class="library-episode" data-episode="${episode.episode}" data-movie-id="${episode.movie_id || ""}">
+            <div class="library-episode" data-episode="${episode.episode}" data-movie-id="${episode.movie_id || ""}" data-file-path="${escAttr(episode.path || "")}">
               <span class="library-ep-num">E${String(episode.episode).padStart(3, "0")}</span>
               <span class="library-ep-file" title="${escAttr(file)}">${esc(file)}</span>
               <span class="library-ep-size">${formatSize(episode.size)}</span>
@@ -267,11 +267,11 @@
       });
     }
     const row = node.closest("[data-episode]");
+    const file = row.dataset.filePath || row.querySelector(".library-ep-file").textContent;
     if (row.dataset.movieId) {
-      const file = row.querySelector(".library-ep-file").textContent;
       return `${t("library.confirm_movie", "Really delete this movie?")}\n${file}`;
     }
-    return t("library.confirm_episode", "Really delete this episode?");
+    return `${t("library.confirm_episode_file", "Really delete this file?")}\n${file}`;
   }
 
   tree.addEventListener("click", async (event) => {
@@ -299,6 +299,7 @@
       const row = button.closest("[data-episode]");
       payload.episode = Number(row.dataset.episode);
       if (payload.season === "movie") payload.movie_id = row.dataset.movieId;
+      else if (row.dataset.filePath) payload.file_path = row.dataset.filePath;
     }
 
     try {
@@ -697,6 +698,14 @@
     ];
     if (report.problem_titles) {
       parts.push(t("library.v2.sum_problems", "{n} with file problems").replace("{n}", report.problem_titles));
+    }
+    if ((report.unavailable_roots || []).length) {
+      parts.push(
+        t("library.v2.sum_unavailable", "Not reachable at the check: {names} (earlier results kept)").replace(
+          "{names}",
+          report.unavailable_roots.join(", ")
+        )
+      );
     }
     headSummary.textContent = parts.join(" · ") + checkAge(report);
   }
@@ -1142,14 +1151,10 @@
             : t("library.auto_repair_now_off", "Broken files are only shown")
         );
       } else if (action === "queue-all") {
-        const res = await apiSend("/api/library/queue-all-missing", "POST", {}, { timeoutMs: 300000 });
-        showToast(
-          res.queued
-            ? t("library.queue_all_done", "{n} episode(s) from {m} series queued")
-                .replace("{n}", res.queued)
-                .replace("{m}", res.titles)
-            : t("library.queue_all_nothing", "Nothing new was queued")
-        );
+        // runs in the background (minutes with the pacing), progress is polled
+        await apiSend("/api/library/queue-all-missing/start", "POST", {});
+        watchQueueAll();
+        return;
       } else if (action === "file-delete") {
         await apiSend("/api/library/file/delete", "POST", {
           folder: el.dataset.folder,
@@ -1185,6 +1190,64 @@
     refreshCheckOnce();
   }
 
+  /* "Download everything missing" runs as a background job on the server */
+  let queueAllTimer = null;
+
+  function paintQueueAll(job) {
+    const busy = Boolean(job && job.running);
+    document.querySelectorAll('[data-action="queue-all"]').forEach((button) => {
+      if (busy) {
+        if (!button.dataset.idleHtml) button.dataset.idleHtml = button.innerHTML;
+        button.disabled = true;
+        button.textContent = t("library.queue_all_progress", "Queueing {done}/{total}...")
+          .replace("{done}", job.done || 0)
+          .replace("{total}", job.total || "?");
+        if (job.current) button.title = job.current;
+      } else if (button.dataset.idleHtml) {
+        button.innerHTML = button.dataset.idleHtml;
+        delete button.dataset.idleHtml;
+        button.removeAttribute("title");
+        button.disabled = false;
+      }
+    });
+  }
+
+  function reportQueueAll(job) {
+    if (job.error) {
+      showToast(job.error);
+      return;
+    }
+    const res = job.result || {};
+    showToast(
+      res.queued
+        ? t("library.queue_all_done", "{n} episode(s) from {m} series queued")
+            .replace("{n}", res.queued)
+            .replace("{m}", res.titles)
+        : t("library.queue_all_nothing", "Nothing new was queued")
+    );
+  }
+
+  async function watchQueueAll(quiet) {
+    clearTimeout(queueAllTimer);
+    let job;
+    try {
+      job = await apiFetch("/api/library/queue-all-missing/status", { timeoutMs: 15000 });
+    } catch (error) {
+      // a dropped poll is retried, the job runs on regardless
+      queueAllTimer = setTimeout(() => watchQueueAll(quiet), 3000);
+      return;
+    }
+    paintQueueAll(job);
+    if (job.running) {
+      queueAllTimer = setTimeout(() => watchQueueAll(false), 1500);
+      return;
+    }
+    if (!quiet) {
+      reportQueueAll(job);
+      refreshCheckOnce();
+    }
+  }
+
   async function pollCheck() {
     let state;
     try {
@@ -1216,10 +1279,13 @@
       try {
         await apiSend("/api/library/check", "POST");
       } catch (error) {
-        showToast(error.message);
-        checkBtn.disabled = false;
-        setCheckLabel(false);
-        return;
+        // 409: a check is already running (another tab, Auto-Sync): follow it
+        if (error.status !== 409) {
+          showToast(error.message);
+          checkBtn.disabled = false;
+          setCheckLabel(false);
+          return;
+        }
       }
       if (checkTimer) clearTimeout(checkTimer);
       pollCheck();
@@ -1238,6 +1304,8 @@
       }
     })
     .catch(() => renderHeadSummary(null));
+  // a "download everything missing" started earlier may still be running
+  watchQueueAll(true);
 
   load();
 })();

@@ -28,5 +28,8 @@ window.addTranslations("de", {
   "settings.v3.languages": "Sprachen",
   "settings.v3.languages_desc": "Welche Sprachen der Download-Dialog anbietet.",
   "settings.v3.reload_hint": "Die Seite lädt neu, damit sich die Navigation anpasst.",
-  "settings.v3.discord_save_hint": "Wird mit „Speichern“ unten übernommen."
+  "settings.v3.discord_save_hint": "Wird mit „Speichern“ unten übernommen.",
+  "settings.not_loaded": "Die Einstellungen wurden nicht geladen. Vor dem Speichern die Seite neu laden.",
+  "settings.secret_masked": "Erst das Feld leeren, dann den ganzen Wert einfügen.",
+  "settings.autosync_times_placeholder": "22:00"
 });

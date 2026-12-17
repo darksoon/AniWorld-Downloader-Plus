@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import platform
 
-from . import EXIT_OK, EXIT_PROBLEM
+from . import EXIT_OK
 
 
 def register(add, common):
@@ -12,7 +12,9 @@ def register(add, common):
         "version",
         "show the version",
         description="Show the version. --check compares it with the latest "
-        "release of AniWorld-Downloader Plus on GitHub (exit 1 when older).",
+        "release of AniWorld-Downloader Plus on GitHub.\n\n"
+        "Exit codes with --check (the same as 'aniworld --check-update'):\n"
+        "  0  up to date\n  1  an update is available\n  3  the check failed",
     )
     p.add_argument(
         "--check", action="store_true", help="compare with the latest release"
@@ -22,13 +24,8 @@ def register(add, common):
 
 
 def cmd_version(ctx):
-    from ..versioninfo import (
-        RELEASES_PAGE,
-        ReleaseCheckFailed,
-        compare,
-        latest_release,
-        local_version,
-    )
+    from ...appinfo import check_for_update, update_exit_code
+    from ..versioninfo import RELEASES_PAGE, local_version
 
     current = local_version() or "unknown"
     info = {
@@ -38,16 +35,18 @@ def cmd_version(ctx):
     }
     code = EXIT_OK
     if ctx.args.check:
-        try:
-            latest = latest_release()
-            info["latest"] = latest
-            order = compare(current, latest["version"])
-            info["outdated"] = order == -1
-            code = EXIT_PROBLEM if order == -1 else EXIT_OK
-        except ReleaseCheckFailed as exc:
+        check = check_for_update(installed=local_version())
+        code = update_exit_code(check)
+        if check.error or not check.latest:
             info["latest"] = None
-            info["check_error"] = str(exc)
-            code = EXIT_PROBLEM
+            info["check_error"] = check.error or "no release found"
+        else:
+            info["latest"] = {
+                "tag": f"v{check.latest}",
+                "version": check.latest,
+                "url": check.url,
+            }
+            info["outdated"] = check.update_available
     out = ctx.out
     if ctx.json:
         out.json(info)

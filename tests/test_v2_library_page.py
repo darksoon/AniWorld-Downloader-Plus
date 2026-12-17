@@ -43,6 +43,9 @@ def test_download_all_missing_reuses_the_confirmed_flow():
     assert "handleCheckAction(queueAllBtn)" in js
     assert 'apiFetch("/api/library/queue-all-missing")' in js
     assert "window.confirm(question)" in js
+    # it runs in the background on the server, the page follows its progress
+    assert "/api/library/queue-all-missing/start" in js
+    assert "/api/library/queue-all-missing/status" in js
 
 
 def test_checked_cards_link_to_the_series_page():

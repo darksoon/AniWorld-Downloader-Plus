@@ -58,6 +58,8 @@ def list_locations():
             locations.append(
                 {
                     "label": label,
+                    # how the completeness report names this location
+                    "where": label,
                     "custom_path_id": path_id,
                     "lang_folder": None,
                     "path": str(root),
@@ -73,6 +75,7 @@ def list_locations():
             locations.append(
                 {
                     "label": label,
+                    "where": f"{label} / {folder}",
                     "custom_path_id": path_id,
                     "lang_folder": folder,
                     "path": str(base),
@@ -185,13 +188,15 @@ def read_title(folder, custom_path_id=None, lang_folder=None):
             size = 0
         is_video = file.suffix.lower() in VIDEO_EXTENSIONS
 
+        rel_path = file.relative_to(target).as_posix()
         entries = seasons.setdefault(season, [])
-        if any(e["episode"] == episode and e["file"] == file.name for e in entries):
+        if any(e["path"] == rel_path for e in entries):
             continue
         entries.append(
             {
                 "episode": episode,
                 "file": file.name,
+                "path": rel_path,
                 "size": size,
                 "is_video": is_video,
             }
@@ -271,8 +276,14 @@ def delete(
     custom_path_id=None,
     lang_folder=None,
     movie_id=None,
+    file_path=None,
 ):
-    """Delete a whole title, one season, a single episode, or one movie file."""
+    """Delete a whole title, one season, a single episode, or one movie file.
+
+    A single episode is addressed by ``file_path`` (relative to the title
+    folder) so that duplicates sharing the same SxxExx marker, e.g.
+    ``S01E003 (1).mkv`` next to ``S01E003.mkv``, are never deleted together.
+    """
     if movie_id is not None and season != "movie":
         raise LibraryError("movie_id requires the movie season")
 
@@ -317,6 +328,23 @@ def delete(
         _prune_empty(target)
         return deleted
 
+    if episode is not None:
+        file = _episode_file(target, season, episode, file_path)
+        try:
+            file.unlink()
+        except OSError as exc:
+            logger.warning("Could not delete %s: %s", file, exc)
+            raise LibraryError("Could not delete the file") from exc
+        deleted = 1
+        for sidecar in _sidecars(file):
+            try:
+                sidecar.unlink()
+                deleted += 1
+            except OSError:
+                pass
+        _prune_empty(target)
+        return deleted
+
     deleted = 0
     for file in list(target.rglob("*")):
         match = EPISODE_RE.search(file.name)
@@ -336,6 +364,73 @@ def delete(
     if deleted == 0:
         raise LibraryError("Nothing found to delete")
     return deleted
+
+
+def _episode_file(target, season, episode, file_path):
+    """The one episode file to delete, validated to live inside ``target``."""
+
+    def _matches(file):
+        match = EPISODE_RE.search(file.name)
+        return (
+            match is not None
+            and int(match.group(1)) == int(season)
+            and int(match.group(2)) == int(episode)
+        )
+
+    if file_path is None:
+        # Older clients without a file path: only an unambiguous match is
+        # deleted, never every file that carries the same marker.
+        candidates = [f for f in target.rglob("*") if f.is_file() and _matches(f)]
+        videos = [f for f in candidates if f.suffix.lower() in VIDEO_EXTENSIONS]
+        if len(videos) == 1:
+            return videos[0]
+        if not candidates:
+            raise LibraryError("Nothing found to delete")
+        if len(candidates) > 1:
+            raise LibraryError(
+                "Several files match this episode. Reload the library and "
+                "delete the file you mean."
+            )
+        return candidates[0]
+
+    rel = str(file_path)
+    parts = rel.replace("\\", "/").split("/")
+    if (
+        not rel
+        or "\x00" in rel
+        or rel.startswith("/")
+        or any(part in ("", ".", "..") for part in parts)
+    ):
+        raise LibraryError("Invalid file path")
+    file = target.joinpath(*parts)
+    try:
+        file.resolve().relative_to(target.resolve())
+    except (ValueError, OSError) as exc:
+        raise LibraryError("Invalid file path") from exc
+    if file.is_symlink() or not file.is_file():
+        raise LibraryError("Nothing found to delete. Reload the library.")
+    if not _matches(file):
+        raise LibraryError("The file does not belong to this episode.")
+    return file
+
+
+def _sidecars(video):
+    """Subtitle and other non-video files named after a deleted video file."""
+    if video.suffix.lower() not in VIDEO_EXTENSIONS:
+        return []
+    prefix = video.stem + "."
+    try:
+        siblings = list(video.parent.iterdir())
+    except OSError:
+        return []
+    return [
+        f
+        for f in siblings
+        if f.name.startswith(prefix)
+        and f.suffix.lower() not in VIDEO_EXTENSIONS
+        and not f.is_symlink()
+        and f.is_file()
+    ]
 
 
 def _prune_empty(root):

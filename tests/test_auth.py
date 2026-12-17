@@ -273,3 +273,19 @@ def test_admin_api_refuses_form_encoded_writes(auth_client, admin):
 )
 def test_security_headers_are_set(client, header, value):
     assert client.get("/").headers[header] == value
+
+
+def test_an_expired_login_form_goes_back_with_a_note(make_app):
+    app = make_app(auth_enabled=True)
+    app.config["WTF_CSRF_ENABLED"] = True
+    from aniworld.web import db
+
+    db.create_user("admin", "a-long-password", role="admin")
+    client = app.test_client()
+    response = client.post(
+        "/login", data={"username": "admin", "password": "x", "csrf_token": "old"}
+    )
+    assert response.status_code == 302
+    assert "expired=1" in response.headers["Location"]
+    page = client.get(response.headers["Location"]).get_data(as_text=True)
+    assert "expired" in page

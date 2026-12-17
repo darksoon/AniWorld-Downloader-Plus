@@ -23,6 +23,8 @@ _start_lock = threading.Lock()
 
 # How long to wait before looking at the queue again when it is empty.
 IDLE_SECONDS = 3
+# How often open file repairs are looked at while the queue is idle
+SETTLE_SECONDS = 60
 
 
 def is_alive():
@@ -38,9 +40,11 @@ def ensure_started():
     with _start_lock:
         if _started:
             return
+        # only marked started once it worked: a failing database at startup
+        # must not leave the process without a worker for good
+        db.reset_stale_running()
+        threading.Thread(target=_run, name="aniworld-queue", daemon=True).start()
         _started = True
-    db.reset_stale_running()
-    threading.Thread(target=_run, name="aniworld-queue", daemon=True).start()
 
 
 def _claim_next():
@@ -79,6 +83,7 @@ current_item_id = None
 def _run():
     global current_item_id
     _settle_repairs()  # a crash may have left a file moved aside
+    last_settle = time.monotonic()
     finished = 0
     while True:
         item = None
@@ -88,6 +93,11 @@ def _run():
             item = None if queue_pause.blocked() else _claim_next()
             if not item:
                 finished = _after_item(None, finished)
+                # a repair whose download was removed or cancelled by hand
+                # is otherwise only settled after the next item
+                if time.monotonic() - last_settle >= SETTLE_SECONDS:
+                    last_settle = time.monotonic()
+                    _settle_repairs()
                 time.sleep(IDLE_SECONDS)
                 continue
             current_item_id = item["id"]
@@ -128,6 +138,22 @@ def _settle_repairs():
         completeness.settle_repairs()
     except Exception:
         logger.exception("Could not settle file repairs")
+
+
+def settle_repairs_soon():
+    """Settle open repairs in the background, e.g. after a queue item holding
+    a repair download was removed or cancelled. Never blocks the caller."""
+    try:
+        from . import completeness
+
+        if not completeness.repairs_pending():
+            return
+    except Exception:
+        logger.exception("Could not look at the open file repairs")
+        return
+    threading.Thread(
+        target=_settle_repairs, name="aniworld-settle-repairs", daemon=True
+    ).start()
 
 
 def _after_item(status, finished):

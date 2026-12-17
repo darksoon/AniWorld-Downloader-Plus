@@ -301,16 +301,23 @@ def _result(ok, error, status=400):
     return (jsonify({"ok": True}), 200) if ok else (jsonify({"error": error}), status)
 
 
+def _settled(ok, error):
+    """A removed or cancelled repair download decides its repair now."""
+    if ok:
+        worker.settle_repairs_soon()
+    return _result(ok, error)
+
+
 def remove_item(queue_id):
-    return _result(*db.remove_from_queue(queue_id))
+    return _settled(*db.remove_from_queue(queue_id))
 
 
 def cancel_item(queue_id):
-    return _result(*db.cancel_queue_item(queue_id))
+    return _settled(*db.cancel_queue_item(queue_id))
 
 
 def force_cancel_item(queue_id):
-    return _result(*db.cancel_queue_item(queue_id, force=True))
+    return _settled(*db.cancel_queue_item(queue_id, force=True))
 
 
 def move_item(queue_id):

@@ -793,6 +793,11 @@ def run_check(limit=None, refresh=False):
         raise RuntimeError("A completeness check is already running")
 
     try:
+        # A library that is not mounted right now (NFS down, drive missing)
+        # must not wipe its rows from the report: they are carried over
+        unavailable = [
+            name for name, _path_id, root in paths.download_roots() if not root.is_dir()
+        ]
         folders = _title_folders()
         if limit:
             folders = folders[:limit]
@@ -812,6 +817,8 @@ def run_check(limit=None, refresh=False):
             with _state_lock:
                 _state["progress"] = {"done": index, "total": len(folders)}
 
+        kept = _rows_of_unavailable_roots(unavailable) if not limit else []
+        rows.extend(kept)
         report = {
             "finished_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "checked": len(rows),
@@ -824,6 +831,9 @@ def run_check(limit=None, refresh=False):
             ),
             "results": rows,
         }
+        if unavailable:
+            report["unavailable_roots"] = unavailable
+            report["kept_rows"] = len(kept)
         _recount(report)
         try:
             settle_finished_queue(rows)
@@ -835,7 +845,8 @@ def run_check(limit=None, refresh=False):
         _save_report(report)
         try:  # Finish older repairs, then start new ones
             settle_repairs()
-            auto_repair(rows)
+            # files of a library that is not mounted cannot be repaired now
+            auto_repair([r for r in rows if not r.get("unavailable")])
         except Exception:  # pragma: no cover - the report matters more
             logger.exception("completeness: automatic repair failed")
         logger.info(
@@ -849,6 +860,28 @@ def run_check(limit=None, refresh=False):
         with _state_lock:
             _state["running"] = False
         _run_lock.release()
+
+
+def _rows_of_unavailable_roots(names):
+    """Rows of the last report that belong to a library not mounted now."""
+    if not names:
+        return []
+    with _state_lock:
+        previous = _state.get("report")
+    if previous is None:
+        previous = _load_report()
+    kept = []
+    for row in (previous or {}).get("results") or []:
+        where = row.get("where") or ""
+        if any(where == name or where.startswith(f"{name} / ") for name in names):
+            kept.append({**row, "unavailable": True})
+    if kept:
+        logger.warning(
+            "completeness: %s not available, kept %d title(s) from the last report",
+            ", ".join(names),
+            len(kept),
+        )
+    return kept
 
 
 def mark_started():
@@ -1232,7 +1265,8 @@ def _missing_titles():
     titles = []
     for row in rows:
         urls = [u for u in row.get("missing_episodes") or [] if isinstance(u, str)]
-        if row.get("series_url") and urls:
+        # a library that was not mounted at the last check has no target now
+        if row.get("series_url") and urls and not row.get("unavailable"):
             titles.append(
                 {
                     "folder": row.get("folder"),
@@ -1258,13 +1292,14 @@ def missing_overview():
     }
 
 
-def queue_all_missing():
+def queue_all_missing(progress=None):
     """Queue the missing episodes of every title in the report.
 
     Each title goes through the same path as its own "queue missing" button
     with exactly the episodes the report lists, so ignored episodes, the
     folder's language and the duplicate check all apply. One failing title
-    does not stop the rest.
+    does not stop the rest. ``progress(done, total, title)`` is called
+    before each title.
     """
     from . import autosync
 
@@ -1274,7 +1309,10 @@ def queue_all_missing():
         titles = _missing_titles()
         results = []
         queued = 0
-        for entry in titles[:BULK_MAX_TITLES]:
+        batch = titles[:BULK_MAX_TITLES]
+        for index, entry in enumerate(batch):
+            if progress:
+                progress(index, len(batch), entry["title"])
             result = {"folder": entry["folder"], "where": entry["where"], "queued": 0}
             try:
                 _pace()
@@ -1289,6 +1327,8 @@ def queue_all_missing():
             except Exception as exc:
                 result["error"] = str(exc)
             results.append(result)
+        if progress:
+            progress(len(batch), len(batch), "")
         return {
             "queued": queued,
             "titles": sum(1 for r in results if r["queued"]),
@@ -1297,6 +1337,67 @@ def queue_all_missing():
         }
     finally:
         _bulk_lock.release()
+
+
+# The web UI runs "queue everything missing" as a background job: with the
+# pacing between titles it takes minutes, far longer than a request should.
+_bulk_job_lock = threading.Lock()
+_bulk_job = {
+    "running": False,
+    "done": 0,
+    "total": 0,
+    "current": "",
+    "result": None,
+    "error": None,
+    "started_at": None,
+    "finished_at": None,
+}
+
+
+def queue_all_status():
+    with _bulk_job_lock:
+        return dict(_bulk_job)
+
+
+def start_queue_all_missing():
+    """Start queue_all_missing in a background thread. Raises RuntimeError
+    when it is already running."""
+    with _bulk_job_lock:
+        if _bulk_job["running"] or _bulk_lock.locked():
+            raise RuntimeError("Already queueing")
+        _bulk_job.update(
+            running=True,
+            done=0,
+            total=0,
+            current="",
+            result=None,
+            error=None,
+            started_at=time.time(),
+            finished_at=None,
+        )
+
+    def progress(done, total, title):
+        with _bulk_job_lock:
+            _bulk_job.update(done=done, total=total, current=title or "")
+
+    def run():
+        result = error = None
+        try:
+            result = queue_all_missing(progress)
+        except Exception as exc:
+            logger.exception("completeness: queueing everything missing failed")
+            error = str(exc) or exc.__class__.__name__
+        with _bulk_job_lock:
+            _bulk_job.update(
+                running=False,
+                current="",
+                result=result,
+                error=error,
+                finished_at=time.time(),
+            )
+
+    threading.Thread(target=run, name="aniworld-queue-all", daemon=True).start()
+    return queue_all_status()
 
 
 # ---------------------------------------------------------------------------
@@ -1516,6 +1617,11 @@ def _reads_fine(path):
     if _unjudged(result):
         return None
     return _reads_ok(result)
+
+
+def repairs_pending():
+    """Whether a broken file is moved aside and waits for its replacement."""
+    return bool(_load_repairs()["pending"])
 
 
 def settle_repairs():

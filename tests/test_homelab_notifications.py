@@ -1,6 +1,7 @@
 """The bell in the app bar and its /api/notifications feed."""
 
 import json
+import shutil
 
 import pytest
 
@@ -16,6 +17,10 @@ def quiet_system(monkeypatch):
     monkeypatch.setattr(api_notifications, "_system_events", list)
     monkeypatch.setattr(queue_pause, "blocked", lambda now=None: None)
     monkeypatch.setattr(completeness, "state", lambda: {"report": None})
+    # other tests may have recorded a saved-login fallback in this process
+    from aniworld.models.common import http
+
+    monkeypatch.setattr(http, "_saved_login_fallbacks", {})
 
 
 def _finish(queue_id, status="completed", errors=None, completed_at=None):
@@ -183,7 +188,6 @@ def test_low_disk_space_is_reported(client, monkeypatch):
     from aniworld.web import disk_guard, library, worker
 
     monkeypatch.setattr(api_notifications, "_system_events", REAL_SYSTEM_EVENTS)
-    monkeypatch.setattr(api_notifications, "_system_cache", {"at": 0.0, "events": []})
     monkeypatch.setattr(worker, "is_alive", lambda: True)
     monkeypatch.setattr(
         library,
@@ -324,8 +328,8 @@ def test_a_plain_user_gets_no_admin_links(auth_client):
 # /api/storage (sidebar widget)
 # ---------------------------------------------------------------------------
 @pytest.fixture
-def fresh_storage(monkeypatch):
-    monkeypatch.setitem(api_notifications._storage_cache, "at", 0.0)
+def fresh_storage():
+    """Disks are measured inline in tests (see conftest), nothing to reset."""
 
 
 def test_storage_reports_used_and_total_of_the_download_target(
@@ -343,7 +347,7 @@ def test_storage_reports_used_and_total_of_the_download_target(
         return usage(500 * 1024**3, 0, 75 * 1024**3)
 
     monkeypatch.setattr(paths, "default_download_path", lambda: tmp_path / "new")
-    monkeypatch.setattr(api_notifications.shutil, "disk_usage", fake_usage)
+    monkeypatch.setattr(shutil, "disk_usage", fake_usage)
     body = client.get("/api/storage").get_json()
     assert body["storage"] == {
         "total_bytes": 500 * 1024**3,
@@ -353,7 +357,7 @@ def test_storage_reports_used_and_total_of_the_download_target(
         "low": False,
     }
     # a target that does not exist yet is measured at its nearest parent
-    assert seen == [tmp_path]
+    assert set(seen) == {tmp_path}
     assert "path" not in body["storage"]
 
 
@@ -367,17 +371,15 @@ def test_storage_flags_low_space_with_the_min_free_setting(
     usage = namedtuple("usage", "total used free")
     monkeypatch.setattr(paths, "default_download_path", lambda: tmp_path)
     monkeypatch.setattr(
-        api_notifications.shutil,
+        shutil,
         "disk_usage",
         lambda path: usage(500 * 1024**3, 0, 20 * 1024**3),
     )
     monkeypatch.setenv("ANIWORLD_MIN_FREE_GB", "50")
     assert client.get("/api/storage").get_json()["storage"]["low"] is True
-    api_notifications._storage_cache["at"] = 0.0
     monkeypatch.setenv("ANIWORLD_MIN_FREE_GB", "10")
     assert client.get("/api/storage").get_json()["storage"]["low"] is False
     # 0 switches the guard off, so nothing is ever "low"
-    api_notifications._storage_cache["at"] = 0.0
     monkeypatch.setenv("ANIWORLD_MIN_FREE_GB", "0")
     assert client.get("/api/storage").get_json()["storage"]["low"] is False
 
@@ -395,7 +397,7 @@ def test_storage_cache_follows_a_new_download_path(
     second.mkdir()
     sizes = {str(first): 100 * 1024**3, str(second): 900 * 1024**3}
     monkeypatch.setattr(
-        api_notifications.shutil,
+        shutil,
         "disk_usage",
         lambda path: usage(sizes[str(path)], 0, 10 * 1024**3),
     )
@@ -415,10 +417,74 @@ def test_storage_is_none_when_the_disk_cannot_be_read(
     def broken(path):
         raise OSError("stale file handle")
 
-    monkeypatch.setattr(api_notifications.shutil, "disk_usage", broken)
+    monkeypatch.setattr(shutil, "disk_usage", broken)
     assert client.get("/api/storage").get_json() == {"storage": None}
 
 
 def test_storage_needs_a_login_when_auth_is_on(auth_client):
     response = auth_client.get("/api/storage")
     assert response.status_code in (401, 302)
+
+
+def test_a_saved_login_without_hosters_is_reported_once_a_day(client, monkeypatch):
+    from aniworld.models.common import http
+
+    monkeypatch.setattr(http, "_saved_login_fallbacks", {})
+    assert not [e for e in _events(client) if e["kind"] == "login"]
+
+    http._record_saved_login_fallback("serienstream.to")
+    http._record_saved_login_fallback("serienstream.to")
+    events = [e for e in _events(client) if e["kind"] == "login"]
+    assert len(events) == 1
+    event = events[0]
+    assert event["id"].startswith("login:serienstream.to:")
+    assert event["params"]["setting"] == "ANIWORLD_SERIENSTREAM_REMEMBER_TOKEN"
+    assert event["params"]["count"] == 2
+    assert "Renew the token" in event["text"]
+
+
+def test_an_old_saved_login_fallback_is_no_longer_news(monkeypatch):
+    from aniworld.models.common import http
+
+    monkeypatch.setattr(
+        http,
+        "_saved_login_fallbacks",
+        {"aniworld.to": {"count": 1, "first": 1000.0, "last": 1000.0}},
+    )
+    assert api_notifications._login_events(now=1000.0 + 3600)
+    assert not api_notifications._login_events(now=1000.0 + 2 * 86400)
+
+
+def test_the_saved_login_fallback_is_recorded(monkeypatch):
+    from unittest.mock import MagicMock
+
+    from aniworld.models.common import http
+
+    monkeypatch.setattr(http, "_saved_login_fallbacks", {})
+    monkeypatch.setenv("ANIWORLD_SERIENSTREAM_REMEMBER_TOKEN", "tok")
+    response = MagicMock(status_code=200, is_redirect=False, headers={})
+    session = MagicMock()
+    session.__enter__.return_value.get.return_value = response
+    monkeypatch.setattr(http, "new_http_session", lambda headers: session)
+    with pytest.raises(http.CaptchaRequired):
+        http.get_saved_login_player(
+            "https://serienstream.to/r?t=1",
+            host="serienstream.to",
+            site_hosts=("serienstream.to",),
+        )
+    assert http.saved_login_fallbacks()["serienstream.to"]["count"] == 1
+
+
+def test_a_parked_item_carries_the_time_it_was_parked(client, queue_item):
+    """The bell treats a re-parked item as new by its time."""
+    queue_id = queue_item("Solo Leveling", episodes=_episodes(2, "solo"))
+    item = db.get_queue_item(queue_id)
+    with db.session() as conn:
+        conn.execute(
+            "UPDATE download_queue SET created_at = '2026-01-01 00:00:00' WHERE id = ?",
+            (queue_id,),
+        )
+    db.park_episodes(item, json.loads(item["episodes"]), whole_item=True)
+    [event] = _events(client)
+    assert event["id"] == f"parked:{queue_id}"
+    assert not event["time"].startswith("2026-01-01")

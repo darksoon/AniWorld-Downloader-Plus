@@ -429,15 +429,15 @@ def test_version_is_offline_and_wins_over_other_arguments(monkeypatch, capsys):
 
 
 @pytest.mark.parametrize(
-    "installed, latest, expected",
+    "installed, latest, expected, code",
     [
-        ("5.8.4+homelab46", "5.8.4", "latest release"),
-        ("5.8.4+homelab46", "v5.9.0", "Update available: v.5.9.0"),
-        ("5.9.0", "5.8.4", "latest release"),
+        ("5.8.4+homelab46", "5.8.4", "latest release", 0),
+        ("5.8.4+homelab46", "v5.9.0", "Update available: v.5.9.0", 1),
+        ("5.9.0", "5.8.4", "latest release", 0),
     ],
 )
 def test_check_update_ignores_the_local_suffix(
-    monkeypatch, capsys, installed, latest, expected
+    monkeypatch, capsys, installed, latest, expected, code
 ):
     monkeypatch.setattr(appinfo, "VERSION", installed)
     monkeypatch.setattr(
@@ -445,7 +445,7 @@ def test_check_update_ignores_the_local_suffix(
         "fetch_latest_release",
         lambda timeout=5: (appinfo.public_version(latest), appinfo.RELEASES_PAGE),
     )
-    assert entry.aniworld(["--check-update"]) == 0
+    assert entry.aniworld(["--check-update"]) == code
     assert expected in capsys.readouterr().out
 
 
@@ -456,12 +456,12 @@ def test_check_update_asks_this_projects_releases():
     assert config.PROJECT_REPO == "darksoon/AniWorld-Downloader-Plus"
 
 
-def test_check_update_failure_is_exit_1(monkeypatch, capsys):
+def test_check_update_failure_is_exit_3(monkeypatch, capsys):
     def fail(timeout=5):
         raise OSError("offline")
 
     monkeypatch.setattr(appinfo, "fetch_latest_release", fail)
-    assert entry.aniworld(["--check-update"]) == 1
+    assert entry.aniworld(["--check-update"]) == 3
     assert "Could not check for updates: offline" in capsys.readouterr().err
 
 

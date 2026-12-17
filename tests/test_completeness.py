@@ -591,3 +591,55 @@ def test_no_anime_library_means_every_root_is_checked(monkeypatch, tmp_path):
         lambda: [{"id": 1, "default_sites": ""}, {"id": 2, "default_sites": "sto"}],
     )
     assert completeness._check_roots() == roots
+
+
+def test_a_library_that_is_not_mounted_keeps_its_rows(monkeypatch, tmp_path):
+    from aniworld.web import db
+
+    db.add_custom_path("NAS", str(tmp_path / "not-mounted"))
+    show = tmp_path / "downloads" / "Local Show"
+    show.mkdir(parents=True, exist_ok=True)
+    previous = {
+        "results": [
+            {"folder": "Old Local", "where": "Default", "status": "complete"},
+            {
+                "folder": "Far Show",
+                "where": "NAS",
+                "status": "incomplete",
+                "missing": 2,
+                "series_url": "u2",
+                "missing_episodes": ["a", "b"],
+            },
+            {"folder": "Lang Show", "where": "NAS / german-dub", "status": "complete"},
+        ]
+    }
+    monkeypatch.setattr(
+        completeness,
+        "_state",
+        {"running": False, "progress": None, "report": previous},
+    )
+    monkeypatch.setattr(
+        completeness, "_title_folders", lambda: [(show, "Default", None)]
+    )
+    monkeypatch.setattr(
+        completeness, "episode_files_in_folder", lambda folder: {(1, 1)}
+    )
+    monkeypatch.setattr(
+        completeness,
+        "_match_series_url",
+        lambda name, refresh=False, site="aniworld": ("u", name, None),
+    )
+    monkeypatch.setattr(
+        completeness, "_coverage", lambda url, have, refresh=False: (1, [])
+    )
+    monkeypatch.setattr(completeness, "auto_repair", lambda rows: None)
+
+    report = completeness.run_check()
+    by_folder = {row["folder"]: row for row in report["results"]}
+    assert set(by_folder) == {"Local Show", "Far Show", "Lang Show"}
+    assert by_folder["Far Show"]["unavailable"] is True
+    assert report["unavailable_roots"] == ["NAS"]
+    assert report["kept_rows"] == 2
+    assert report["missing_episodes"] == 2
+    # nothing is queued for a library that is not there
+    assert completeness._missing_titles() == []

@@ -275,7 +275,7 @@
   let activeGenreSite = null;
   let genrePage = 1;
   let genreItems = [];
-  let genreLoading = false;
+  let genreLoading = 0; // view token of the genre page being loaded, 0 = none
 
   function updateGenreBar() {
     genreList.innerHTML = "";
@@ -312,7 +312,16 @@
     if (site === currentSite) genreList.innerHTML = genreChips[site];
   }
 
+  // Every switch of the result view (site, genre, search, back to browse)
+  // gets a new token; an answer that arrives for an older one is dropped.
+  let viewToken = 0;
+
   function resetGenre() {
+    viewToken += 1;
+    // a request of the previous view may still hold these
+    genreLoading = 0;
+    searchSpinner.classList.remove("active");
+    searchBtn.disabled = false;
     activeGenre = null;
     activeGenreSite = null;
     genreItems = [];
@@ -352,10 +361,11 @@
   genreMoreBtn.addEventListener("click", () => loadGenrePage(genrePage + 1));
 
   async function loadGenrePage(page) {
-    if (genreLoading || !activeGenre) return;
+    if (genreLoading === viewToken || !activeGenre) return;
+    const token = viewToken;
     const slug = activeGenre;
     const site = activeGenreSite;
-    genreLoading = true;
+    genreLoading = token;
     genreMoreBtn.disabled = true;
     if (page === 1) searchSpinner.classList.add("active");
 
@@ -364,8 +374,8 @@
         `/api/genre?site=${encodeURIComponent(site)}` +
           `&slug=${encodeURIComponent(slug)}&page=${page}`
       );
-      // a slow page 1 can land after the user already picked another genre
-      if (slug !== activeGenre || site !== activeGenreSite) return;
+      // a slow page can land after the user already moved on
+      if (token !== viewToken || slug !== activeGenre || site !== activeGenreSite) return;
       genrePage = page;
       genreItems = genreItems.concat(data.results || []);
       renderCards(resultsGrid, genreItems);
@@ -373,12 +383,15 @@
       loadMissingPosters();
       genreMore.hidden = !data.has_more;
     } catch (error) {
+      if (token !== viewToken) return;
       showToast(`${t("browse.genre_failed", "Could not load genre")}: ${error.message}`);
       if (page === 1) clearGenre();
     } finally {
-      genreLoading = false;
-      genreMoreBtn.disabled = false;
-      searchSpinner.classList.remove("active");
+      if (token === viewToken) {
+        genreLoading = 0;
+        genreMoreBtn.disabled = false;
+        searchSpinner.classList.remove("active");
+      }
     }
   }
 
@@ -393,6 +406,7 @@
     }
 
     resetGenre();
+    const token = viewToken;
     // the chips discover what a site has, a hit list is not that, so they go
     // with the browse rows and come back with them
     genreBar.hidden = true;
@@ -405,13 +419,18 @@
       const data = await apiSend("/api/search", "POST", { keyword, site: currentSite }, {
         timeoutMs: currentSite === "moflix" ? MOFLIX_TIMEOUT_MS : undefined
       });
+      // an older search (or a genre picked meanwhile) must not overwrite this
+      if (token !== viewToken) return;
       renderCards(resultsGrid, data.results || []);
       loadMissingPosters();
     } catch (error) {
+      if (token !== viewToken) return;
       showToast(`${t("index.search_failed", "Search failed")}: ${error.message}`);
     } finally {
-      searchBtn.disabled = false;
-      searchSpinner.classList.remove("active");
+      if (token === viewToken) {
+        searchBtn.disabled = false;
+        searchSpinner.classList.remove("active");
+      }
     }
   }
 
@@ -879,6 +898,11 @@
     }
     const workerCount = Math.min(2, seasons.length);
     await Promise.all(Array.from({ length: workerCount }, () => worker()));
+    // a season whose list did not load is not cached; name it instead of
+    // quietly downloading everything except it
+    return seasons
+      .map((season, index) => (episodeCache[index] ? null : seasonLabel(season)))
+      .filter(Boolean);
   }
 
   /* ===== Download ===== */
@@ -920,8 +944,17 @@
     try {
       if (all) {
         episodeSpinner.classList.add("active");
-        await loadAllSeasons();
+        const token = openToken;
+        const failed = await loadAllSeasons();
         episodeSpinner.classList.remove("active");
+        if (token !== openToken) return;
+        if (failed.length) {
+          const question = t(
+            "index.seasons_failed_confirm",
+            "These could not be loaded and would be missing: {list}. Queue the rest anyway?"
+          ).replace("{list}", failed.join(", "));
+          if (!window.confirm(question)) return;
+        }
       }
 
       const episodes = collectEpisodes(all);
@@ -1001,7 +1034,7 @@
   // The poster endpoint wants the location's path id, the report row only
   // names the location by its label
   function libPoster(row) {
-    const loc = (libLocations || []).find((entry) => entry.label === row.where);
+    const loc = (libLocations || []).find((entry) => (entry.where || entry.label) === row.where);
     const params = new URLSearchParams();
     if (loc && loc.custom_path_id) params.set("path_id", loc.custom_path_id);
     if (loc && loc.lang_folder) params.set("lang_folder", loc.lang_folder);

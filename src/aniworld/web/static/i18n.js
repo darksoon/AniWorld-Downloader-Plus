@@ -680,7 +680,8 @@
     let text = dictionary[key] || fallback || key;
     if (values) {
       Object.keys(values).forEach(function (name) {
-        text = text.replace("{" + name + "}", values[name]);
+        // a function, so "$&" or "$1" in a title stays literal; every occurrence
+        text = text.split("{" + name + "}").join(String(values[name]));
       });
     }
     return text;

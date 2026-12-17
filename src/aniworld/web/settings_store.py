@@ -346,9 +346,8 @@ def _collect_discord(payload, updates):
         updates[DISCORD_KEYS["enabled"]] = _one_or_zero(payload["enabled"])
 
     if "token" in payload:
-        token = str(payload["token"]).strip()
-        # The UI echoes the placeholder back when the field was left alone
-        if token != SECRET_PLACEHOLDER:
+        token = _secret_value("Discord token", payload["token"])
+        if token is not None:
             updates[DISCORD_KEYS["token"]] = token
 
     if "mode" in payload:
@@ -371,6 +370,41 @@ def _collect_discord(payload, updates):
             updates[DISCORD_KEYS[field]] = value
 
 
+def _secret_value(what, raw):
+    """A secret field from the UI, or None when it was left alone.
+
+    The page shows a mask instead of the stored secret. Sent back unchanged it
+    means "keep it". Typing next to the mask would otherwise store the mask
+    plus a few characters as the new secret, so that is refused.
+    """
+    value = str(raw).strip()
+    if value == SECRET_PLACEHOLDER:
+        return None
+    if SECRET_PLACEHOLDER[0] in value:
+        raise SettingsError(
+            f"The {what} still contains the mask. Clear the field and paste "
+            "the whole value."
+        )
+    return value
+
+
+# Every character str.splitlines() breaks on, plus NUL: the .env holds one
+# value per line and python-dotenv would read the rest as a new line.
+_LINE_BREAKS = frozenset("\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029\0")
+
+
+def _check_values(updates):
+    """Refuse values the .env cannot hold before anything is applied."""
+    for key, value in updates.items():
+        if any(ch in _LINE_BREAKS for ch in value):
+            raise SettingsError(f"{key} has to fit on one line")
+        if "${" in value:
+            # python-dotenv expands it on the next start, even inside quotes
+            raise SettingsError(
+                f"{key} cannot contain ${{, the .env would read it as a variable"
+            )
+
+
 def _persist(updates, keys, what, quote=False):
     """Write the given group's keys from `updates` through to the .env."""
     subset = {k: v for k, v in updates.items() if k in set(keys.values())}
@@ -382,7 +416,7 @@ def _persist(updates, keys, what, quote=False):
         from ..env import persist_env_values
 
         persist_env_values(ANIWORLD_CONFIG_DIR / ".env", subset)
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         logger.warning("Could not persist %s settings to .env: %s", what, exc)
 
 
@@ -394,18 +428,14 @@ def settings_saved():
 def _persist_rest(updates):
     """Write every other setting through to the .env, quoted like the webhook."""
     special = set(DISCORD_KEYS.values()) | set(WEBHOOK_KEYS.values())
-    subset = {
-        k: quote_env_value(v)
-        for k, v in updates.items()
-        if k not in special and "${" not in v
-    }
+    subset = {k: quote_env_value(v) for k, v in updates.items() if k not in special}
     if not subset:
         return
     try:
         from ..env import persist_env_values
 
         persist_env_values(ANIWORLD_CONFIG_DIR / ".env", subset)
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         logger.warning("Could not save settings to .env: %s", exc)
 
 
@@ -428,7 +458,9 @@ def webhook_settings():
 
 def _webhook_text(field, value):
     """Refuse what the .env cannot hold: it keeps one value per line."""
-    if any(ch in value for ch in "\r\n\0"):
+    from ..env import ENV_FORBIDDEN_CHARS
+
+    if any(ch in ENV_FORBIDDEN_CHARS for ch in value):
         raise SettingsError(f"The webhook {field} has to fit on one line")
     if "${" in value:
         # python-dotenv expands it on the next start, even inside quotes
@@ -459,9 +491,8 @@ def _collect_webhook(payload, updates):
         updates[WEBHOOK_KEYS["method"]] = method
 
     if "headers" in payload:
-        headers = str(payload["headers"]).strip()
-        # The UI echoes the placeholder back when the field was left alone
-        if headers != SECRET_PLACEHOLDER:
+        headers = _secret_value("webhook headers", payload["headers"])
+        if headers is not None:
             _webhook_text("headers", headers)
             try:
                 webhook.parse_headers(headers, strict=True)
@@ -606,7 +637,11 @@ def update_settings(data):
     updates = {}
 
     if "download_path" in data:
-        updates["ANIWORLD_DOWNLOAD_PATH"] = str(data["download_path"]).strip()
+        download_path = str(data["download_path"] or "").strip()
+        if not download_path:
+            # An empty value would silently fall back to ~/Downloads
+            raise SettingsError("The download path cannot be empty")
+        updates["ANIWORLD_DOWNLOAD_PATH"] = download_path
 
     for field, key in _BOOL_SETTINGS.items():
         if field in data:
@@ -637,11 +672,20 @@ def update_settings(data):
     if "webhook" in data:
         _collect_webhook(data["webhook"], updates)
 
+    _check_values(updates)
+    from ..env import EnvValueError, check_env_entry
+
+    for key, value in updates.items():
+        try:
+            check_env_entry(key, value)
+        except EnvValueError as exc:
+            raise SettingsError(str(exc)) from None
+
     for key, value in updates.items():
         os.environ[key] = value
 
     if discord_changed:
-        _persist(updates, DISCORD_KEYS, "Discord")
+        _persist(updates, DISCORD_KEYS, "Discord", quote=True)
     # Quoted, a header or body is full of spaces, quotes and "#"
     _persist(updates, WEBHOOK_KEYS, "webhook", quote=True)
     if settings_saved():

@@ -22,7 +22,37 @@
 
   let providerOrder = [];
 
+  // Until the settings arrived the forms are empty: saving them then would
+  // send blanks and wipe what is stored (secrets included)
+  let settingsLoaded = false;
+  const SAVE_BUTTONS = [
+    "saveDownloadPathBtn",
+    "saveAutosyncScheduleBtn",
+    "saveDiscordBtn",
+    "saveWebhookBtn",
+    "testWebhookBtn"
+  ];
+
+  function setSaveEnabled(enabled) {
+    SAVE_BUTTONS.forEach((id) => {
+      const button = document.getElementById(id);
+      if (button) button.disabled = !enabled;
+    });
+  }
+  setSaveEnabled(false);
+
+  // A secret field shows a mask; typing next to it would save mask + text
+  function maskedSecret(value) {
+    return value !== SECRET_PLACEHOLDER && value.includes(SECRET_PLACEHOLDER[0]);
+  }
+
   async function save(payload, message) {
+    if (!settingsLoaded) {
+      showToast(
+        t("settings.not_loaded", "The settings did not load. Reload the page before saving.")
+      );
+      return false;
+    }
     try {
       await apiSend("/api/settings", "PUT", payload);
       showToast(message || t("settings.saved", "Saved"));
@@ -154,7 +184,9 @@
     try {
       settings = await apiFetch("/api/settings");
     } catch (error) {
-      showToast(error.message);
+      showToast(
+        `${t("settings.not_loaded", "The settings did not load. Reload the page before saving.")} (${error.message})`
+      );
       return;
     }
 
@@ -174,6 +206,8 @@
     applyAutosyncSchedule(settings);
     applyDiscord(settings.discord || {});
     applyWebhook(settings.webhook || {});
+    settingsLoaded = true;
+    setSaveEnabled(true);
   }
 
   /* ===== Simple toggles and selects ===== */
@@ -649,7 +683,15 @@
     payload.autosync_mode = el("autosyncMode").value;
     saveScheduleBtn.disabled = true;
     try {
-      if (await save(payload)) load();
+      // only the schedule is read back: a full load() would throw away
+      // unsaved edits in every other card
+      if (await save(payload)) {
+        try {
+          applyAutosyncSchedule(await apiFetch("/api/settings"));
+        } catch (error) {
+          /* the saved values stay on screen */
+        }
+      }
     } finally {
       saveScheduleBtn.disabled = false;
     }
@@ -771,6 +813,10 @@
   }
 
   el("saveDiscordBtn").addEventListener("click", async () => {
+    if (maskedSecret(el("discordToken").value)) {
+      showToast(t("settings.secret_masked", "Clear the field first and paste the whole value."));
+      return;
+    }
     const payload = {
       discord: {
         enabled: el("discordEnabled").checked,
@@ -849,7 +895,23 @@
     detail.hidden = !body;
   }
 
+  // Focusing a masked secret selects it, so typing replaces the mask
+  ["discordToken", "webhookHeaders"].forEach((id) => {
+    const field = document.getElementById(id);
+    if (!field) return;
+    field.addEventListener("focus", () => {
+      if (field.value === SECRET_PLACEHOLDER) field.select();
+    });
+  });
+
+  function webhookMasked() {
+    if (!maskedSecret(el("webhookHeaders").value)) return false;
+    showToast(t("settings.secret_masked", "Clear the field first and paste the whole value."));
+    return true;
+  }
+
   el("saveWebhookBtn").addEventListener("click", async () => {
+    if (webhookMasked()) return;
     showWebhookResult("");
     if (await save(webhookPayload())) reloadWebhook();
   });
@@ -857,6 +919,7 @@
   // Saves first, so what gets sent is what is on screen
   el("testWebhookBtn").addEventListener("click", async () => {
     const button = el("testWebhookBtn");
+    if (webhookMasked()) return;
     showWebhookResult("");
     if (!(await save(webhookPayload()))) return;
     reloadWebhook();

@@ -27,7 +27,8 @@
     disk: "fa-database",
     problem: "fa-circle-exclamation",
     library: "fa-list-check",
-    library_missing: "fa-list-check"
+    library_missing: "fa-list-check",
+    login: "fa-key"
   };
   var TONES = {
     done: "ok",
@@ -38,6 +39,7 @@
     throttle: "warn",
     disk: "bad",
     problem: "bad",
+    login: "warn",
     library: "info",
     library_missing: "info"
   };
@@ -234,6 +236,8 @@
           : t("shell.notif.t_library_missing", "Library check: {n} titles incomplete", { n: p.titles });
       case "library":
         return t("shell.notif.t_library", "Library check complete");
+      case "login":
+        return t("shell.notif.t_login", "Saved login no longer works");
       default:
         return t("shell.notif.title", "Notifications");
     }
@@ -282,9 +286,44 @@
         });
       case "library":
         return t("shell.notif.library_ok_text", "All {n} titles are complete.", { n: p.checked });
+      case "login":
+        return t(
+          "shell.notif.login",
+          "The saved login for {host} no longer gives hosters. Renew the token ({setting}).",
+          { host: p.host, setting: p.setting }
+        );
       default:
         return ev.text;
     }
+  }
+
+  /* A finished download or a parked item can come back under the same id
+     (retried, parked again). Its time is part of what was "seen", so the
+     second round shows as new instead of silently read. */
+  function seenKey(ev) {
+    return /^(dl|parked):/.test(ev.id) ? ev.id + "@" + (ev.time || "") : ev.id;
+  }
+
+  // The queue row and, once it is cleared, the history name the same
+  // download a second or two apart: that is still the same event
+  var SAME_EVENT_MS = 120000;
+
+  function isSeen(seen, ev) {
+    var key = seenKey(ev);
+    if (seen.indexOf(key) >= 0) return true;
+    if (key === ev.id || !ev.time) return false;
+    var at = Date.parse(ev.time);
+    var prefix = ev.id + "@";
+    return seen.some(function (entry) {
+      if (entry.indexOf(prefix) !== 0) return false;
+      var then = Date.parse(entry.slice(prefix.length));
+      return !isNaN(then) && !isNaN(at) && Math.abs(at - then) <= SAME_EVENT_MS;
+    });
+  }
+
+  function idOfKey(key) {
+    var at = key.indexOf("@");
+    return /^(dl|parked):/.test(key) && at > 0 ? key.slice(0, at) : key;
   }
 
   function initBell() {
@@ -304,7 +343,7 @@
 
     function unread() {
       return events.filter(function (ev) {
-        return seen.indexOf(ev.id) < 0;
+        return !isSeen(seen, ev);
       });
     }
 
@@ -347,7 +386,7 @@
       var now = Date.now();
       list.innerHTML = events
         .map(function (ev) {
-          var isNew = seen.indexOf(ev.id) < 0;
+          var isNew = !isSeen(seen, ev);
           var tone = TONES[ev.kind] || "muted";
           var icon = ICONS[ev.kind] || "fa-bell";
           var when = whenText(ev.time, now);
@@ -364,8 +403,8 @@
             "</span>";
           var link = ev.link && ev.link.charAt(0) === "/" && ev.link.charAt(1) !== "/" ? ev.link : "";
           var body = link
-            ? '<a class="app-notif-item" href="' + escHtml(link) + '" data-id="' + escHtml(ev.id) + '">' + inner + "</a>"
-            : '<div class="app-notif-item" data-id="' + escHtml(ev.id) + '">' + inner + "</div>";
+            ? '<a class="app-notif-item" href="' + escHtml(link) + '" data-id="' + escHtml(seenKey(ev)) + '">' + inner + "</a>"
+            : '<div class="app-notif-item" data-id="' + escHtml(seenKey(ev)) + '">' + inner + "</div>";
           return '<li class="' + (isNew ? "is-new" : "") + '">' + body + "</li>";
         })
         .join("");
@@ -395,8 +434,8 @@
         var live = events.map(function (ev) {
           return ev.id;
         });
-        var kept = seen.filter(function (id) {
-          return live.indexOf(id) >= 0;
+        var kept = seen.filter(function (key) {
+          return live.indexOf(idOfKey(key)) >= 0;
         });
         if (kept.length !== seen.length) {
           seen = kept;
@@ -424,11 +463,7 @@
 
     if (readAll) {
       readAll.addEventListener("click", function () {
-        markSeen(
-          events.map(function (ev) {
-            return ev.id;
-          })
-        );
+        markSeen(events.map(seenKey));
         paintBadge();
         paintList();
         panel.focus();

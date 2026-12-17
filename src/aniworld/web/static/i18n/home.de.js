@@ -29,5 +29,6 @@ window.addTranslations("de", {
   "home.status.throttled_until": "Von der Seite gebremst bis {time}",
   "home.status.window": "Download-Fenster {window}",
   "home.status.disk": "Speicher",
-  "home.status.disk_free": "{size} frei"
+  "home.status.disk_free": "{size} frei",
+  "index.seasons_failed_confirm": "Diese konnten nicht geladen werden und würden fehlen: {list}. Den Rest trotzdem einreihen?"
 });

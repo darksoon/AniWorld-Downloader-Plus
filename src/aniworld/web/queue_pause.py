@@ -14,6 +14,7 @@ next download simply finds out again.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import threading
@@ -30,10 +31,14 @@ _WINDOW_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$"
 # What a throttled site answers. Captcha timeouts and dropped connections are
 # not in here on purpose: waiting does not help with those.
 _THROTTLE_MARKS = (
-    "did not return a hoster for the saved login",
     "too many requests",
     "rate limit",
-    "429",
+)
+# 429 only as an HTTP status, never as part of a title or URL ("episode-429")
+_THROTTLE_STATUS_RE = re.compile(
+    r"(?:\bhttp(?:/[\d.]+)?|\bstatus(?:[ _]code)?|\berror(?: code)?)[\s:=]*429\b"
+    r"|\b429 (?:client error|too many)",
+    re.IGNORECASE,
 )
 THROTTLE_STREAK = 2  # this many throttled episodes in a row trigger a pause
 THROTTLE_STEPS = (300, 600, 1200)  # seconds, one step further per pause in an item
@@ -53,12 +58,18 @@ def _load() -> dict:
     if not isinstance(data, dict):
         data = {}
     window = data.get("window") or ""
+    try:
+        override_until = float(data.get("override_until") or 0)
+    except (TypeError, ValueError, OverflowError):
+        override_until = 0.0  # a hand-edited or damaged file must not stop the queue
+    if not math.isfinite(override_until):
+        override_until = 0.0
     return {
         "paused": bool(data.get("paused")),
         "window": window
         if isinstance(window, str) and _WINDOW_RE.match(window)
         else "",
-        "override_until": float(data.get("override_until") or 0),
+        "override_until": override_until,
     }
 
 
@@ -92,7 +103,9 @@ def _window_state(window: str, now: datetime):
 
 def is_throttle_error(text) -> bool:
     low = str(text or "").lower()
-    return any(mark in low for mark in _THROTTLE_MARKS)
+    return any(mark in low for mark in _THROTTLE_MARKS) or bool(
+        _THROTTLE_STATUS_RE.search(low)
+    )
 
 
 def throttle(step: int, site: str = "") -> float:

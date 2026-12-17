@@ -44,6 +44,14 @@ def register(bp):
     )
     bp.add_url_rule("/library/queue-all-missing", view_func=library_missing_overview)
     bp.add_url_rule(
+        "/library/queue-all-missing/start",
+        view_func=library_queue_all_start,
+        methods=["POST"],
+    )
+    bp.add_url_rule(
+        "/library/queue-all-missing/status", view_func=library_queue_all_status
+    )
+    bp.add_url_rule(
         "/library/queue-all-missing",
         view_func=library_queue_all_missing,
         methods=["POST"],
@@ -146,6 +154,7 @@ def delete_library_item():
             movie_id=movie_id,
             custom_path_id=data.get("custom_path_id"),
             lang_folder=data.get("lang_folder"),
+            file_path=data.get("file_path"),
         )
     except library.LibraryError as exc:
         return jsonify({"error": str(exc)}), 400
@@ -412,6 +421,27 @@ def library_queue_all_missing():
         return jsonify({"ok": True, **completeness.queue_all_missing()})
     except RuntimeError as exc:
         return jsonify({"error": str(exc)}), 409
+
+
+def library_queue_all_start():
+    """The same as library_queue_all_missing, in the background.
+
+    Answers at once; /library/queue-all-missing/status shows the progress.
+    """
+    _guard()
+    if not _sent_as_json():
+        return jsonify({"error": "Content-Type must be application/json"}), 415
+    if completeness.is_running():
+        return jsonify({"error": "A check is running, try again when it is done"}), 409
+    try:
+        return jsonify(completeness.start_queue_all_missing()), 202
+    except RuntimeError as exc:
+        return jsonify({"error": str(exc)}), 409
+
+
+def library_queue_all_status():
+    _guard()
+    return jsonify(completeness.queue_all_status())
 
 
 def library_match():

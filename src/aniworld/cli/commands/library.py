@@ -39,7 +39,10 @@ def register(add, common):
     )
     p.add_argument("--wait", action="store_true", help="wait for the result")
     p.add_argument(
-        "--timeout", type=float, metavar="S", help="give up waiting after S seconds"
+        "--timeout",
+        type=float,
+        metavar="S",
+        help="give up waiting after S seconds (implies --wait)",
     )
 
     p = action("missing", "titles with missing episodes (exit 1 when any)", cmd_missing)
@@ -238,15 +241,21 @@ def cmd_status(ctx):
 
 def _wait(ctx, timeout=None):
     """Poll the status until the run is over; returns the final state."""
+    from . import Poller
+
     out = ctx.out
     started = time.monotonic()
+    poller = Poller(out)
+
+    def poll():
+        return poller.call(lambda: fetch_state(ctx))
 
     def over_time():
         return timeout and time.monotonic() - started > timeout
 
     if not out.animate:
         while True:
-            state = fetch_state(ctx)
+            state = poll()
             if not state.get("running"):
                 return state
             if over_time():
@@ -264,7 +273,7 @@ def _wait(ctx, timeout=None):
         line.append(f"  {int(time.monotonic() - started)} s", style="faint")
         return line
 
-    state = fetch_state(ctx)
+    state = poll()
     with Live(
         frame(state), console=out.console, transient=True, auto_refresh=False
     ) as live:
@@ -272,7 +281,7 @@ def _wait(ctx, timeout=None):
             if over_time():
                 raise Abort("Still running, gave up waiting.", EXIT_PROBLEM)
             time.sleep(1)
-            state = fetch_state(ctx)
+            state = poll()
             live.update(frame(state), refresh=True)
     return state
 
@@ -280,6 +289,10 @@ def _wait(ctx, timeout=None):
 def cmd_check(ctx):
     from ..client import ApiError
 
+    if ctx.args.timeout is not None:
+        if ctx.args.timeout <= 0:
+            raise UsageError("--timeout must be more than 0 seconds")
+        ctx.args.wait = True
     started = True
     try:
         ctx.client.post("library/check", {"refresh": bool(ctx.args.refresh)})
@@ -539,8 +552,7 @@ def cmd_queue_missing(ctx):
     if not ctx.confirm(
         f"Queue {overview.get('episodes')} episode(s) of {len(titles)} title(s)?"
     ):
-        out.warn("Nothing queued.")
-        return EXIT_PROBLEM
+        return ctx.declined("Nothing queued.")
     if out.animate:
         with out.console.status("Queueing …", spinner="dots"):
             data = ctx.client.post("library/queue-all-missing", {}, timeout=600)

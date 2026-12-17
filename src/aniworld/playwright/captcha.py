@@ -691,8 +691,23 @@ def _click_submit_button(page, frames=None, *, modal=False):
 
 
 def _solve(
-    url, prepare=None, timeout=300, optional_widgets=(), html=False, *, timeout_hint=""
+    url,
+    prepare=None,
+    timeout=300,
+    optional_widgets=(),
+    html=False,
+    *,
+    timeout_hint="",
+    park_on_timeout=False,
 ):
+    """Wait for a challenge to pass and return the provider URL (or the HTML).
+
+    Returns None on a timeout. With ``park_on_timeout`` a timeout inside a
+    queue download raises PlayerVerificationTimeout instead, so the worker
+    parks the episode rather than failing it with an unrelated error.
+    """
+    from ..models.common.common import DownloadCancelled, _force_cancel_requested
+
     timeout = _captcha_timeout(timeout)
     with (
         _solving(url) as session,
@@ -717,6 +732,8 @@ def _solve(
         deadline = time.monotonic() + timeout
         solver = _ChallengeSolver(optional=optional_widgets)
         while time.monotonic() < deadline:
+            if session and _force_cancel_requested():
+                raise DownloadCancelled("Download cancelled")
             if _abandoned(session):
                 raise _skipped_error(url)
             if session:
@@ -785,6 +802,13 @@ def _solve(
         logger.warning(
             "CAPTCHA timed out after %ss for %s.%s", timeout, url, timeout_hint
         )
+        if park_on_timeout and session is not None:
+            from ..models.common.http import PlayerVerificationTimeout
+
+            raise PlayerVerificationTimeout(
+                f"Player verification timed out for {url}: nobody solved it in "
+                f"the queue's CAPTCHA viewer.{timeout_hint}"
+            )
         return None
 
 
@@ -1251,6 +1275,7 @@ def solve_sto_modal(episode_url, provider_name, language_label, redirect_url=Non
         timeout=90,
         optional_widgets=("turnstile",),
         timeout_hint=_player_login_hint(episode_url),
+        park_on_timeout=True,
     )
 
 

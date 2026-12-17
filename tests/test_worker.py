@@ -11,6 +11,9 @@ import pytest
 
 from aniworld.web import db, worker
 
+# conftest stubs ensure_started for every test; keep the real one for its test
+REAL_ENSURE_STARTED = worker.ensure_started
+
 
 class FakeEpisode:
     """Stands in for a real episode. Records what it was asked to download."""
@@ -271,6 +274,21 @@ def test_a_force_cancel_does_not_count_the_broken_episode(queue_item, run_worker
     item = db.get_queue_item(queue_id)
     assert item["status"] == "cancelled"
     assert item["current_episode"] == 0, "the half written episode does not count"
+
+
+def test_a_vanished_row_stops_the_worker(queue_item, run_worker):
+    """Removed behind the worker's back: nothing more is downloaded."""
+    queue_id = queue_item(episodes=["https://x/ep1", "https://x/ep2", "https://x/ep3"])
+    db.set_queue_status(queue_id, "running")
+
+    def delete_during_first(url):
+        with db.session() as conn:
+            conn.execute("DELETE FROM download_queue WHERE id = ?", (queue_id,))
+
+    calls = run_worker(queue_id, on_download=delete_during_first)
+    assert [c["url"] for c in calls] == ["https://x/ep1"]
+    assert calls.status == "cancelled"
+    assert db.get_queue_item(queue_id) is None
 
 
 def test_a_force_cancel_records_no_error(queue_item, run_worker):
@@ -621,3 +639,94 @@ def test_the_loop_survives_a_crashing_item(
 
     assert db.get_queue_item(crashing)["status"] == "failed"
     assert webhook_calls == [1]
+
+
+# ---------------------------------------------------------------------------
+# Open file repairs
+# ---------------------------------------------------------------------------
+class _StopLoop(BaseException):
+    pass
+
+
+def test_the_idle_worker_settles_open_repairs(monkeypatch):
+    from aniworld.web import queue_pause
+
+    settled = []
+    sleeps = []
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        if len(sleeps) >= 3:
+            raise _StopLoop
+
+    monkeypatch.setattr(worker, "_settle_repairs", lambda: settled.append(1))
+    monkeypatch.setattr(worker, "_claim_next", lambda: None)
+    monkeypatch.setattr(worker, "_after_item", lambda status, finished: 0)
+    monkeypatch.setattr(queue_pause, "blocked", lambda: None)
+    monkeypatch.setattr(worker, "SETTLE_SECONDS", 0)
+    monkeypatch.setattr(worker.time, "sleep", sleep)
+    with pytest.raises(_StopLoop):
+        worker._run()
+    # once at the start, then on every idle round past SETTLE_SECONDS
+    assert len(settled) == 4
+
+
+def test_settle_soon_only_starts_with_open_repairs(monkeypatch):
+    from aniworld.web import completeness
+
+    started = []
+    monkeypatch.setattr(worker, "_settle_repairs", lambda: started.append(1))
+    monkeypatch.setattr(completeness, "repairs_pending", lambda: False)
+    worker.settle_repairs_soon()
+    assert started == []
+    monkeypatch.setattr(completeness, "repairs_pending", lambda: True)
+    worker.settle_repairs_soon()
+    for thread in list(__import__("threading").enumerate()):
+        if thread.name == "aniworld-settle-repairs":
+            thread.join(5)
+    assert started == [1]
+
+
+@pytest.mark.parametrize("action", ["remove", "cancel", "force"])
+def test_removing_or_cancelling_settles_repairs(
+    client, queue_item, monkeypatch, action
+):
+    calls = []
+    monkeypatch.setattr(worker, "settle_repairs_soon", lambda: calls.append(1))
+    queue_id = queue_item()
+    if action == "remove":
+        db.set_queue_status(queue_id, "failed")
+        response = client.delete(f"/api/queue/{queue_id}")
+    elif action == "cancel":
+        response = client.post(f"/api/queue/{queue_id}/cancel")
+    else:
+        response = client.post(f"/api/queue/{queue_id}/force-cancel")
+    assert response.status_code == 200, response.get_json()
+    assert calls == [1]
+
+
+def test_a_failed_start_can_be_tried_again(monkeypatch):
+    started = []
+    monkeypatch.setattr(worker, "_started", False)
+
+    def broken():
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(db, "reset_stale_running", broken)
+    with pytest.raises(RuntimeError):
+        REAL_ENSURE_STARTED()
+    assert worker._started is False
+
+    class FakeThread:
+        def __init__(self, target, name, daemon):
+            started.append(name)
+
+        def start(self):
+            pass
+
+    monkeypatch.setattr(db, "reset_stale_running", lambda: None)
+    monkeypatch.setattr(worker.threading, "Thread", FakeThread)
+    REAL_ENSURE_STARTED()
+    REAL_ENSURE_STARTED()
+    assert started == ["aniworld-queue"]
+    assert worker._started is True

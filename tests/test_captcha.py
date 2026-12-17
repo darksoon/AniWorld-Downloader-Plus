@@ -15,6 +15,14 @@ SOURCE = "https://s.to/serie/example/staffel-1/episode-1"
 PLAYER = "https://rotating-provider.example/e/video"
 
 
+@pytest.fixture(autouse=True)
+def _no_force_cancel(monkeypatch):
+    """The queue ids used here have no row; nothing is force cancelled."""
+    from aniworld.models.common import common
+
+    monkeypatch.setattr(common, "_force_cancel_requested", lambda *a: False)
+
+
 @pytest.fixture
 def browser(monkeypatch):
     from patchright import sync_api
@@ -1721,5 +1729,58 @@ def test_skipping_in_the_viewer_ends_the_wait_with_a_parkable_timeout(
     assert worker._captcha_unsolved(caught.value)
     assert sessions[0].done
     assert 42 not in captcha._active_sessions
+    page.wait_for_timeout.assert_not_called()
+    handle.close.assert_called_once()
+
+
+def _queue_solve_setup(browser, monkeypatch):
+    handle, page = browser
+    monkeypatch.setattr(captcha._local, "queue_id", 42)
+    monkeypatch.setattr(captcha, "_on_captcha_start", Mock())
+    monkeypatch.setattr(captcha, "_on_captcha_end", Mock())
+    monkeypatch.setattr(captcha, "_is_captcha_page_dom", lambda page: True)
+    solver = Mock()
+    solver.ready_to_submit.return_value = False
+    monkeypatch.setattr(captcha, "_ChallengeSolver", lambda **_: solver)
+    page.screenshot.return_value = b"jpeg"
+    return handle, page
+
+
+def test_a_timed_out_sto_modal_in_the_queue_is_parkable(browser, monkeypatch):
+    """An unsolved s.to modal must park the episode, not fail it as
+    "Failed to resolve provider URL"."""
+    from aniworld.web import worker
+
+    handle, _page = _queue_solve_setup(browser, monkeypatch)
+    monkeypatch.setenv("ANIWORLD_CAPTCHA_TIMEOUT", "1")
+    with pytest.raises(PlayerVerificationTimeout) as caught:
+        captcha._solve(SOURCE, prepare=lambda page: None, park_on_timeout=True)
+    assert worker._captcha_unsolved(caught.value)
+    handle.close.assert_called_once()
+
+
+def test_a_timeout_outside_the_queue_still_returns_none(browser, monkeypatch):
+    monkeypatch.setenv("ANIWORLD_CAPTCHA_TIMEOUT", "1")
+    monkeypatch.setattr(captcha, "_is_captcha_page_dom", lambda page: True)
+    solver = Mock()
+    solver.ready_to_submit.return_value = False
+    monkeypatch.setattr(captcha, "_ChallengeSolver", lambda **_: solver)
+    assert captcha._solve(SOURCE, prepare=lambda p: None, park_on_timeout=True) is None
+
+
+def test_sto_modal_asks_for_a_parkable_timeout(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(captcha, "_solve", lambda *a, **kw: seen.update(kw))
+    captcha.solve_sto_modal(SOURCE, "VOE", "Deutsch")
+    assert seen["park_on_timeout"] is True
+
+
+def test_a_force_cancel_ends_the_captcha_wait(browser, monkeypatch):
+    from aniworld.models.common import common
+
+    handle, page = _queue_solve_setup(browser, monkeypatch)
+    monkeypatch.setattr(common, "_force_cancel_requested", lambda *a: True)
+    with pytest.raises(common.DownloadCancelled):
+        captcha._solve(SOURCE, timeout=3600)
     page.wait_for_timeout.assert_not_called()
     handle.close.assert_called_once()
