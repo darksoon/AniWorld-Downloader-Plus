@@ -1,0 +1,926 @@
+/* Homelab: the page of one title from the completeness report.
+ *
+ * Opened as /series?folder=<folder>&where=<where>. Everything shown comes from
+ * GET /api/library/series (one report row plus the files on disk); every
+ * action reuses the endpoint the check panel of the library page calls.
+ */
+(function () {
+  "use strict";
+
+  const page = document.getElementById("seriesPage");
+  const body = document.getElementById("seriesBody");
+  const crumb = document.getElementById("svCrumbTitle");
+  if (!page || !body) return;
+
+  const params = new URLSearchParams(window.location.search);
+  const folder = params.get("folder") || "";
+  const where = params.get("where") || "";
+  const libraryUrl = page.dataset.libraryUrl || "/library";
+
+  const view = {
+    data: null,
+    season: null,
+    picked: null, // Set of picked episode URLs, null until the first render
+    matchOpen: false,
+    checking: false,
+    progress: null
+  };
+
+  /* ===== Small helpers ===== */
+  const escape = (value) => window.mfEscape(value);
+
+  function fill(text, values) {
+    let out = text;
+    Object.keys(values || {}).forEach((key) => {
+      out = out.split(`{${key}}`).join(String(values[key]));
+    });
+    return out;
+  }
+
+  function copyText(text) {
+    // The UI runs on plain http in a LAN, where navigator.clipboard is missing
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise((resolve, reject) => {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      let ok = false;
+      try {
+        ok = document.execCommand("copy");
+      } catch {
+        ok = false;
+      }
+      area.remove();
+      ok ? resolve() : reject(new Error("copy failed"));
+    });
+  }
+
+  /* {season, episode} of an episode URL: "1".."n", "0" for specials, "films" */
+  function parseUrl(url) {
+    const episode = /staffel-(\d+)\/episode-(\d+)/.exec(url || "");
+    if (episode) return { season: String(Number(episode[1])), episode: Number(episode[2]) };
+    const film = /filme\/film-(\d+)/.exec(url || "");
+    if (film) return { season: "films", episode: Number(film[1]) };
+    return null;
+  }
+
+  function episodeLabel(url) {
+    const episode = /staffel-(\d+)\/episode-(\d+)/.exec(url);
+    if (episode) return `S${episode[1].padStart(2, "0")}E${episode[2].padStart(2, "0")}`;
+    const film = /filme\/film-(\d+)/.exec(url);
+    if (film) return t("library.film_n", "Film {n}").replace("{n}", film[1]);
+    return url.split("/").filter(Boolean).pop() || url;
+  }
+
+  /* "S01E03" or "S01E03+S01E04" -> [{season, episode}] */
+  function parseLabel(label) {
+    const found = [];
+    const re = /S(\d+)E(\d+)/g;
+    let match;
+    while ((match = re.exec(label || ""))) {
+      found.push({ season: String(Number(match[1])), episode: Number(match[2]) });
+    }
+    return found;
+  }
+
+  function seasonName(key) {
+    if (key === "films") return t("series.films", "Films");
+    if (key === "0") return t("series.specials", "Specials");
+    return t("series.season_n", "Season {n}").replace("{n}", key);
+  }
+
+  function seasonOrder(a, b) {
+    const rank = (key) => (key === "films" ? 1e6 : key === "0" ? 1e5 : Number(key));
+    return rank(a) - rank(b);
+  }
+
+  const REASONS = {
+    unreadable: () => t("library.file_unreadable", "unreadable"),
+    "no-video": () => t("library.file_no_video", "no picture"),
+    "no-audio": () => t("library.file_no_audio", "no sound"),
+    short: () => t("library.file_short", "probably cut off")
+  };
+
+  function fileFacts(item) {
+    const parts = [];
+    if (item.duration) parts.push(`${Math.round(item.duration / 60)} min`);
+    if (item.size) parts.push(formatSize(item.size));
+    return parts.join(", ");
+  }
+
+  /* ===== The episode model ===== */
+  const STATES = {
+    present: { icon: "fa-check", label: () => t("series.state_present", "Present") },
+    missing: { icon: "fa-circle", regular: true, label: () => t("series.state_missing", "Missing") },
+    extra: { icon: "fa-circle", regular: true, label: () => t("series.state_extra", "Not loaded") },
+    waiting: { icon: "fa-clock", regular: true, label: () => t("series.state_waiting", "Dub pending") },
+    unreleased: { icon: "fa-hourglass-half", label: () => t("series.state_unreleased", "Not aired") },
+    broken: { icon: "fa-circle-exclamation", label: () => t("series.state_broken", "Broken") },
+    duplicate: { icon: "fa-clone", regular: true, label: () => t("series.state_duplicate", "Twice") },
+    ignored: { icon: "fa-eye-slash", label: () => t("series.state_ignored", "Ignored") },
+    unknown: { icon: "fa-question", label: () => t("series.state_unknown", "Unknown") }
+  };
+  const LEGEND_ORDER = ["present", "missing", "extra", "waiting", "unreleased", "broken", "duplicate", "ignored", "unknown"];
+
+  function buildSeasons(data) {
+    const row = data.row || {};
+    const seasons = new Map();
+    const put = (where, state, extra) => {
+      if (!where) return;
+      if (!seasons.has(where.season)) seasons.set(where.season, new Map());
+      seasons.get(where.season).set(where.episode, { state, ...(extra || {}) });
+    };
+    (row.missing_episodes || []).forEach((url) => put(parseUrl(url), "missing", { url }));
+    (row.extras || []).forEach((url) => put(parseUrl(url), "extra", { url }));
+    (data.unreleased_episodes || []).forEach((url) => put(parseUrl(url), "unreleased", { url }));
+    (data.waiting_episodes || []).forEach((url) => put(parseUrl(url), "waiting", { url }));
+    (row.ignored_episodes || []).forEach((url) => put(parseUrl(url), "ignored", { url }));
+    (data.present || []).forEach((pair) => put({ season: String(pair[0]), episode: Number(pair[1]) }, "present"));
+    (row.problems || []).forEach((problem) => {
+      const state = problem.kind === "broken" ? "broken" : "duplicate";
+      parseLabel(problem.episode).forEach((where) => put(where, state, { problem }));
+    });
+    // Numbers no list names (numbering the check could not line up) stay visible
+    seasons.forEach((episodes) => {
+      const last = Math.max(...episodes.keys());
+      for (let n = 1; n <= last; n += 1) {
+        if (!episodes.has(n)) episodes.set(n, { state: "unknown" });
+      }
+    });
+    return seasons;
+  }
+
+  function countStates(seasons) {
+    const counts = {};
+    seasons.forEach((episodes) =>
+      episodes.forEach((entry) => {
+        counts[entry.state] = (counts[entry.state] || 0) + 1;
+      })
+    );
+    return counts;
+  }
+
+  /* ===== Rendering ===== */
+  function render() {
+    const data = view.data;
+    const row = data.row;
+    const title = row.matched_title || row.folder;
+    crumb.textContent = title;
+    document.title = `${title} - AniWorld Downloader`;
+
+    const seasons = buildSeasons(data);
+    const keys = [...seasons.keys()].sort(seasonOrder);
+    if (!view.season || !seasons.has(view.season)) {
+      view.season =
+        keys.find((key) =>
+          [...seasons.get(key).values()].some((e) => ["missing", "broken", "waiting"].includes(e.state))
+        ) || keys[0] || null;
+    }
+    if (!view.picked) view.picked = new Set(row.missing_episodes || []);
+
+    body.innerHTML =
+      renderHeader(row, data) +
+      (view.matchOpen ? renderMatchBox(row) : "") +
+      renderStrip(seasons, keys) +
+      `<div class="sv-panels">${renderMissing(row, data)}${renderHealth(row, data)}</div>`;
+    const all = body.querySelector('[data-action="pick-all"]');
+    if (all && !all.checked) all.indeterminate = pickedUrls().length > 0;
+    if (view.matchOpen) wireMatch();
+  }
+
+  function ring(percent) {
+    const radius = 26;
+    const length = 2 * Math.PI * radius;
+    const filled = (Math.max(0, Math.min(100, percent)) / 100) * length;
+    return `<svg class="sv-ring" viewBox="0 0 64 64" aria-hidden="true">
+        <circle class="sv-ring-track" cx="32" cy="32" r="${radius}" />
+        <circle class="sv-ring-fill" cx="32" cy="32" r="${radius}"
+          stroke-dasharray="${filled.toFixed(2)} ${length.toFixed(2)}" transform="rotate(-90 32 32)" />
+      </svg>`;
+  }
+
+  const STATUS_CLASS = {
+    complete: "status-completed",
+    incomplete: "status-queued",
+    "no-match": "status-cancelled",
+    "search-failed": "status-cancelled",
+    error: "status-failed"
+  };
+
+  function statusLabel(status) {
+    const labels = {
+      complete: t("library.check_complete", "Complete"),
+      incomplete: t("library.check_incomplete", "Incomplete"),
+      "no-match": t("library.check_no_match", "Not found online"),
+      "search-failed": t("library.check_search_failed", "Search failed"),
+      error: t("common.failed", "Failed")
+    };
+    return labels[status] || status;
+  }
+
+  function siteName(site) {
+    return site === "sto" ? "s.to" : "aniworld.to";
+  }
+
+  function toggleSwitch(action, on, label, hint, icon) {
+    return `<button type="button" class="sv-switch ${on ? "is-on" : ""}" role="switch" aria-checked="${on}"
+        data-action="${action}" title="${escape(hint)}">
+        <i class="fa-solid ${icon}" aria-hidden="true"></i>
+        <span class="sv-switch-label">${escape(label)}</span>
+        <span class="sv-switch-track" aria-hidden="true"><span class="sv-switch-knob"></span></span>
+      </button>`;
+  }
+
+  function renderHeader(row, data) {
+    const title = row.matched_title || row.folder;
+    const ignored = (row.ignored_episodes || []).length;
+    const matched = Boolean(row.series_url);
+    const problems = (row.problems || []).length;
+    const sub = [];
+    if (row.where) sub.push(`<span><i class="fa-solid fa-folder" aria-hidden="true"></i> ${escape(row.where)}</span>`);
+    if (row.site) sub.push(`<span><i class="fa-solid fa-globe" aria-hidden="true"></i> ${escape(siteName(row.site))}</span>`);
+    if (matched && row.online_total) {
+      sub.push(
+        `<span>${escape(
+          fill(t("series.have_of", "{have} of {total} episodes"), { have: row.have || 0, total: row.online_total })
+        )}</span>`
+      );
+    } else {
+      sub.push(`<span>${escape(fill(t("series.on_disk", "{n} episodes on disk"), { n: row.have || 0 }))}</span>`);
+    }
+    if ((row.languages || []).length) sub.push(`<span>${escape(row.languages.join(", "))}</span>`);
+
+    let matchedLine = "";
+    if (matched) {
+      const link = `<a href="${escape(window.mfSafeUrl(row.series_url))}" target="_blank" rel="noopener noreferrer">${escape(
+        row.matched_title || row.series_url
+      )} <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>`;
+      matchedLine = row.manual
+        ? `<p class="sv-matched">${escape(t("library.matched_manual", "Matched by hand"))}: ${link}
+            · <button type="button" class="sv-linkbtn" data-action="match-clear">${escape(t("library.unmatch", "undo"))}</button></p>`
+        : row.folder === title
+          ? `<p class="sv-matched">${link}</p>`
+          : `<p class="sv-matched"><span class="sv-folder">${escape(row.folder)}</span> → ${link}</p>`;
+    } else {
+      matchedLine = `<p class="sv-matched sv-folder">${escape(row.folder)}</p>`;
+    }
+
+    let completeness = "";
+    if (matched && row.online_total) {
+      const total = Math.max(0, row.online_total - ignored);
+      const percent = total ? Math.min(100, Math.round(((row.have || 0) / total) * 100)) : 100;
+      const counts = [
+        fill(t("series.n_present", "{n} present"), { n: row.have || 0 }),
+        fill(t("series.n_missing", "{n} missing"), { n: row.missing || 0 }),
+        fill(t("series.n_waiting", "{n} dub pending"), { n: row.waiting || 0 }),
+        fill(t("series.n_broken", "{n} broken"), { n: problems })
+      ];
+      if (row.unreleased) counts.push(fill(t("series.n_unreleased", "{n} not aired"), { n: row.unreleased }));
+      if (ignored) counts.push(fill(t("series.n_ignored", "{n} ignored"), { n: ignored }));
+      completeness = `<div class="sv-complete" role="group" aria-label="${escape(t("series.completeness", "Completeness"))}">
+          <div class="sv-ring-wrap">${ring(percent)}<span class="sv-ring-text">${percent}%</span></div>
+          <div>
+            <div class="sv-complete-title">${escape(t("series.completeness", "Completeness"))}</div>
+            <div class="sv-complete-counts">${counts.map((c) => `<span>${escape(c)}</span>`).join("")}</div>
+          </div>
+        </div>`;
+    } else {
+      completeness = `<div class="sv-complete sv-complete-none">
+          <i class="fa-solid fa-circle-question" aria-hidden="true"></i>
+          <div>${escape(
+            row.status === "search-failed"
+              ? t("series.search_failed", "The search on the site failed during the last check, so nothing can be compared yet.")
+              : row.status === "error"
+                ? row.reason || t("common.failed", "Failed")
+                : t("series.no_match", "This folder was not found online. Match it by hand to compare its episodes.")
+          )}</div>
+        </div>`;
+    }
+
+    const checkLabel = view.checking
+      ? t("library.check_running", "Checking...") +
+        (view.progress && view.progress.total ? ` ${view.progress.done || 0}/${view.progress.total}` : "")
+      : t("series.recheck", "Check library");
+    const actions = [
+      `<button type="button" class="btn btn-primary sv-check" data-action="check" ${view.checking ? "disabled" : ""}
+        title="${escape(t("series.recheck_hint", "Runs the completeness check for the whole library, then shows this title again."))}">
+        <i class="fa-solid ${view.checking ? "fa-spinner fa-spin" : "fa-rotate"}" aria-hidden="true"></i> ${escape(checkLabel)}</button>`
+    ];
+    if (matched) {
+      const auto = row.autosync !== false;
+      actions.push(
+        toggleSwitch(
+          "cloud",
+          auto,
+          t("series.autosync", "Auto-Sync"),
+          auto
+            ? t("library.cloud_on", "Auto: new episodes download by themselves. Click for manual.")
+            : t("library.cloud_off", "Manual: nothing downloads by itself. Click for auto."),
+          "fa-cloud"
+        )
+      );
+      const bell = row.notify !== false;
+      actions.push(
+        toggleSwitch(
+          "bell",
+          bell,
+          t("series.telegram", "Telegram"),
+          bell
+            ? t("library.bell_on", "Telegram: a message when new episodes arrive. Click to mute.")
+            : t("library.bell_off", "Telegram muted for this series. Click to turn on."),
+          "fa-bell"
+        )
+      );
+    }
+    if (!matched || row.status === "no-match" || row.status === "search-failed") {
+      actions.push(
+        `<button type="button" class="btn btn-secondary" data-action="match-open" aria-expanded="${view.matchOpen}">
+          <i class="fa-solid fa-link" aria-hidden="true"></i> ${escape(t("series.match", "Match manually"))}</button>`
+      );
+    }
+
+    const poster = data.poster
+      ? `<img src="${escape(window.mfSafeUrl(data.poster))}" alt="" onerror="this.remove()" />`
+      : "";
+    return `<header class="sv-head">
+        <div class="sv-poster">${poster}<i class="fa-solid fa-film" aria-hidden="true"></i></div>
+        <div class="sv-head-main">
+          <div class="sv-title-row">
+            <h1 class="sv-title">${escape(title)}</h1>
+            <span class="status-pill ${STATUS_CLASS[row.status] || "status-queued"}">${escape(statusLabel(row.status))}</span>
+          </div>
+          <p class="sv-sub">${sub.join('<span class="sv-dot" aria-hidden="true">·</span>')}</p>
+          ${matchedLine}
+          ${completeness}
+        </div>
+        <div class="sv-actions">${actions.join("")}</div>
+      </header>`;
+  }
+
+  function renderStrip(seasons, keys) {
+    if (!keys.length) {
+      return `<section class="sv-card sv-strip-card"><div class="empty-state">${escape(
+        t("series.no_episodes", "No episode numbers could be read for this title.")
+      )}</div></section>`;
+    }
+    const counts = (key) => {
+      const episodes = [...seasons.get(key).values()];
+      const have = episodes.filter((e) => ["present", "broken", "duplicate"].includes(e.state)).length;
+      return { have, total: episodes.length };
+    };
+    const tabs = keys
+      .map((key) => {
+        const active = key === view.season;
+        return `<button type="button" class="sv-tab ${active ? "is-active" : ""}" role="tab"
+            aria-selected="${active}" data-action="season" data-season="${escape(key)}">${escape(seasonName(key))}</button>`;
+      })
+      .join("");
+    const current = seasons.get(view.season);
+    const c = counts(view.season);
+    const tiles = [...current.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([number, entry]) => {
+        const info = STATES[entry.state];
+        const code = view.season === "films" ? `F${String(number).padStart(2, "0")}` : `E${String(number).padStart(2, "0")}`;
+        let hint = info.label();
+        if (entry.problem && entry.problem.kind === "broken") {
+          hint += ` – ${(REASONS[entry.problem.reason] || (() => entry.problem.reason))()}`;
+        }
+        return `<li class="sv-tile is-${entry.state}" title="${escape(`${code}: ${hint}`)}">
+            <span class="sv-tile-code">${escape(code)}</span>
+            <i class="${info.regular ? "fa-regular" : "fa-solid"} ${info.icon}" aria-hidden="true"></i>
+            <span class="sv-tile-label">${escape(info.label())}</span>
+            <span class="sv-sr">${escape(hint)}</span>
+          </li>`;
+      })
+      .join("");
+    const seasonCounts = countStates(new Map([[view.season, current]]));
+    const legend = LEGEND_ORDER.filter((state) => seasonCounts[state])
+      .map(
+        (state) => `<span class="sv-legend-item"><span class="sv-swatch is-${state}" aria-hidden="true"></span>${escape(
+          STATES[state].label()
+        )} (${seasonCounts[state]})</span>`
+      )
+      .join("");
+    return `<section class="sv-card sv-strip-card" aria-label="${escape(t("series.episodes", "Episodes"))}">
+        <div class="sv-tabs-row">
+          <div class="sv-tabs" role="tablist">${tabs}</div>
+          <span class="sv-tab-count">${escape(fill(t("series.season_have", "{have} of {total} episodes"), c))}</span>
+        </div>
+        <ol class="sv-strip">${tiles}</ol>
+        <div class="sv-legend">${legend}</div>
+      </section>`;
+  }
+
+  function statusChip(state) {
+    const info = STATES[state];
+    return `<span class="sv-chip is-${state}"><i class="${info.regular ? "fa-regular" : "fa-solid"} ${info.icon}" aria-hidden="true"></i>${escape(
+      info.label()
+    )}</span>`;
+  }
+
+  function renderMissing(row, data) {
+    const missing = row.missing_episodes || [];
+    const extras = row.extras || [];
+    const pickable = [...missing, ...extras];
+    const waiting = data.waiting_episodes || [];
+    const unreleased = data.unreleased_episodes || [];
+    const ignored = row.ignored_episodes || [];
+    const picked = view.picked;
+    const n = [...picked].filter((url) => pickable.includes(url)).length;
+    const lang = (row.languages || []).join(", ");
+
+    let intro;
+    if (!row.series_url) {
+      intro = t("series.missing_unmatched", "Without a match there is nothing to compare against.");
+    } else if (missing.length) {
+      intro = fill(t("series.missing_intro", "{n} episodes are not in your library and can be downloaded."), {
+        n: missing.length
+      });
+    } else {
+      intro = t("series.missing_none", "Nothing is missing.");
+    }
+
+    const line = (url, kind) => {
+      const selectable = kind === "missing" || kind === "extra";
+      const reasons = {
+        missing: t("series.reason_missing", "Not found in library"),
+        extra: t("series.reason_extra", "Film or special, picked only on request"),
+        waiting: fill(t("series.reason_waiting", "Not out in {lang} yet"), { lang: lang || "?" }),
+        unreleased: t("series.reason_unreleased", "Listed, not aired yet")
+      };
+      const label = episodeLabel(url);
+      const box = selectable
+        ? `<input type="checkbox" data-action="pick" data-url="${escape(url)}" ${picked.has(url) ? "checked" : ""}
+            aria-label="${escape(fill(t("series.pick_one", "Pick {ep}"), { ep: label }))}" />`
+        : "";
+      return `<tr class="${selectable ? "" : "is-info"}">
+          <td class="sv-col-box">${box}</td>
+          <td class="sv-col-ep">${escape(label)}</td>
+          <td>${statusChip(kind)}</td>
+          <td class="sv-col-reason">${escape(reasons[kind])}</td>
+        </tr>`;
+    };
+
+    const rows = [
+      ...missing.map((url) => line(url, "missing")),
+      ...extras.map((url) => line(url, "extra")),
+      ...waiting.map((url) => line(url, "waiting")),
+      ...unreleased.map((url) => line(url, "unreleased"))
+    ];
+    const allPicked = pickable.length > 0 && pickable.every((url) => picked.has(url));
+    const table = rows.length
+      ? `<div class="sv-table-wrap"><table class="sv-table">
+          <thead><tr>
+            <th class="sv-col-box">${
+              pickable.length
+                ? `<input type="checkbox" data-action="pick-all" ${allPicked ? "checked" : ""}
+                    aria-label="${escape(t("series.pick_all", "Pick all"))}" />`
+                : ""
+            }</th>
+            <th>${escape(t("series.col_episode", "Episode"))}</th>
+            <th>${escape(t("series.col_status", "Status"))}</th>
+            <th class="sv-col-reason">${escape(t("series.col_reason", "Reason"))}</th>
+          </tr></thead>
+          <tbody>${rows.join("")}</tbody>
+        </table></div>`
+      : "";
+
+    const actions = pickable.length
+      ? `<div class="sv-btn-row">
+          <button type="button" class="btn btn-primary" data-action="queue-picked" ${n ? "" : "disabled"}>
+            <i class="fa-solid fa-download" aria-hidden="true"></i> ${escape(fill(t("series.download_n", "Download selected ({n})"), { n }))}</button>
+          <button type="button" class="btn btn-secondary" data-action="ignore-picked" ${n ? "" : "disabled"}>
+            <i class="fa-solid fa-ban" aria-hidden="true"></i> ${escape(t("series.ignore", "Ignore"))}</button>
+          <button type="button" class="btn btn-secondary" data-action="copy-cli" ${n ? "" : "disabled"}>
+            <i class="fa-solid fa-code" aria-hidden="true"></i> ${escape(t("library.copy_cli", "Copy CLI command"))}</button>
+        </div>`
+      : "";
+
+    const ignoredList = ignored.length
+      ? `<div class="sv-ignored">
+          <span class="sv-ignored-label">${escape(t("library.ignored_list", "Ignored"))}:</span>
+          ${ignored
+            .map(
+              (url) => `<button type="button" class="chip" data-action="unignore" data-url="${escape(url)}"
+                title="${escape(t("library.unignore", "Show again"))}"
+                aria-label="${escape(`${t("library.unignore", "Show again")}: ${episodeLabel(url)}`)}">${escape(
+                  episodeLabel(url)
+                )} <i class="fa-solid fa-xmark" aria-hidden="true"></i></button>`
+            )
+            .join("")}
+        </div>`
+      : "";
+
+    return `<section class="sv-card sv-missing">
+        <h2><i class="fa-solid fa-download" aria-hidden="true"></i> ${escape(t("series.missing_title", "Missing episodes"))}</h2>
+        <p class="sv-card-hint">${escape(intro)}</p>
+        ${table}
+        ${actions}
+        ${ignoredList}
+      </section>`;
+  }
+
+  function fileButtons(row, item, repairable, repairing) {
+    const parts = [];
+    if (repairable) {
+      parts.push(
+        repairing
+          ? `<span class="sv-chip is-waiting"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>${escape(
+              t("series.repairing", "Downloading again")
+            )}</span>`
+          : `<button type="button" class="btn btn-secondary btn-xs" data-action="file-repair" data-file="${escape(item.file)}"
+              title="${escape(t("library.file_repair_hint", "Downloads the episode again. The old file is only removed once the new one reads fine."))}">
+              <i class="fa-solid fa-download" aria-hidden="true"></i> ${escape(t("series.redownload", "Re-download"))}</button>`
+      );
+    }
+    parts.push(
+      `<button type="button" class="btn btn-ghost btn-xs" data-action="file-delete" data-file="${escape(item.file)}">
+        <i class="fa-solid fa-trash" aria-hidden="true"></i> ${escape(t("library.file_delete", "Delete"))}</button>`
+    );
+    return `<div class="sv-problem-actions">${parts.join("")}</div>`;
+  }
+
+  function renderHealth(row, data) {
+    const problems = row.problems || [];
+    const repairing = new Set((data.repairs || []).map((r) => r.file));
+    const items = problems
+      .map((problem) => {
+        if (problem.kind === "broken") {
+          const why = (REASONS[problem.reason] || (() => problem.reason))();
+          return `<li class="sv-problem is-broken">
+              <i class="fa-solid fa-circle-exclamation sv-problem-icon" aria-hidden="true"></i>
+              <div class="sv-problem-main">
+                <div class="sv-problem-title">${escape(problem.episode)} – ${escape(why)}</div>
+                <div class="sv-problem-file" title="${escape(problem.file)}">${escape(problem.file.split("/").pop())}</div>
+                <div class="sv-problem-facts">${escape(fileFacts(problem))}</div>
+              </div>
+              ${fileButtons(row, problem, Boolean(row.series_url), repairing.has(problem.file))}
+            </li>`;
+        }
+        const files = (problem.files || [])
+          .map(
+            (file) => `<div class="sv-dupe">
+                <div class="sv-problem-main">
+                  <div class="sv-problem-file" title="${escape(file.file)}">${escape(file.file.split("/").pop())}</div>
+                  <div class="sv-problem-facts">${escape(fileFacts(file))}</div>
+                </div>
+                ${fileButtons(row, file, false, false)}
+              </div>`
+          )
+          .join("");
+        return `<li class="sv-problem is-duplicate">
+            <i class="fa-regular fa-clone sv-problem-icon" aria-hidden="true"></i>
+            <div class="sv-problem-main">
+              <div class="sv-problem-title">${escape(problem.episode)} – ${escape(t("library.file_twice", "twice"))}</div>
+              ${files}
+            </div>
+          </li>`;
+      })
+      .join("");
+
+    const affected = new Set();
+    problems.forEach((problem) => parseLabel(problem.episode).forEach((w) => affected.add(`${w.season}:${w.episode}`)));
+    const issues = affected.size;
+    const healthy = Math.max(0, (row.have || 0) - issues);
+    const summary = `<div class="sv-summary">
+        <h3>${escape(t("series.summary", "Summary"))}</h3>
+        <dl>
+          <div><dt><i class="fa-solid fa-circle-check is-ok" aria-hidden="true"></i>${escape(t("series.healthy", "Healthy episodes"))}</dt><dd>${healthy}</dd></div>
+          <div><dt><i class="fa-solid fa-circle-exclamation is-bad" aria-hidden="true"></i>${escape(t("series.with_issues", "Episodes with file problems"))}</dt><dd>${issues}</dd></div>
+          <div><dt><i class="fa-regular fa-circle is-muted" aria-hidden="true"></i>${escape(t("series.missing_files", "Missing episodes"))}</dt><dd>${row.missing || 0}</dd></div>
+        </dl>
+      </div>`;
+
+    return `<section class="sv-card sv-health">
+        <h2><i class="fa-solid fa-heart-pulse" aria-hidden="true"></i> ${escape(t("series.health_title", "File health"))}</h2>
+        <p class="sv-card-hint">${escape(
+          problems.length
+            ? t("series.health_hint", "Problems the last check found in your downloaded files.")
+            : t("series.health_ok", "The last check found no broken or duplicate files.")
+        )}</p>
+        ${items ? `<ul class="sv-problems">${items}</ul>` : ""}
+        ${summary}
+      </section>`;
+  }
+
+  /* ===== Manual match (same search as the library check panel) ===== */
+  function renderMatchBox(row) {
+    const sto = row.site === "sto";
+    return `<section class="sv-card sv-match check-match" data-site="${sto ? "sto" : "aniworld"}">
+        <label class="sv-match-label" for="svMatchInput">${escape(t("series.match", "Match manually"))}</label>
+        <input type="search" id="svMatchInput" class="check-match-input" value="${escape(row.folder)}"
+          placeholder="${escape(
+            sto ? t("library.match_placeholder_sto", "Search s.to...") : t("library.match_placeholder", "Search aniworld.to...")
+          )}" />
+        <div class="check-match-results" id="svMatchResults"></div>
+      </section>`;
+  }
+
+  function wireMatch() {
+    const box = body.querySelector(".sv-match");
+    const input = document.getElementById("svMatchInput");
+    const results = document.getElementById("svMatchResults");
+    if (!box || !input || !results) return;
+    const sto = box.dataset.site === "sto";
+    let timer = null;
+    let seq = 0;
+    const run = async () => {
+      const keyword = input.value.trim();
+      // s.to has no local catalogue: every search goes to the site
+      if (keyword.length < (sto ? 3 : 2)) {
+        results.innerHTML = "";
+        return;
+      }
+      const mine = ++seq;
+      results.innerHTML = `<div class="sync-row-detail">${escape(t("library.match_searching", "Searching..."))}</div>`;
+      let found;
+      try {
+        if (sto) {
+          found = await apiSend("/api/search", "POST", { site: "sto", keyword });
+        } else {
+          found = await apiFetch(`/api/library/catalog?q=${encodeURIComponent(keyword)}`);
+          if (mine === seq && !(found.results || []).length) {
+            found = await apiSend("/api/search", "POST", { site: "aniworld", keyword });
+          }
+        }
+      } catch (error) {
+        if (mine === seq) results.innerHTML = `<div class="sync-row-detail">${escape(error.message)}</div>`;
+        return;
+      }
+      if (mine !== seq) return;
+      const hits = (found.results || []).slice(0, 8);
+      results.innerHTML = hits.length
+        ? hits
+            .map(
+              (hit) => `<button type="button" class="check-suggestion" data-action="match-pick"
+                data-url="${escape(hit.url)}" data-title="${escape(hit.title)}">
+                ${hit.poster_url && window.mfSafeUrl(hit.poster_url) ? `<img src="${escape(window.mfSafeUrl(hit.poster_url))}" alt="" loading="lazy" />` : ""}
+                <span>${escape(hit.title)}</span></button>`
+            )
+            .join("")
+        : `<div class="sync-row-detail">${escape(t("library.match_none", "Nothing found, try another spelling."))}</div>`;
+    };
+    input.addEventListener("input", () => {
+      clearTimeout(timer);
+      timer = setTimeout(run, sto ? 500 : 150);
+    });
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        view.matchOpen = false;
+        render();
+      }
+    });
+    input.focus();
+    input.select();
+    run();
+  }
+
+  /* ===== Loading ===== */
+  function renderEmpty(message) {
+    crumb.textContent = folder || t("series.unknown", "Unknown title");
+    body.innerHTML = `<section class="sv-card sv-empty">
+        <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
+        <h1>${escape(t("series.not_found_title", "This title is not in the last check"))}</h1>
+        <p>${escape(message)}</p>
+        <a class="btn btn-primary" href="${escape(libraryUrl)}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> ${escape(
+          t("series.back", "Back to the library")
+        )}</a>
+      </section>`;
+  }
+
+  async function load() {
+    if (!folder) {
+      renderEmpty(t("series.no_folder", "The link does not name a title folder."));
+      return;
+    }
+    let data;
+    try {
+      data = await apiFetch(
+        `/api/library/series?folder=${encodeURIComponent(folder)}&where=${encodeURIComponent(where)}`,
+        { timeoutMs: 30000 }
+      );
+    } catch (error) {
+      renderEmpty(error.message);
+      return;
+    }
+    if (!data.row) {
+      renderEmpty(t("series.not_found", "Run the completeness check in the library, or open the title from there again."));
+      return;
+    }
+    view.data = data;
+    if (data.running && !view.checking) {
+      view.checking = true;
+      pollCheck();
+    }
+    render();
+  }
+
+  async function pollCheck() {
+    let state;
+    try {
+      state = await apiFetch("/api/library/check/status", { timeoutMs: 15000 });
+    } catch (error) {
+      view.checking = false;
+      showToast(error.message);
+      if (view.data) render();
+      return;
+    }
+    view.progress = state.progress;
+    if (state.running) {
+      view.checking = true;
+      if (view.data) render();
+      setTimeout(pollCheck, 2000);
+      return;
+    }
+    view.checking = false;
+    view.progress = null;
+    view.picked = null;
+    await load();
+  }
+
+  /* ===== Actions ===== */
+  function pickable() {
+    const row = view.data.row;
+    return [...(row.missing_episodes || []), ...(row.extras || [])];
+  }
+
+  function pickedUrls() {
+    const allowed = new Set(pickable());
+    return [...view.picked].filter((url) => allowed.has(url));
+  }
+
+  function cliCommand(urls) {
+    const preferred = ["German Dub", "German Sub", "English Dub", "English Sub"];
+    const have = view.data.row.languages || [];
+    const language = preferred.find((label) => have.includes(label)) || have[0];
+    const quote = (value) => `'${String(value).replace(/'/g, "'\\''")}'`;
+    return ["aniworld --no-menu --action Download", language ? `--language ${quote(language)}` : "", ...urls.map(quote)]
+      .filter(Boolean)
+      .join(" ");
+  }
+
+  body.addEventListener("change", (event) => {
+    const el = event.target.closest("[data-action]");
+    if (!el || !view.data) return;
+    if (el.dataset.action === "pick") {
+      if (el.checked) view.picked.add(el.dataset.url);
+      else view.picked.delete(el.dataset.url);
+      render();
+    } else if (el.dataset.action === "pick-all") {
+      view.picked = new Set(el.checked ? pickable() : []);
+      render();
+    }
+  });
+
+  body.addEventListener("click", async (event) => {
+    const el = event.target.closest("button[data-action]");
+    if (!el || !view.data) return;
+    const action = el.dataset.action;
+    const row = view.data.row;
+
+    if (action === "season") {
+      view.season = el.dataset.season;
+      render();
+      const tab = body.querySelector(`.sv-tab[data-season="${CSS.escape(view.season)}"]`);
+      if (tab) tab.focus();
+      return;
+    }
+    if (action === "match-open") {
+      view.matchOpen = !view.matchOpen;
+      render();
+      return;
+    }
+    if (action === "copy-cli") {
+      const urls = pickedUrls();
+      if (!urls.length) return;
+      const command = cliCommand(urls);
+      copyText(command).then(
+        () => showToast(t("library.copied_cli", "Command copied ({n} episodes)").replace("{n}", urls.length)),
+        () => window.prompt(t("library.copy_cli", "Copy CLI command"), command)
+      );
+      return;
+    }
+    if (action === "file-delete") {
+      const name = el.dataset.file.split("/").pop();
+      const question = t("library.file_delete_confirm", "Delete {file} from {folder}?")
+        .replace("{file}", name)
+        .replace("{folder}", row.folder);
+      if (!window.confirm(question)) return;
+    }
+    if (action === "file-repair") {
+      const name = el.dataset.file.split("/").pop();
+      const question = t(
+        "library.file_repair_confirm",
+        "Download {file} again? The old file is kept until the new one reads fine."
+      ).replace("{file}", name);
+      if (!window.confirm(question)) return;
+    }
+
+    el.disabled = true;
+    try {
+      if (action === "check") {
+        await apiSend("/api/library/check", "POST");
+        view.checking = true;
+        view.progress = null;
+        render();
+        pollCheck();
+        return;
+      } else if (action === "cloud") {
+        const enabled = row.autosync === false;
+        await apiSend("/api/library/autosync", "POST", {
+          series_url: row.series_url,
+          title: row.matched_title || row.folder,
+          enabled
+        });
+        showToast(
+          enabled
+            ? t("library.cloud_now_on", "Auto: this series now downloads by itself")
+            : t("library.cloud_now_off", "Manual: this series no longer downloads by itself")
+        );
+      } else if (action === "bell") {
+        const enabled = row.notify === false;
+        await apiSend("/api/library/notify", "POST", { series_url: row.series_url, enabled });
+        showToast(
+          enabled
+            ? t("library.bell_now_on", "Telegram: you get a message for new episodes")
+            : t("library.bell_now_off", "Telegram: no more messages for this series")
+        );
+      } else if (action === "queue-picked") {
+        const res = await apiSend("/api/library/queue-missing", "POST", {
+          folder: row.folder,
+          where: row.where || "",
+          episodes: pickedUrls()
+        });
+        if (res.status === "queued") view.picked = null;
+        showToast(
+          res.status === "queued"
+            ? t("library.queued_n", "{n} episode(s) queued").replace("{n}", res.episodes)
+            : res.reason ||
+                (res.status === "up-to-date"
+                  ? t("library.queue_uptodate", "Already complete, the list was updated")
+                  : t("library.queue_nothing", "Nothing to queue"))
+        );
+      } else if (action === "ignore-picked" || action === "unignore") {
+        const ignore = action === "ignore-picked";
+        const episodes = ignore ? pickedUrls() : [el.dataset.url];
+        await apiSend("/api/library/check/ignore", "POST", {
+          folder: row.folder,
+          where: row.where || "",
+          episodes,
+          ignore
+        });
+        view.picked = null;
+        showToast(
+          ignore
+            ? t("library.ignored_now", "{n} episode(s) ignored").replace("{n}", episodes.length)
+            : t("library.unignored_now", "Shown again")
+        );
+      } else if (action === "file-repair") {
+        const res = await apiSend("/api/library/file/repair", "POST", {
+          folder: row.folder,
+          where: row.where || "",
+          file: el.dataset.file
+        });
+        showToast(
+          t("library.file_repair_started", "{episode} is being downloaded again").replace("{episode}", res.episode || "")
+        );
+      } else if (action === "file-delete") {
+        await apiSend("/api/library/file/delete", "POST", {
+          folder: row.folder,
+          where: row.where || "",
+          file: el.dataset.file
+        });
+        showToast(t("library.file_deleted", "Deleted"));
+      } else if (action === "match-pick") {
+        await apiSend("/api/library/match", "POST", {
+          folder: row.folder,
+          series_url: el.dataset.url,
+          title: el.dataset.title
+        });
+        view.matchOpen = false;
+        view.picked = null;
+        showToast(t("library.match_saved", "Matched"));
+      } else if (action === "match-clear") {
+        await apiSend("/api/library/match/clear", "POST", { folder: row.folder });
+        view.picked = null;
+      } else {
+        el.disabled = false;
+        return;
+      }
+    } catch (error) {
+      showToast(error.message);
+      el.disabled = false;
+      return;
+    }
+    await load();
+  });
+
+  load();
+})();

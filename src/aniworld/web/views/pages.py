@@ -84,6 +84,14 @@ def library():
     return render_template("library.html")
 
 
+@bp.route("/series")
+def series():
+    """Homelab: one title of the completeness report (folder + where)."""
+    if not settings_store.library_enabled():
+        abort(404)
+    return render_template("series.html")
+
+
 @bp.route("/autosync")
 def autosync():
     if not settings_store.autosync_enabled():

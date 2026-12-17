@@ -1,6 +1,7 @@
 """Library endpoints. Each one loads exactly one level of the tree."""
 
 import threading
+from urllib.parse import urlencode
 
 from flask import abort, jsonify, request
 
@@ -22,6 +23,7 @@ def register(bp):
         "/library/check/ignore", view_func=library_check_ignore, methods=["POST"]
     )
     bp.add_url_rule("/library/check/status", view_func=library_check_status)
+    bp.add_url_rule("/library/series", view_func=library_series)
     bp.add_url_rule(
         "/library/cache/clear", view_func=library_cache_clear, methods=["POST"]
     )
@@ -203,6 +205,70 @@ def _run_check_quietly(refresh=False):
 def library_check_status():
     _guard()
     return jsonify(completeness.state())
+
+
+def library_series():
+    """Homelab: one report row with what its series page needs. Read-only.
+
+    Adds what the row itself does not carry: the episode numbers on disk, the
+    waiting and not-yet-aired episode URLs (from the coverage cache, if it
+    still matches the files) and where the poster thumbnail comes from.
+    """
+    _guard()
+    folder = request.args.get("folder", "").strip()
+    where = request.args.get("where", "").strip()
+    if not folder:
+        return jsonify({"error": "folder is required"}), 400
+    row = completeness._report_row(folder, where)
+    if row is None:
+        # not an error for the page: it shows a friendly empty state
+        return jsonify({"row": None, "running": completeness.is_running()})
+
+    from .. import db, paths
+    from ..media import episode_files_in_folder
+
+    present, waiting, unreleased, poster = [], [], [], None
+    for path, label, path_id in completeness._title_folders(paths.download_roots()):
+        if path.name != folder or (label or "") != where:
+            continue
+        try:
+            have = episode_files_in_folder(path)
+        except OSError:
+            have = {}
+        present = sorted([season, episode] for season, episode in have)
+        params = {"folder": folder}
+        if path_id is not None:
+            params["path_id"] = path_id
+        if paths.lang_separation_enabled():
+            params["lang_folder"] = path.parent.name
+        poster = "/api/library/poster?" + urlencode(params)
+        if row.get("series_url") and have:
+            try:
+                cached = db.completeness_cached_coverage(
+                    row["series_url"], completeness._have_signature(have), None
+                )
+            except Exception:  # best-effort read, the page works without it
+                cached = None
+            if cached and isinstance(cached[1], dict):
+                _loadable, waiting, unreleased = completeness.split_by_language(
+                    cached[1], row.get("languages") or []
+                )
+        break
+    return jsonify(
+        {
+            "row": row,
+            "present": present,
+            "waiting_episodes": waiting,
+            "unreleased_episodes": unreleased,
+            "poster": poster,
+            "repairs": [
+                r
+                for r in completeness.pending_repairs()
+                if r.get("folder") == folder and (r.get("where") or "") == where
+            ],
+            "running": completeness.is_running(),
+        }
+    )
 
 
 def library_cache_clear():
