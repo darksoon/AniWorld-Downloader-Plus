@@ -28,21 +28,30 @@ top. Fixes that fit the original are offered there as pull requests too.
 
 <table>
   <tr>
+    <td width="50%"><img src=".github/assets/plus/home.png" alt="Home with search and your library"><br><b>Home.</b> One search for every site you use, and right below it the titles in your library that have new episodes waiting — one click fetches them.</td>
     <td width="50%"><img src=".github/assets/plus/library.png" alt="Library with status on every poster"><br><b>Library.</b> Every poster says where the title stands: complete, episodes missing, dub pending or broken files.</td>
-    <td width="50%"><img src=".github/assets/plus/series.png" alt="Series page with episode strip and file health"><br><b>One title, at a glance.</b> Season strip, what is missing, what waits for the German dub, which file is damaged — and one click to fetch it.</td>
   </tr>
   <tr>
-    <td><img src=".github/assets/plus/queue.png" alt="Download queue grouped by what needs doing"><br><b>Queue.</b> Grouped by what needs you: downloading, waiting, needs attention, done. Pause it or let it run only at night.</td>
-    <td><img src=".github/assets/plus/history.png" alt="History and statistics"><br><b>History.</b> What came in, from which host, how fast — and how much space HEVC saved you.</td>
+    <td><img src=".github/assets/plus/series.png" alt="Series page with episode strip and file health"><br><b>One title, at a glance.</b> Season strip, what is missing, what waits for the German dub, which file is damaged — and one click to fetch it.</td>
+    <td><img src=".github/assets/plus/queue.png" alt="Download queue grouped by what needs doing"><br><b>Queue.</b> Grouped by what needs you: downloading, waiting, needs attention, done. Remaining time and size, pause it or let it run only at night.</td>
+  </tr>
+  <tr>
+    <td><img src=".github/assets/plus/autosync.png" alt="Auto-Sync with followed series"><br><b>Auto-Sync.</b> A cloud per series decides what gets new episodes on its own. Check first what the next run would queue — nothing is downloaded until you say so.</td>
+    <td><img src=".github/assets/plus/history.png" alt="History and statistics"><br><b>History.</b> What came in, from which host, in which format, how fast — and how much space HEVC saved you.</td>
+  </tr>
+  <tr>
+    <td><img src=".github/assets/plus/settings.png" alt="Settings with tabs and download window"><br><b>Settings.</b> Grouped in tabs, saved the moment you change them. Set a download window and the queue only runs at night.</td>
+    <td><img src=".github/assets/plus/bell.png" alt="Notifications"><br><b>Notifications.</b> Finished downloads, a captcha that needs you, a throttling site, low disk space — in the bell, and on Telegram if you like.</td>
   </tr>
 </table>
 
 <p align="center">
+  <img src=".github/assets/plus/mobile-home.png" alt="Home on a phone" width="24%">
   <img src=".github/assets/plus/mobile-library.png" alt="Library on a phone" width="24%">
   <img src=".github/assets/plus/mobile-series.png" alt="Series page on a phone" width="24%">
   <img src=".github/assets/plus/mobile-queue.png" alt="Queue on a phone" width="24%">
 </p>
-<p align="center"><sub>Built for the phone too: bottom navigation, nothing scrolls sideways. Screenshots show a demo library.</sub></p>
+<p align="center"><sub>Built for the phone too: bottom navigation, nothing scrolls sideways, and it installs as an app on your home screen. Screenshots show a demo library.</sub></p>
 
 ### And in the terminal
 

@@ -36,8 +36,19 @@ kommt obendrauf. Was auch ins Original passt, geht dort als Pull Request hin.
   Tage-Diagramm, Erfolgsquote pro Hoster.
 - **Optional Telegram:** Push, wenn ein Download auf ein Captcha wartet, mit
   Direktlink zum Lösen.
-- **Am Handy:** eigene Navigationsleiste unten, nichts scrollt seitlich.
+- **Startseite:** eine Suche für alle Seiten, darunter deine Titel mit neuen
+  Folgen – ein Klick lädt sie.
+- **Auto-Sync:** eine Wolke pro Serie entscheidet, was von selbst nachgeladen
+  wird. Vorher ansehen, was der nächste Lauf einreihen würde.
+- **Einstellungen:** in Reitern, sofort gespeichert, Download-Zeitfenster mit
+  24-Stunden-Balken.
+- **Benachrichtigungen:** fertige Downloads, Captcha, Drosselung, knapper
+  Speicher – in der Glocke und auf Wunsch per Telegram.
+- **Am Handy:** eigene Navigationsleiste unten, nichts scrollt seitlich, lässt
+  sich als App auf den Startbildschirm legen.
 - Oberfläche auf Deutsch und Englisch.
+
+<p align="center"><img src=".github/assets/plus/home.png" alt="Startseite" width="80%"></p>
 
 ## Im Terminal
 
