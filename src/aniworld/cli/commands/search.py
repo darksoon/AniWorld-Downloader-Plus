@@ -16,6 +16,18 @@ SITE_ALIASES = {
 }
 
 
+def _positive_int(value):
+    import argparse
+
+    try:
+        number = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"'{value}' is not a whole number") from None
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more")
+    return number
+
+
 def register(add, common):
     p = add(
         "search",
@@ -33,7 +45,11 @@ def register(add, common):
         help="site to search, repeatable (default aniworld)",
     )
     p.add_argument(
-        "--limit", type=int, default=25, metavar="N", help="results per site"
+        "--limit",
+        type=_positive_int,
+        default=25,
+        metavar="N",
+        help="results per site (at least 1)",
     )
     p.set_defaults(handler=cmd_search)
 

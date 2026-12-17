@@ -92,9 +92,11 @@ def cmd_status(ctx):
     from ..ui import ago, local_time
 
     data = _get(ctx, "get", "autosync/status")
+    report = data.get("last_report") or {}
+    code = EXIT_PROBLEM if report.get("error") else EXIT_OK
     if ctx.json:
         ctx.out.json(data)
-        return EXIT_OK
+        return code
     out = ctx.out
     enabled = data.get("enabled")
     state = (
@@ -119,7 +121,6 @@ def cmd_status(ctx):
             else "–",
         ),
     ]
-    report = data.get("last_report") or {}
     if report:
         summary = f"{report.get('checked', 0)} titles checked, {report.get('queued', 0)} queued"
         if report.get("error"):
@@ -130,7 +131,7 @@ def cmd_status(ctx):
     if results:
         out.line()
         out.print(results_table(out, results))
-    return EXIT_PROBLEM if report.get("error") else EXIT_OK
+    return code
 
 
 def cmd_run(ctx):
@@ -159,9 +160,15 @@ def cmd_preview(ctx):
             data = _get(ctx, "post", "autosync/preview", timeout=900)
     else:
         data = _get(ctx, "post", "autosync/preview", timeout=900)
+    rows = data.get("results") or []
+    code = (
+        EXIT_PROBLEM
+        if any(isinstance(r, dict) and r.get("status") == "error" for r in rows)
+        else EXIT_OK
+    )
     if ctx.json:
         out.json(data)
-        return EXIT_OK
+        return code
     out.print(
         out.text(
             ("AutoSync preview", "title"),
@@ -174,9 +181,7 @@ def cmd_preview(ctx):
             ),
         )
     )
-    rows = data.get("results") or []
     if rows:
         out.line()
         out.print(results_table(out, rows))
-    errors = [r for r in rows if r.get("status") == "error"]
-    return EXIT_PROBLEM if errors else EXIT_OK
+    return code

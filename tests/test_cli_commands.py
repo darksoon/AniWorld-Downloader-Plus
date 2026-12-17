@@ -789,9 +789,11 @@ def test_config_commands(monkeypatch, tmp_path):
     assert out.strip() == str(env)
     code, out, _ = run_cli(["config", "show"], None)
     assert "German Dub" in out and "hunter2" not in out and cfg.MASK in out
-    code, out, _ = run_cli(["config", "get", "web_admin_pass"], None)
-    assert code == 0
-    assert out.strip() == cfg.MASK
+    # piped, a masked secret would be read as the value: refuse instead
+    code, out, err = run_cli(["config", "get", "web_admin_pass"], None)
+    assert code == 1 and out == "" and "--reveal" in err
+    code, out, _ = run_cli(["config", "get", "web_admin_pass", "--reveal"], None)
+    assert code == 0 and out.strip() == "hunter2"
     _, out, _ = run_cli(["config", "get", "language"], None)
     assert out.strip() == "German Dub"
     assert run_cli(["config", "set", "language", "German Sub"], None)[0] == 0
