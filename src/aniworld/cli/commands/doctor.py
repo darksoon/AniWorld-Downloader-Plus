@@ -208,15 +208,45 @@ def check_disk(label, path, needed_gb):
     return Check("disk", label, PASS, detail)
 
 
+def _source(source, flag, name):
+    """Where a setting came from, in words."""
+    return {
+        "flag": flag,
+        "environment": f"{name} in the environment",
+        ".env": f"{name} in the .env",
+        "default": "default",
+    }.get(source, source)
+
+
 def check_server(ctx):
     from ..client import ApiError, ServerUnreachable
 
     client = ctx.client
-    checks = []
+    connection = ctx.connection
+    checks = [
+        Check(
+            "web UI",
+            "address",
+            PASS,
+            f"{client.server}  (from "
+            + _source(connection["server_source"], "--server", "ANIWORLD_SERVER")
+            + ")",
+        ),
+        Check(
+            "web UI",
+            "API key",
+            PASS if client.api_key else SKIP,
+            "set (from "
+            + _source(connection["api_key_source"], "--api-key", "ANIWORLD_API_KEY")
+            + ")"
+            if client.api_key
+            else "not set",
+        ),
+    ]
     try:
         ping = client.get("ping", _timeout=5)
     except ServerUnreachable as exc:
-        return [
+        checks.append(
             Check(
                 "web UI",
                 "reachable",
@@ -224,11 +254,13 @@ def check_server(ctx):
                 f"{client.server}: {exc.reason or 'no answer'}",
                 "Start it with 'aniworld -w' or set --server / ANIWORLD_SERVER.",
             )
-        ], None
+        )
+        return checks, None
     except ApiError as exc:
-        return [
+        checks.append(
             Check("web UI", "reachable", FAIL, f"{client.server}: {exc.message}")
-        ], None
+        )
+        return checks, None
     who = ping.get("method")
     scope = ping.get("scope")
     detail = f"{client.server}  v{ping.get('version')}"

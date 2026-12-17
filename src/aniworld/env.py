@@ -161,6 +161,42 @@ def resolve_env_directory(name: str, default: Path) -> Path:
     return default
 
 
+def resolve_app_dir(default_dir: Path | None = None) -> Path:
+    """The app directory, found without creating or writing anything.
+
+    ANIWORLD_INSTALL_FOLDER from the environment wins, then the one stored in
+    the default .env, then the default directory itself.
+    """
+    default_dir = Path(default_dir or Path.home() / ".aniworld").expanduser().resolve()
+    default_env_path = default_dir / ".env"
+
+    configured_dir = os.environ.get("ANIWORLD_INSTALL_FOLDER")
+    if configured_dir is None and default_env_path.exists():
+        try:
+            configured_dir = dotenv_values(
+                stream=StringIO(_read_env_file(default_env_path))
+            ).get("ANIWORLD_INSTALL_FOLDER")
+        except OSError:
+            configured_dir = None
+    if configured_dir is not None and not configured_dir.strip():
+        configured_dir = None
+
+    app_dir = Path(configured_dir or default_dir).expanduser()
+    if not app_dir.is_absolute():
+        app_dir = Path.home() / app_dir
+    return app_dir.resolve()
+
+
+def read_env_values(env_path: Path) -> dict:
+    """KEY -> value of a .env file without loading it; {} when unreadable."""
+    try:
+        text = _read_env_file(Path(env_path))
+    except OSError:
+        return {}
+    values = dotenv_values(stream=StringIO(text), interpolate=False)
+    return {k: v for k, v in values.items() if v is not None}
+
+
 def initialize_app_env(example_path: Path, default_dir: Path) -> Path:
     """Resolve the app directory and load its .env file.
 
@@ -169,19 +205,7 @@ def initialize_app_env(example_path: Path, default_dir: Path) -> Path:
     """
     default_dir = Path(default_dir).expanduser().resolve()
     default_env_path = default_dir / ".env"
-
-    configured_dir = os.environ.get("ANIWORLD_INSTALL_FOLDER")
-    if configured_dir is None and default_env_path.exists():
-        configured_dir = dotenv_values(
-            stream=StringIO(_read_env_file(default_env_path))
-        ).get("ANIWORLD_INSTALL_FOLDER")
-    if configured_dir is not None and not configured_dir.strip():
-        configured_dir = None
-
-    app_dir = Path(configured_dir or default_dir).expanduser()
-    if not app_dir.is_absolute():
-        app_dir = Path.home() / app_dir
-    app_dir = app_dir.resolve()
+    app_dir = resolve_app_dir(default_dir)
 
     env_path = app_dir / ".env"
     if (
