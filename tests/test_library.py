@@ -526,3 +526,83 @@ def test_a_temp_episode_with_the_marker_mid_name_is_not_shown(downloads):
     (folder / "Naruto S01E001.temp_full.mkv").write_bytes(b"x")
     result = library.read_title("Naruto")
     assert result["seasons"] == {}
+
+
+# ---------------------------------------------------------------------------
+# Deleting one exact episode file
+# ---------------------------------------------------------------------------
+def test_an_episode_row_carries_its_relative_path(episode_file):
+    episode_file("Naruto", 1, 3)
+    entry = library.read_title("Naruto")["seasons"]["1"][0]
+    assert entry["path"] == "Season 1/Naruto S01E003.mkv"
+
+
+def test_deleting_a_duplicate_keeps_the_good_file(episode_file):
+    good = episode_file("Naruto", 1, 3)
+    duplicate = good.with_name("Naruto S01E003 (1).mkv")
+    duplicate.write_bytes(b"x")
+    rows = library.read_title("Naruto")["seasons"]["1"]
+    assert len(rows) == 2
+
+    assert (
+        library.delete(
+            "Naruto", season=1, episode=3, file_path="Season 1/Naruto S01E003 (1).mkv"
+        )
+        == 1
+    )
+    assert good.is_file()
+    assert not duplicate.exists()
+
+
+def test_deleting_the_good_file_keeps_the_duplicate(episode_file):
+    good = episode_file("Naruto", 1, 3)
+    duplicate = good.with_name("Naruto S01E003 (1).mkv")
+    duplicate.write_bytes(b"x")
+    library.delete("Naruto", season=1, episode=3, file_path="Season 1/" + good.name)
+    assert duplicate.is_file()
+    assert not good.exists()
+
+
+def test_without_a_file_path_an_ambiguous_episode_is_refused(episode_file):
+    good = episode_file("Naruto", 1, 3)
+    duplicate = good.with_name("Naruto S01E003 (1).mkv")
+    duplicate.write_bytes(b"x")
+    with pytest.raises(library.LibraryError, match="Several files"):
+        library.delete("Naruto", season=1, episode=3)
+    assert good.is_file() and duplicate.is_file()
+
+
+@pytest.mark.parametrize(
+    "file_path",
+    [
+        "../Other/Other S01E003.mkv",
+        "/etc/passwd",
+        "Season 1/../../Other/Other S01E003.mkv",
+        "",
+        "Season 1/Naruto S01E004.mkv",
+    ],
+)
+def test_an_episode_file_path_must_stay_in_the_title_and_match(episode_file, file_path):
+    kept = episode_file("Naruto", 1, 3)
+    episode_file("Naruto", 1, 4)
+    other = episode_file("Other", 1, 3)
+    with pytest.raises(library.LibraryError):
+        library.delete("Naruto", season=1, episode=3, file_path=file_path)
+    assert kept.is_file() and other.is_file()
+
+
+def test_api_deletes_exactly_the_named_file(client, episode_file):
+    good = episode_file("Naruto", 1, 3)
+    duplicate = good.with_name("Naruto S01E003 (1).mkv")
+    duplicate.write_bytes(b"x")
+    response = client.post(
+        "/api/library/delete",
+        json={
+            "folder": "Naruto",
+            "season": 1,
+            "episode": 3,
+            "file_path": "Season 1/Naruto S01E003 (1).mkv",
+        },
+    )
+    assert response.get_json() == {"ok": True, "deleted": 1}
+    assert good.is_file()

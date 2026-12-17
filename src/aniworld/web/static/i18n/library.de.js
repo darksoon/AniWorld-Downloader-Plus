@@ -14,5 +14,6 @@ window.addTranslations("de", {
   "library.v2.dup_one": "1 Duplikat",
   "library.v2.dup_n": "{n} Duplikate",
   "library.v2.dub_pending": "Synchro folgt",
-  "library.v2.check_failed": "Prüfung fehlgeschlagen"
+  "library.v2.check_failed": "Prüfung fehlgeschlagen",
+  "library.confirm_episode_file": "Wirklich diese Datei löschen?"
 });

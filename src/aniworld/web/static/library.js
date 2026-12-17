@@ -188,7 +188,7 @@
           .map((episode) => {
             const file = episode.movie_path || episode.file;
             return `
-            <div class="library-episode" data-episode="${episode.episode}" data-movie-id="${episode.movie_id || ""}">
+            <div class="library-episode" data-episode="${episode.episode}" data-movie-id="${episode.movie_id || ""}" data-file-path="${escAttr(episode.path || "")}">
               <span class="library-ep-num">E${String(episode.episode).padStart(3, "0")}</span>
               <span class="library-ep-file" title="${escAttr(file)}">${esc(file)}</span>
               <span class="library-ep-size">${formatSize(episode.size)}</span>
@@ -267,11 +267,11 @@
       });
     }
     const row = node.closest("[data-episode]");
+    const file = row.dataset.filePath || row.querySelector(".library-ep-file").textContent;
     if (row.dataset.movieId) {
-      const file = row.querySelector(".library-ep-file").textContent;
       return `${t("library.confirm_movie", "Really delete this movie?")}\n${file}`;
     }
-    return t("library.confirm_episode", "Really delete this episode?");
+    return `${t("library.confirm_episode_file", "Really delete this file?")}\n${file}`;
   }
 
   tree.addEventListener("click", async (event) => {
@@ -299,6 +299,7 @@
       const row = button.closest("[data-episode]");
       payload.episode = Number(row.dataset.episode);
       if (payload.season === "movie") payload.movie_id = row.dataset.movieId;
+      else if (row.dataset.filePath) payload.file_path = row.dataset.filePath;
     }
 
     try {

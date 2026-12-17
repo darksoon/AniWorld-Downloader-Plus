@@ -147,6 +147,7 @@ def delete_library_item():
             movie_id=movie_id,
             custom_path_id=data.get("custom_path_id"),
             lang_folder=data.get("lang_folder"),
+            file_path=data.get("file_path"),
         )
     except library.LibraryError as exc:
         return jsonify({"error": str(exc)}), 400
