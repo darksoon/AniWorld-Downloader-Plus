@@ -161,7 +161,7 @@ async function checkUpdate() {
 
   if (!latest || !lastCheck || now - parseInt(lastCheck) > 24 * 60 * 60 * 1000) {
     try {
-      const res = await fetch("https://api.github.com/repos/phoenixthrush/AniWorld-Downloader/releases/latest");
+      const res = await fetch("https://api.github.com/repos/darksoon/AniWorld-Downloader-Plus/releases/latest");
       if (res.ok) {
         const data = await res.json();
         latest = data.tag_name.replace(/^v\.?/, "");
@@ -181,8 +181,9 @@ async function checkUpdate() {
 }
 
 function isNewerVersion(latest, current) {
-  const l = latest.split('.').map(Number);
-  const c = current.split('.').map(Number);
+  // a local suffix ("5.8.4+build3") is not part of the release number
+  const l = latest.split('+')[0].split('.').map(Number);
+  const c = current.split('+')[0].split('.').map(Number);
   for (let i = 0; i < Math.max(l.length, c.length); i++) {
     const lPart = l[i] || 0;
     const cPart = c[i] || 0;

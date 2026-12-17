@@ -401,13 +401,13 @@ def _coverage(series_url, have, refresh=False):
             db.completeness_store_coverage(series_url, have_sig, total, missing)
         except Exception:  # pragma: no cover - cache write is best-effort
             logger.debug("completeness: could not cache coverage for %s", series_url)
-        # Homelab: the season pages are loaded anyway, keep their episode titles
+        # The season pages are loaded anyway, keep their episode titles
         _store_titles(series_url, titles)
     return total, missing
 
 
 # ---------------------------------------------------------------------------
-# Homelab: episode titles for the series page
+# Episode titles for the series page
 # ---------------------------------------------------------------------------
 # The season pages of aniworld.to and s.to list a German and an English title
 # per episode. They are kept on disk per series, so the series page can show
@@ -762,7 +762,7 @@ def _check_folder(folder, where, refresh=False, sites=None, cached_files=False):
     # and they often belong with the movies or are numbered differently.
     missing = [url for url in loadable if not is_extra_url(url)]
     extras = [url for url in loadable if is_extra_url(url)]
-    # Homelab: episodes the user ignored count neither as missing nor extra
+    # Episodes the user ignored count neither as missing nor extra
     from . import ignored_episodes
 
     missing, ignored_missing = ignored_episodes.split(missing)
@@ -833,7 +833,7 @@ def run_check(limit=None, refresh=False):
             _state["report"] = report
             _state["running"] = False
         _save_report(report)
-        try:  # Homelab: finish older repairs, then start new ones
+        try:  # Finish older repairs, then start new ones
             settle_repairs()
             auto_repair(rows)
         except Exception:  # pragma: no cover - the report matters more
@@ -870,7 +870,7 @@ def state():
         if _state["report"] is None and not _state["running"]:
             _state["report"] = _load_report()
         report = _state["report"]
-    # Homelab: the bell always reflects the stored preference, also after a
+    # The bell always reflects the stored preference, also after a
     # restart or while a check runs; the report itself is not rewritten
     if report and report.get("results"):
         muted = notify_prefs.muted()
@@ -934,7 +934,7 @@ def set_autosync(series_url, enabled, title=""):
 
 
 def set_notify(series_url, enabled):
-    """Homelab: the bell toggle, mirrored into the last report."""
+    """The bell toggle, mirrored into the last report."""
     series_url = normalize_url(series_url)
     with _state_lock:
         report = _state.get("report") or {}
@@ -1012,7 +1012,7 @@ def _refresh_row(folder_name, where=None):
 
 
 def refresh_series(series_url):
-    """Homelab: bring the report rows of one series up to date after a download.
+    """Bring the report rows of one series up to date after a download.
 
     The report is only as fresh as the last check. Without this a folder that
     got its last episode since then keeps showing "1 missing" and its button
@@ -1217,7 +1217,7 @@ def settle_finished_queue(rows):
 
 
 # ---------------------------------------------------------------------------
-# Homelab: queue everything that is missing, across all titles
+# Queue everything that is missing, across all titles
 # ---------------------------------------------------------------------------
 
 _bulk_lock = threading.Lock()
@@ -1300,7 +1300,7 @@ def queue_all_missing():
 
 
 # ---------------------------------------------------------------------------
-# Homelab: download a broken file again
+# Download a broken file again
 # ---------------------------------------------------------------------------
 #
 # The broken file is moved aside (same name plus REPAIR_SUFFIX, which no

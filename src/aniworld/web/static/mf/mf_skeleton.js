@@ -1,5 +1,4 @@
-/* Aus MediaForge (https://github.com/PD-Codes/MediaForge), GPL-3.0-or-later.
- * Nur im privaten Homelab-Build. Nicht in den MIT-Fork oder Upstream-PRs übernehmen. */
+/* Based on MediaForge (https://github.com/PD-Codes/MediaForge), GPL-3.0-or-later. */
 /* Shared skeleton and empty-state helpers.
  *
  * Loaded from base.html next to mf_escape.js, so window.MFSkeleton is

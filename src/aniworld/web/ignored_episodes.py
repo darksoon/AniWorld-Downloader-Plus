@@ -1,4 +1,4 @@
-"""Homelab: episodes the user never wants (idea from MediaForge's gap ignore).
+"""Episodes the user never wants (idea from MediaForge's gap ignore).
 
 An ignored episode no longer counts as missing in the completeness check and
 is never queued by "Download missing" or AutoSync. Stored as a small JSON list

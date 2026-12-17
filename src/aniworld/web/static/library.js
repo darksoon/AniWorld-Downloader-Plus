@@ -438,7 +438,7 @@
       data-folder="${esc(row.folder)}" data-where="${esc(row.where || "")}" aria-expanded="${open}">⚠ ${parts.join(" · ")} ${open ? "▴" : "▾"}</a>`;
   }
 
-  /* Homelab icons (drawn for this build), inline so they take the text colour */
+  /* Icons (drawn for this build), inline so they take the text colour */
   const SVG = (body) =>
     `<svg class="mf-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
   const ICON = {
@@ -602,7 +602,7 @@
       data-on="${on ? "1" : "0"}" title="${esc(label)}" aria-label="${esc(label)}">${on ? CLOUD_ON : CLOUD_OFF}</button>`;
   }
 
-  // Homelab: Telegram "new episodes" message per series
+  // Telegram "new episodes" message per series
   const BELL_ON =
     '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11a6 6 0 0 0-5-5.92V4a1 1 0 1 0-2 0v1.08A6 6 0 0 0 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>';
   const BELL_OFF =
@@ -704,7 +704,7 @@
   let lastGridStamp = null;
   function renderCheckReport(state) {
     lastCheckState = state;
-    // Homelab: das Poster-Raster frischt seine Markierungen auf, aber nur wenn
+    // Das Poster-Raster frischt seine Markierungen auf, aber nur wenn
     // sich am Report wirklich etwas geändert hat (nicht bei jedem Aufklappen)
     if (state && !state.running && state.report) {
       const stamp = JSON.stringify(
@@ -787,7 +787,7 @@
           }</button>`
         : "");
 
-    // Homelab: queue everything, repairs in progress, automatic repair switch
+    // Queue everything, repairs in progress, automatic repair switch
     const repairs = (state.repairs || []).length;
     const tools =
       `<div class="check-tools">` +

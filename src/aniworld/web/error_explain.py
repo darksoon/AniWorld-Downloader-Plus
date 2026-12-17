@@ -1,7 +1,4 @@
-"""Aus MediaForge (https://github.com/PD-Codes/MediaForge), GPL-3.0-or-later.
-
-Nur im privaten Homelab-Build. Nicht in den MIT-Fork oder Upstream-PRs übernehmen.
-"""
+"""Based on MediaForge (https://github.com/PD-Codes/MediaForge), GPL-3.0-or-later."""
 
 from __future__ import annotations
 

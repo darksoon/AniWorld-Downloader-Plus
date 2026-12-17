@@ -44,25 +44,25 @@ To Syncplay a specific episode with friends:
 aniworld --no-menu --action Syncplay --keep-watching \
   --syncplay-host syncplay.pl:8998 \
   --syncplay-room "MyRoom" \
-  --syncplay-username "phoenixthrush" \
+  --syncplay-username "yourname" \
   https://aniworld.to/anime/demon-slayer-kimetsu-no-yaiba/staffel-1/episode-1
 
 Language Options for Syncplay
 
 For German Dub:
 aniworld --no-menu --action Syncplay --keep-watching --language "German Dub" --aniskip \
-  --syncplay-host syncplay.pl:8998 --syncplay-room "MyRoom" --syncplay-username "phoenixthrush" \
+  --syncplay-host syncplay.pl:8998 --syncplay-room "MyRoom" --syncplay-username "yourname" \
   https://aniworld.to/anime/demon-slayer-kimetsu-no-yaiba/staffel-1/episode-1
 
 For English Sub:
 aniworld --no-menu --action Syncplay --keep-watching --language "English Sub" --aniskip \
-  --syncplay-host syncplay.pl:8998 --syncplay-room "MyRoom" --syncplay-username "phoenixthrush" \
+  --syncplay-host syncplay.pl:8998 --syncplay-room "MyRoom" --syncplay-username "yourname" \
   https://aniworld.to/anime/demon-slayer-kimetsu-no-yaiba/staffel-1/episode-1
 
 To derive a room name from the episode filename and a shared value:
 Leave --syncplay-room unset; this is not a Syncplay server password.
 aniworld --no-menu --action Syncplay --keep-watching --language "English Sub" --aniskip \
-  --syncplay-host syncplay.pl:8998 --syncplay-username "phoenixthrush" \
+  --syncplay-host syncplay.pl:8998 --syncplay-username "yourname" \
   --syncplay-password beans \
   https://aniworld.to/anime/demon-slayer-kimetsu-no-yaiba/staffel-1/episode-1
 

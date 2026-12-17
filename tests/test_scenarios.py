@@ -44,7 +44,7 @@ def fake_download(monkeypatch):
 # ---------------------------------------------------------------------------
 def test_queueing_the_same_series_twice_is_allowed_but_visible(client, queue_item):
     """Other episodes of a queued series can be added, the same ones cannot
-    (homelab: a double click used to queue everything twice)."""
+    (a double click used to queue everything twice)."""
     url = "https://aniworld.to/anime/stream/naruto"
     client.post("/api/download", json={"episodes": ["ep1"], "series_url": url})
     assert db.is_series_queued_or_running(url) is True

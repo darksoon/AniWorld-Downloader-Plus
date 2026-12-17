@@ -1,4 +1,4 @@
-"""Homelab: the bell in the app bar.
+"""The bell in the app bar.
 
 GET /api/notifications builds a short list of things worth knowing about from
 data the app already keeps. Nothing is stored for it: every answer is derived

@@ -616,7 +616,7 @@
         "Mit einem Schlüssel können Skripte und andere Tools die JSON-API ohne Anmeldung nutzen. Schick ihn als X-API-Key-Header. Ein Schlüssel wird nur einmal angezeigt, direkt nach dem Erstellen.",
       "settings.api_keys_open":
         "Die Weboberfläche läuft ohne Anmeldung, die API ist also für jeden erreichbar, der diese Seite öffnen kann. Schlüssel werden trotzdem geprüft, aber starte die Weboberfläche mit -wa, wenn du die API absichern willst.",
-      "settings.api_key_name": "Name (z. B. Homelab-Skript)",
+      "settings.api_key_name": "Name (z. B. mein Skript)",
       "settings.scope_read": "Nur lesen",
       "settings.scope_write": "Lesen und herunterladen",
       "settings.scope_admin": "Voller Zugriff",

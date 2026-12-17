@@ -263,7 +263,7 @@ _MIGRATIONS = {
         "cancel_requested": "INTEGER NOT NULL DEFAULT 0",
         "force_cancelled": "INTEGER NOT NULL DEFAULT 0",
         "started_at": "TEXT",
-        # Homelab: episodes waiting for a captcha nobody solved in time. A
+        # Episodes waiting for a captcha nobody solved in time. A
         # parked item stays "queued" but the worker leaves it alone.
         "parked": "INTEGER NOT NULL DEFAULT 0",
         "parked_from": "INTEGER",
@@ -579,7 +579,7 @@ _QUEUE_ORDER = (
 )
 
 
-# Homelab: the queue page groups by what needs doing, so failures sit right
+# The queue page groups by what needs doing, so failures sit right
 # under the waiting downloads instead of somewhere among the finished ones.
 _QUEUE_SMART = (
     "ORDER BY CASE WHEN status = 'running' THEN 0 "
@@ -631,7 +631,7 @@ def _queue_filter(status=None, search=None):
     params = []
 
     if status == "failed":
-        # Homelab: "completed" with failed episodes and parked captcha
+        # "Completed" with failed episodes and parked captcha
         # episodes need a hand too
         clauses.append(
             "(status = 'failed' OR (status = 'queued' AND parked = 1) OR (status = 'completed' AND COALESCE(errors, '') NOT IN ('', '[]')))"
@@ -719,7 +719,7 @@ def queue_counts():
 
 
 def episode_url_active(url):
-    """Homelab: whether any queued or running item still holds this episode."""
+    """Whether any queued or running item still holds this episode."""
     from ..providers import normalize_url
 
     target = normalize_url(url or "")
@@ -903,7 +903,7 @@ def requeue_item(queue_id):
 
 
 def park_episodes(item, entries, whole_item=False):
-    """Homelab: set episodes aside that wait for a captcha nobody solved.
+    """Set episodes aside that wait for a captcha nobody solved.
 
     With ``whole_item`` the item itself becomes the parked one (nothing else
     in it was downloaded). Otherwise a new parked item is created and the
@@ -939,7 +939,7 @@ def park_episodes(item, entries, whole_item=False):
 
 
 def shrink_queue_item(queue_id, entries):
-    """Homelab: the item keeps only these episodes (the rest was parked)."""
+    """The item keeps only these episodes (the rest was parked)."""
     with session() as conn:
         conn.execute(
             "UPDATE download_queue SET episodes = ?, total_episodes = ? WHERE id = ?",
@@ -948,7 +948,7 @@ def shrink_queue_item(queue_id, entries):
 
 
 def unpark_item(queue_id):
-    """Homelab: a parked item goes to the front of the queue. False if it is
+    """A parked item goes to the front of the queue. False if it is
     not parked (any more)."""
     with session() as conn:
         row = conn.execute(
@@ -964,7 +964,7 @@ def unpark_item(queue_id):
 
 
 def requeue_failed_episodes(queue_id):
-    """Homelab: re-queue only the episodes that failed in a finished item.
+    """Re-queue only the episodes that failed in a finished item.
 
     Only a "completed" item ran through every episode, so only there the
     failures are the whole rest. A failed or cancelled item may have stopped

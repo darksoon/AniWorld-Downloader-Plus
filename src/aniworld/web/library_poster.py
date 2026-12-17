@@ -1,4 +1,4 @@
-"""Poster thumbnails for the homelab library grid.
+"""Poster thumbnails for the library grid.
 
 Jellyfin, Sonarr and Radarr leave a ``folder.jpg`` or ``poster.jpg`` in nearly
 every title folder. The grid wants dozens of them at once, so each is scaled

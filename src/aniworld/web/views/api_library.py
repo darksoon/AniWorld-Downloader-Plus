@@ -42,7 +42,6 @@ def register(bp):
     bp.add_url_rule(
         "/library/queue-missing", view_func=library_queue_missing, methods=["POST"]
     )
-    # Homelab
     bp.add_url_rule("/library/queue-all-missing", view_func=library_missing_overview)
     bp.add_url_rule(
         "/library/queue-all-missing",
@@ -83,7 +82,7 @@ def library_titles():
 
 
 def library_poster():
-    """Homelab: the poster thumbnail of one title folder (404 if it has none)."""
+    """The poster thumbnail of one title folder (404 if it has none)."""
     from flask import send_file
 
     from .. import library_poster as posters
@@ -209,7 +208,7 @@ def library_check_status():
 
 
 def library_series():
-    """Homelab: one report row with what its series page needs. Read-only.
+    """One report row with what its series page needs. Read-only.
 
     Adds what the row itself does not carry: the episode numbers on disk, the
     waiting and not-yet-aired episode URLs (from the coverage cache, if it
@@ -275,7 +274,7 @@ def library_series():
 
 
 def library_series_titles():
-    """Homelab: the episode titles of one report row's series. Read-only.
+    """The episode titles of one report row's series. Read-only.
 
     {"titles": {season: {episode: {"de", "en", "title"}}}}, where ``title`` is
     the one in the UI language (``lang``), else the other. Kept on disk per
@@ -362,7 +361,7 @@ def library_file_delete():
 
 
 def library_file_repair():
-    """Homelab: download one file again that the check reported as broken."""
+    """Download one file again that the check reported as broken."""
     _guard()
     if not _sent_as_json():
         return jsonify({"error": "Send JSON"}), 415
@@ -387,7 +386,7 @@ def library_file_repair():
 
 
 def library_auto_repair():
-    """Homelab: switch the automatic re-download of broken files on or off."""
+    """Switch the automatic re-download of broken files on or off."""
     _guard()
     if not _sent_as_json():
         return jsonify({"error": "Content-Type must be application/json"}), 415
@@ -397,13 +396,13 @@ def library_auto_repair():
 
 
 def library_missing_overview():
-    """Homelab: what "queue everything missing" would queue."""
+    """What "queue everything missing" would queue."""
     _guard()
     return jsonify(completeness.missing_overview())
 
 
 def library_queue_all_missing():
-    """Homelab: queue the missing episodes of every title in the report."""
+    """Queue the missing episodes of every title in the report."""
     _guard()
     if not _sent_as_json():
         return jsonify({"error": "Content-Type must be application/json"}), 415
@@ -495,7 +494,7 @@ def library_queue_missing():
         return jsonify({"error": f"Could not load the series: {exc}"}), 502
     refreshed = False
     if row.get("status") != "queued":
-        # Homelab: nothing was queued although the report listed episodes, so
+        # Nothing was queued although the report listed episodes, so
         # the report is older than the folder. Show the folder as it is now.
         try:
             completeness._refresh_row(folder, _text(data, "where") or None)
@@ -512,7 +511,7 @@ def library_queue_missing():
 
 
 def library_check_ignore():
-    """Homelab: ignore (or un-ignore) episodes of one folder, then refresh its row."""
+    """Ignore (or un-ignore) episodes of one folder, then refresh its row."""
     from .. import ignored_episodes
 
     _guard()

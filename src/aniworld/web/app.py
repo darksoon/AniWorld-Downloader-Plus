@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 from flask import Flask, jsonify, redirect, request, url_for
 from flask_wtf.csrf import CSRFProtect
 
+from .. import config
 from ..logger import get_logger
 from . import apikeys, autosync, db, settings_store, theming, worker
 from .version import get_version
@@ -50,7 +51,7 @@ _PUBLIC_ENDPOINTS = {
     "auth.setup",
     "auth.oidc_login",
     "auth.oidc_callback",
-    # Homelab: the watchdog asks without a key; no paths or titles of files
+    # The watchdog asks without a key; no paths or titles of files
     "api.health",
 }
 
@@ -178,7 +179,7 @@ def create_app(auth_enabled=False, sso_enabled=False, force_sso=False):
             "page_name": (request.endpoint or "").rsplit(".", 1)[-1],
             "library_enabled": settings_store.library_enabled(),
             "autosync_enabled": settings_store.autosync_enabled(),
-            "github_url": "https://github.com/phoenixthrush/AniWorld-Downloader",
+            "github_url": f"https://github.com/{config.PROJECT_REPO}",
         }
 
     @app.after_request
@@ -196,7 +197,7 @@ def create_app(auth_enabled=False, sso_enabled=False, force_sso=False):
 
     @app.before_request
     def block_cross_site_writes():
-        """Homelab (idea from MediaForge): no writes from other websites.
+        """no writes from other websites.
 
         The UI runs without a login, so a page open in the same browser could
         otherwise fire body-less POSTs (start a check, retry, cancel). Browsers
@@ -269,7 +270,7 @@ def _wire_captcha_hooks():
     from ..playwright import captcha
     from . import captcha_push
 
-    # Homelab: also push to Telegram so the captcha gets solved in time
+    # Also push to Telegram so the captcha gets solved in time
     captcha._on_captcha_start = captcha_push.on_captcha_start
     captcha._on_captcha_end = captcha_push.on_captcha_end
     captcha._web_mode = True

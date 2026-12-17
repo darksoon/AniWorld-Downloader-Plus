@@ -140,7 +140,7 @@
     }
   });
 
-  /* ===== Homelab: preview of the next run ===== */
+  /* ===== Preview of the next run ===== */
   const previewBtn = el("syncPreviewBtn");
   previewBtn.addEventListener("click", async () => {
     previewBtn.disabled = true;

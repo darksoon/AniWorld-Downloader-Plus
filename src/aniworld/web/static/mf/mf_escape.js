@@ -1,5 +1,4 @@
-/* Aus MediaForge (https://github.com/PD-Codes/MediaForge), GPL-3.0-or-later.
- * Nur im privaten Homelab-Build. Nicht in den MIT-Fork oder Upstream-PRs übernehmen. */
+/* Based on MediaForge (https://github.com/PD-Codes/MediaForge), GPL-3.0-or-later. */
 /* Shared HTML escaping helpers.
  *
  * Loaded before every other script in base.html, so window.mfEscape /

@@ -1,4 +1,4 @@
-/* Bibliothek als Poster-Raster (Homelab, Gestaltung nach MediaForge,
+/* Library poster grid (design based on MediaForge,
  * https://github.com/PD-Codes/MediaForge, GPL-3.0-or-later).
  *
  * Liest dieselben APIs wie die Baumansicht und legt den Check-Report als

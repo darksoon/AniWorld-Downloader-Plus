@@ -71,7 +71,7 @@ class AniworldEpisode:
         episode_number:         1
         provider_data:          ProviderData({(<Audio.GERMAN: 'German'>, <Subtitles.NONE: 'None'>): {'VOE': 'https://aniworld.to/redirect/2526098', 'Filemoon': 'https://aniworld.to/redirect/2883363', 'Vidmoly': 'https://aniworld.to/redirect/3028732'}, (<Audio.JAPANESE: 'Japanese'>, <Subtitles.ENGLISH: 'English'>): {'VOE': 'https://aniworld.to/redirect/1791080', 'Filemoon': 'https://aniworld.to/redirect/2883251', 'Vidmoly': 'https://aniworld.to/redirect/3674098'}, (<Audio.JAPANESE: 'Japanese'>, <Subtitles.GERMAN: 'German'>): {'VOE': 'https://aniworld.to/redirect/1791211', 'Filemoon': 'https://aniworld.to/redirect/2883481', 'Vidmoly': 'https://aniworld.to/redirect/3028797'}})
 
-        selected_path:          "/Users/phoenixthrush/Downloads"
+        selected_path:          "/home/user/Downloads"
         selected_language:      "German Dub"
         selected_provider:      "VOE"
 
@@ -79,11 +79,11 @@ class AniworldEpisode:
         provider_url:           "https://voe.sx/e/brrfb6svahr0"
         stream_url:             "https://cdn-9hkqbevdlsunmsrc.edgeon-bandwidth.com/engine/hls2-c/01/11265/brrfb6svahr0_,n,l,.urlset/master.m3u8?t=7H-ROabLHNhRW7YUk7ukuV3gtpx-WPTn0Lhl9ZYwqkk&s=1768754148&e=14400&f=56328906&node=j9A3uKlh9EJIvaW3p3v65VuzDBUEiinc24sqRscdXcg=&i=185.213&sp=2500&asn=39351&q=n,l&rq=F2b2aGFqiQE6hVBHR3zxjsqBxOeHRuB3Setre8LO"
 
-        self._base_folder:      /Users/phoenixthrush/Downloads/Highschool DxD (2012-2018) [imdbid-tt2230051]
-        self._folder_path:      /Users/phoenixthrush/Downloads/Highschool DxD (2012-2018) [imdbid-tt2230051]/Season 01
+        self._base_folder:      /home/user/Downloads/Highschool DxD (2012-2018) [imdbid-tt2230051]
+        self._folder_path:      /home/user/Downloads/Highschool DxD (2012-2018) [imdbid-tt2230051]/Season 01
         self._file_name:        Highschool DxD S01E01
         self._file_extension:   mkv
-        self._episode_path:     /Users/phoenixthrush/Downloads/Highschool DxD (2012-2018) [imdbid-tt2230051]/Season 01/Highschool DxD S01E01.mkv
+        self._episode_path:     /home/user/Downloads/Highschool DxD (2012-2018) [imdbid-tt2230051]/Season 01/Highschool DxD S01E01.mkv
 
         is_movie                false
         is_downloaded           {'exists': False, 'video_langs': set(), 'audio_langs': set()}

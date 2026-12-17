@@ -14,7 +14,7 @@ logger = get_logger(__name__)
 def register(bp):
     bp.add_url_rule("/autosync/status", view_func=autosync_status)
     bp.add_url_rule("/autosync/run", view_func=autosync_run, methods=["POST"])
-    # Homelab: dry run, lists what the next run would queue
+    # Dry run, lists what the next run would queue
     bp.add_url_rule("/autosync/preview", view_func=autosync_preview, methods=["POST"])
     bp.add_url_rule("/autosync/exclusions", view_func=list_exclusions)
     bp.add_url_rule("/autosync/exclusions", view_func=add_exclusion, methods=["POST"])

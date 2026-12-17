@@ -1,4 +1,4 @@
-// Homelab: German strings for the History & Statistics page.
+// German strings for the History & Statistics page.
 window.addTranslations("de", {
   "history.v2.title": "Verlauf & Statistik",
   "history.v2.subtitle": "Deine Downloads, die Zuverlässigkeit der Hoster und die Mengen auf einen Blick.",

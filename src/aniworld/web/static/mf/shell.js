@@ -1,6 +1,6 @@
-/* Seitenleiste, Hell/Dunkel und Queue-Badge der Homelab-Hülle.
+/* Sidebar, light/dark switch and queue badge of the app shell.
  * Verhalten nachgebaut nach MediaForge (https://github.com/PD-Codes/MediaForge,
- * GPL-3.0-or-later). Nur im privaten Homelab-Build. */
+ * GPL-3.0-or-later). */
 
 (function () {
   var scrollLocked = false;

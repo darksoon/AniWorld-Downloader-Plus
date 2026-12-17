@@ -22,6 +22,8 @@ from .env import (
 from .logger import get_logger
 
 VERSION = None
+# Where releases of this build are published (the update check asks there)
+PROJECT_REPO = "darksoon/AniWorld-Downloader-Plus"
 
 try:
     VERSION = version("aniworld")
@@ -30,25 +32,25 @@ except PackageNotFoundError:
 
 
 def get_latest_version():
-    """Fetch the newest available version from PyPI."""
+    """Fetch the newest released version of this build from GitHub."""
     try:
-        logger.debug("Checking latest version on PyPI...")
+        logger.debug("Checking latest release on GitHub...")
         request = Request(
-            "https://pypi.org/pypi/aniworld/json",
+            f"https://api.github.com/repos/{PROJECT_REPO}/releases/latest",
             headers={"User-Agent": DEFAULT_USER_AGENT},
         )
         with urlopen(request, timeout=5) as response:
             payload = json.load(response)
-        latest_version = payload["info"]["version"]
-        logger.debug(f"Latest PyPI version is {latest_version}")
-        return latest_version
+        latest_version = str(payload["tag_name"]).lstrip("v").lstrip(".")
+        logger.debug(f"Latest release is {latest_version}")
+        return latest_version or None
     except (URLError, TimeoutError, OSError, ValueError, KeyError) as exc:
-        logger.debug(f"Could not fetch latest version from PyPI: {exc}")
+        logger.debug(f"Could not fetch the latest release: {exc}")
         return None
 
 
 def is_newest_version() -> bool:
-    """Checks if the installed version is the newest available on PyPI."""
+    """Checks if the installed version is the newest released one."""
     if not VERSION:
         return False
 

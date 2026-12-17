@@ -52,7 +52,7 @@ def ping():
 
 
 def health():
-    """Homelab: one answer for the watchdog. 503 when something needs a look."""
+    """One answer for the watchdog. 503 when something needs a look."""
     from .. import db, disk_guard, library, worker
 
     problems = []

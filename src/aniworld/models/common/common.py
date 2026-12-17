@@ -2027,7 +2027,7 @@ def syncplay(self):
         "--player-path",
         str(get_player_path(use_iina=False)),
         stream_url,
-        # "/Users/phoenixthrush/Downloads/Caramelldansen.webm",
+        # "/home/user/Downloads/Caramelldansen.webm",
     ]
 
     # MPV flags come after this

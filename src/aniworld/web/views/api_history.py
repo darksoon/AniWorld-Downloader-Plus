@@ -1,4 +1,4 @@
-"""Homelab: download history, statistics and the per-series Telegram switch."""
+"""Download history, statistics and the per-series Telegram switch."""
 
 from flask import jsonify, request
 
@@ -41,7 +41,7 @@ def history_list():
 
 
 def _add_places(items):
-    """Homelab: poster URL and library title folder (folder, where) per row."""
+    """Poster URL and library title folder (folder, where) per row."""
     from .. import paths
     from ..settings_store import library_enabled
 
@@ -85,7 +85,7 @@ def _report_places(roots, separated):
 
 
 def _add_queue_settings(items):
-    """Homelab: provider and target path of the queue item a row came from.
+    """Provider and target path of the queue item a row came from.
 
     "Download again" outside the library queues the episode the way it was
     queued the first time. None when that queue item is gone.

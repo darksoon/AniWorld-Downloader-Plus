@@ -1,6 +1,6 @@
-"""Homelab: refuse to start a download onto a nearly full disk.
+"""Refuse to start a download onto a nearly full disk.
 
-Idea from MediaForge (GPL-3.0); private homelab build only. A download that
+Idea from MediaForge (GPL-3.0). A download that
 runs the disk full half way leaves a broken file and can take the database
 down with it, so the worker checks the free space before it starts and fails
 the item with a clear "disk full" message instead.

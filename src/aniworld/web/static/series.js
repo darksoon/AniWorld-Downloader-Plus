@@ -1,4 +1,4 @@
-/* Homelab: the page of one title from the completeness report.
+/* The page of one title from the completeness report.
  *
  * Opened as /series?folder=<folder>&where=<where>. Everything shown comes from
  * GET /api/library/series (one report row plus the files on disk); every

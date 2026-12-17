@@ -26,7 +26,7 @@ IDLE_SECONDS = 3
 
 
 def is_alive():
-    """Homelab health check: is the queue thread still running?"""
+    """Health check: is the queue thread still running?"""
     return any(
         t.name == "aniworld-queue" and t.is_alive() for t in threading.enumerate()
     )
@@ -72,7 +72,7 @@ def _captcha_unsolved(error):
     return any(mark in low for mark in _CAPTCHA_MARKS)
 
 
-# Homelab: the item the worker is inside right now, also after a force cancel
+# The item the worker is inside right now, also after a force cancel
 current_item_id = None
 
 
@@ -84,7 +84,7 @@ def _run():
         item = None
         status = None
         try:
-            # Homelab: paused by hand, by the time window or after throttling
+            # Paused by hand, by the time window or after throttling
             item = None if queue_pause.blocked() else _claim_next()
             if not item:
                 finished = _after_item(None, finished)
@@ -109,7 +109,7 @@ def _run():
 
 
 def _refresh_report(item, status):
-    """Homelab: the library check shows what an item just put on disk."""
+    """The library check shows what an item just put on disk."""
     if status not in ("completed", "parked"):
         return
     try:
@@ -121,7 +121,7 @@ def _refresh_report(item, status):
 
 
 def _settle_repairs():
-    """Homelab: a broken file that was downloaded again gets settled now."""
+    """A broken file that was downloaded again gets settled now."""
     try:
         from . import completeness
 
@@ -219,14 +219,14 @@ def _process(item):
     queue_id = item["id"]
     entries = json.loads(item["episodes"])
     selected_path = paths.target_path(item["language"], item.get("custom_path_id"))
-    # Homelab: never start writing onto a nearly full or missing disk
+    # Never start writing onto a nearly full or missing disk
     no_room = disk_guard.check(selected_path)
     if no_room:
         logger.error("Not starting queue item %s: %s", queue_id, no_room)
         db.update_queue_errors(queue_id, [{"url": "", "error": no_room}])
         db.set_queue_status(queue_id, "failed")
         return "failed"
-    # Homelab: a run restarted after a crash or deploy must not keep the
+    # A run restarted after a crash or deploy must not keep the
     # errors of the run before, they would mark it "partly failed"
     db.update_queue_errors(queue_id, [])
     errors = []
@@ -248,7 +248,7 @@ def _process(item):
                 return None
 
         def remember(status, error=None):
-            # Homelab: download history / statistics, never fatal
+            # Download history / statistics, never fatal
             history.record(
                 queue_id=queue_id,
                 item=item,
@@ -261,10 +261,10 @@ def _process(item):
             )
 
         try:
-            # Homelab: the retry pass keeps the bar at the end instead of
+            # The retry pass keeps the bar at the end instead of
             # jumping back to the failed episode's position
             db.update_queue_progress(queue_id, index if shown is None else shown, url)
-            # Homelab: a whole season can fill the disk part way through
+            # A whole season can fill the disk part way through
             no_room = disk_guard.check(selected_path)
             if no_room:
                 raise OSError(no_room)
@@ -285,7 +285,7 @@ def _process(item):
             if db.cancel_flags(queue_id)[1]:
                 logger.info("Download of %s stopped by force cancel", url)
                 return False
-            # Homelab: nobody solved the captcha in time. Trying again right
+            # Nobody solved the captcha in time. Trying again right
             # away only waits again, so the episode is parked for later.
             if _captcha_unsolved(exc) and not db.cancel_flags(queue_id)[0]:
                 logger.warning("Captcha not solved for %s, parking the episode", url)
@@ -338,7 +338,7 @@ def _process(item):
     # that fails gets one more try once the rest is done instead of being lost
     # in a queue item that still reads "completed".
     def wait_while_paused():
-        """Homelab: hold between episodes while the queue is paused. A cancel
+        """Hold between episodes while the queue is paused. A cancel
         still gets through, stop_if_cancelled runs right after."""
         while queue_pause.blocked() and not db.cancel_flags(queue_id)[0]:
             time.sleep(_PAUSE_POLL)
@@ -388,7 +388,7 @@ def _process(item):
     pauses = 0  # throttle pauses taken in this item
     unsolved = 0  # captchas in a row nobody solved
     for index, entry in enumerate(entries):
-        # Homelab: two captchas in a row went unsolved, nobody is there. Park
+        # Two captchas in a row went unsolved, nobody is there. Park
         # the rest untried instead of waiting minutes per episode.
         if unsolved >= _CAPTCHA_STREAK:
             parked[index] = entry
@@ -407,7 +407,7 @@ def _process(item):
             and not db.cancel_flags(queue_id)[0]
         ):
             failed.append((index, entry))
-        # Homelab: a site that throttles fails episode after episode. Back off
+        # A site that throttles fails episode after episode. Back off
         # instead of burning through the rest of the season.
         if not ok and queue_pause.is_throttle_error(" ".join(last_error)):
             throttled += 1

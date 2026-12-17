@@ -197,7 +197,7 @@
     true // toggle does not bubble
   );
 
-  /* Homelab: Ursache und nächster Schritt statt nur Rohtext (nach MediaForge,
+  /* Ursache und nächster Schritt statt nur Rohtext (nach MediaForge,
      GPL-3.0). Die Ursachen-IDs kommen vom Server (error_explain.py). */
   const CAUSES = {
     disk_full: ["Disk full", "Free up space on the target drive, then retry."],
@@ -268,7 +268,7 @@
     return state.sort === "smart" && !state.status && !state.q;
   }
 
-  /* Homelab icons (drawn for this build), inline so they take the text colour */
+  /* Icons (drawn for this build), inline so they take the text colour */
   const svg = (body, extra) =>
     `<svg class="mf-ico${extra ? ` ${extra}` : ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
   const ICON = {
@@ -546,12 +546,12 @@
     }
   }
 
-  /* Homelab: episodes whose captcha nobody solved wait here, the queue goes on */
+  /* Episodes whose captcha nobody solved wait here, the queue goes on */
   function isParked(item) {
     return item.status === "queued" && Boolean(item.parked);
   }
 
-  /* Homelab: "completed" with failed episodes still needs a hand */
+  /* "Completed" with failed episodes still needs a hand */
   function isPartial(item) {
     return item.status === "completed" && errorCount(item) > 0;
   }
@@ -1326,7 +1326,7 @@
     }
   });
 
-  /* ===== Homelab: pause switch, time window, throttle back-off ===== */
+  /* ===== Pause switch, time window, throttle back-off ===== */
   const pauseBox = document.getElementById("queuePause");
   const pauseText = document.getElementById("pauseText");
   const pauseSwitch = document.getElementById("pauseToggleBtn");

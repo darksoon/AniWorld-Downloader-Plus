@@ -1,4 +1,4 @@
-"""Homelab: per-episode download history and a small statistics view.
+"""Per-episode download history and a small statistics view.
 
 Every episode attempt of the queue worker leaves one row: which hoster served
 it, in which language, how big the file came out and how long it took. A
@@ -341,7 +341,7 @@ def record(
         logger.warning("Download history not written: %s", exc)
         return
     if path_text and status == "ok":
-        # Homelab: the format column; in the background, a slow share must
+        # The format column; in the background, a slow share must
         # not hold up the next episode
         try:
             _schedule_probe(path_text)
@@ -405,12 +405,11 @@ def for_episode(episode_url):
 
 
 def _hevc_stats():
-    """Written nightly by the HEVC conversion on terra, if it runs."""
-    path = Path(
-        os.environ.get(
-            "ANIWORLD_HEVC_STATS_FILE", "/mnt/data/Serien/.anime2hevc-stats.json"
-        )
-    )
+    """Written by an optional external HEVC conversion job, if one runs."""
+    name = os.environ.get("ANIWORLD_HEVC_STATS_FILE", "")
+    if not name:
+        return None
+    path = Path(name)
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -470,7 +469,7 @@ def stats(weeks=8):
                 " FROM homelab_download_history WHERE status = 'ok'"
             ).fetchone()
         )
-        # Homelab: Monday-based current week, empty when nothing came in yet
+        # Monday-based current week, empty when nothing came in yet
         this_week = dict(
             conn.execute(
                 "SELECT COUNT(*) AS episodes, COALESCE(SUM(size), 0) AS bytes"

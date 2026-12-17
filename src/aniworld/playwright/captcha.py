@@ -523,7 +523,7 @@ def _notify(callback, *args):
             logger.exception("Could not update CAPTCHA queue status")
 
 
-# Homelab: who holds the captcha browser, for the waiting log and /api/health
+# Who holds the captcha browser, for the waiting log and /api/health
 _captcha_holder = None
 # Set by the web app: there a captcha outside a download cannot be solved
 _web_mode = False
@@ -591,7 +591,7 @@ def _cap_for_web(timeout, session):
 
 
 def _web_captcha_timeout():
-    """Homelab: a captcha outside a download has no viewer and no push, nobody can
+    """A captcha outside a download has no viewer and no push, nobody can
     solve it. Keep it short so it never blocks the download queue for minutes."""
     try:
         seconds = int(os.getenv("ANIWORLD_CAPTCHA_WEB_TIMEOUT", "") or 30)

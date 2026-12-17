@@ -1,7 +1,7 @@
-"""Homelab: per-series switch for the Telegram "new episodes" message.
+"""Per-series switch for the Telegram "new episodes" message.
 
 On by default. The bell in the completeness check turns it off for one series.
-The Telegram sender in the container (aniworld-fehler-melden) reads the same
+An external Telegram sender (see examples/) can read the same
 file, so the format stays a plain JSON list of normalized series URLs that are
 switched off.
 """

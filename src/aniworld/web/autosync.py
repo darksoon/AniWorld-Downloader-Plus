@@ -166,7 +166,7 @@ def detect_languages(folder, lang_folder=None):
             if name == lang_folder:
                 return {label}
 
-    # Homelab: several files, not just the first: a folder may mix a dub and
+    # Several files, not just the first: a folder may mix a dub and
     # a subbed release. The languages most of them carry win, on a tie the
     # newest download decides (what you collect now).
     samples = _sample_video_files(folder)
@@ -444,7 +444,7 @@ def _missing_episodes(
                 missing.append(episode.url)
             elif ambiguous_urls is not None:
                 ambiguous_urls.add(episode.url)
-    # Homelab: never queue what the user ignored in the completeness check
+    # Never queue what the user ignored in the completeness check
     from . import ignored_episodes
 
     return ignored_episodes.split(missing)[0]
@@ -567,7 +567,7 @@ def _handle(candidate, provider_name, dry=False):
             if url not in feed_episodes or language in feed_episodes[url]
         ]
 
-    # Homelab: a parked or queued episode of this copy is never queued twice
+    # A parked or queued episode of this copy is never queued twice
     busy = db.active_episode_urls(series_url, language, candidate["custom_path_id"])
     if busy:
         missing = [url for url in missing if normalize_url(url) not in busy]
@@ -581,7 +581,7 @@ def _handle(candidate, provider_name, dry=False):
         return {**report, "status": status, "language": language}
 
     if dry:
-        # Homelab: the preview lists what a real run would queue
+        # The preview lists what a real run would queue
         from .history import episode_label
 
         return {
@@ -817,7 +817,7 @@ def run_cycle():
 
 
 def preview():
-    """Homelab: what the next run would queue, without queueing anything.
+    """What the next run would queue, without queueing anything.
 
     Same candidates and the same per-copy decisions as ``run_cycle``, but no
     queue entries and no backfill bookkeeping, so it can run any time.

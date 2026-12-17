@@ -1,4 +1,4 @@
-"""Homelab: Telegram push when a download waits on a captcha.
+"""Telegram push when a download waits on a captcha.
 
 The captcha only waits a few minutes for someone to solve it in the queue
 viewer. Without a push nobody notices and the download fails. The bot token
@@ -16,7 +16,7 @@ from . import db
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_ENV_FILE = "/etc/aniworld-fehler.env"
+DEFAULT_ENV_FILE = ""  # off until ANIWORLD_TELEGRAM_ENV_FILE names a file
 # One push per queue item in this window, a season can hit several captchas
 REPEAT_SECONDS = 90
 _last_push = {}
@@ -25,6 +25,8 @@ _last_lock = threading.Lock()
 
 def _config():
     path = os.getenv("ANIWORLD_TELEGRAM_ENV_FILE", DEFAULT_ENV_FILE)
+    if not path:
+        return None
     cfg = {}
     try:
         with open(path, encoding="utf-8") as fh:
@@ -42,7 +44,7 @@ def _config():
 def message(queue_id):
     item = db.get_queue_item(queue_id) or {}
     title = item.get("title") or f"Auftrag {queue_id}"
-    base = os.getenv("ANIWORLD_PUBLIC_URL", "http://aniworld.lan").rstrip("/")
+    base = os.getenv("ANIWORLD_PUBLIC_URL", "http://localhost:8080").rstrip("/")
     return (
         f"🧩 Captcha bei {title}\n"
         "Der Download wartet darauf, nur wenige Minuten.\n"

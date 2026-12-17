@@ -1,4 +1,4 @@
-// Homelab: download history and statistics page.
+// Download history and statistics page.
 (function () {
   "use strict";
   const el = (id) => document.getElementById(id);

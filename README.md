@@ -1,80 +1,67 @@
-# AniWorld Downloader v5
+# AniWorld-Downloader Plus
 
-![AniWorld Downloader banner](https://github.com/phoenixthrush/AniWorld-Downloader/blob/models/.github/assets/aniworld-banner.png?raw=true)
+A download manager for anime, series and movies from AniWorld, SerienStream and
+other supported sites, with a web UI built around **keeping a library complete**.
 
-![GitHub Release](https://img.shields.io/github/v/release/phoenixthrush/AniWorld-Downloader)
-[![PyPI Downloads](https://static.pepy.tech/badge/aniworld)](https://pepy.tech/projects/aniworld)
-![GitHub License](https://img.shields.io/github/license/phoenixthrush/AniWorld-Downloader)
-[![Docker Image Size](https://ghcr-badge.egpl.dev/phoenixthrush/aniworld-downloader/size)](https://github.com/phoenixthrush/AniWorld-Downloader/pkgs/container/aniworld-downloader)
-![GitHub Issues or Pull Requests](https://img.shields.io/github/issues/phoenixthrush/AniWorld-Downloader)
-[![Discord](https://img.shields.io/badge/Discord-Join%20Server-5865F2?logo=discord&logoColor=white)](https://discord.gg/BfDvrKd8V5)
-[![GitHub Sponsors](https://img.shields.io/badge/♥%20Sponsor-Visit-red)](https://github.com/sponsors/phoenixthrush)
-![GitHub Repo stars](https://img.shields.io/github/stars/phoenixthrush/AniWorld-Downloader)
-![GitHub forks](https://img.shields.io/github/forks/phoenixthrush/AniWorld-Downloader)
+It started as a fork of [AniWorld-Downloader](https://github.com/phoenixthrush/AniWorld-Downloader)
+and keeps its downloader, site support and CLI. On top of that it adds the
+library tools below and a reworked web UI. Features that fit the original
+project are offered there as pull requests as well.
 
-Find, download, and watch anime, movies, and series, or save manga chapters to read later. AniWorld Downloader brings supported sites together in a browser-based Web UI, with an interactive terminal menu and a CLI for scripts and automation.
+## What Plus adds
 
-It runs on **Windows, macOS, and Linux**, with **Docker** and standalone builds available too. Free and open source, with no ads, tracking, or paid-only features.
+**Library completeness check**
+- Compares every title folder with the episode list online (AniWorld and
+  SerienStream, per library) and shows what is missing, episode by episode.
+- Knows dubs that lag behind: an episode that is not out in your language yet
+  is listed as waiting, not as missing.
+- Films and specials are counted apart, single episodes can be ignored for good.
+- Match a folder to a series by hand when the search guesses wrong.
+- Double episodes (`S01E01E02`, `S01E01-E02`) count for every episode they hold.
+- Download the missing episodes of one title, of a picked set, or of everything
+  at once (with a preview first), or copy the matching CLI command.
 
-[Getting started](#quick-start) · [Supported sites](#supported-sites) · [Docker](#docker) · [Documentation](https://www.phoenixthrush.com/AniWorld-Downloader-Docs/) · [Python examples](https://github.com/phoenixthrush/AniWorld-Downloader/tree/models/examples)
+**File health**
+- Probes every file (cached) and lists unreadable, silent, cut-off and duplicate
+  files. Broken files can be downloaded again; the old file is only deleted once
+  the new one reads fine and is at least as long.
 
-![Interactive terminal menu](https://github.com/phoenixthrush/AniWorld-Downloader/blob/models/.github/assets/demo.png?raw=true)
+**Queue**
+- Grouped by what needs doing: running, waiting, needs attention, done.
+- Errors come with a cause and a next step instead of a raw trace.
+- An episode waiting on a captcha nobody solved is parked instead of failed; the
+  queue goes on, and you solve it later.
+- Pause by hand, a daily time window ("only download at night") and an automatic
+  back-off when a site starts throttling.
+- Never queues the same episode twice, and checks free disk space before every
+  episode.
 
-https://github.com/user-attachments/assets/d65c4a5c-827a-45d7-a904-78977fd9aef4
+**History and statistics**
+- Every episode with host, language, size and duration; weekly totals and a
+  success rate per host.
 
-## Quick Start
+**Optional notifications**
+- Telegram push when a download waits on a captcha (with a direct link to solve
+  it), configured through `ANIWORLD_TELEGRAM_ENV_FILE`.
 
-With **Python 3.11 or newer** installed:
+## Quick start
+
+With **Python 3.11 or newer**:
 
 ```bash
-python -m pip install -U aniworld
+python -m pip install -U "git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"
 aniworld -w
 ```
 
-If `pip` reports `externally-managed-environment`, create and activate a virtual environment before running the commands above. [Python Packaging Guide](https://packaging.python.org/en/latest/guides/installing-using-pip-and-virtual-environments/#create-and-use-virtual-environments)
-
-Open [localhost:8080](http://localhost:8080) to use the Web UI. To start the interactive terminal menu instead:
-
-```bash
-aniworld
-```
-
-To install the latest development version from the `models` branch:
-
-```bash
-pip install --upgrade git+https://github.com/phoenixthrush/AniWorld-Downloader.git@models
-```
-
-Video downloads need **FFmpeg**. Watching uses **mpv**, or **IINA** on macOS. Synchronized playback requires **Syncplay and mpv**. The app can offer portable FFmpeg, mpv, and Syncplay installation on Windows, and player installation through supported package managers on macOS/Linux. Install FFmpeg yourself on macOS/Linux; unattended deployments should provide the required tools in advance.
-
-For optional uBlock Origin Lite in Patchright's Chromium, run `aniworld --setup-ublock` once after installing with pip and set `ANIWORLD_UBLOCK=1` in your `.env`. Docker includes the extension in the image. Set the same flag to enable it there.
-
-Prefer another installation method? Use [Docker](#docker) or download a standalone build from [GitHub Releases](https://github.com/phoenixthrush/AniWorld-Downloader/releases). See the [documentation](https://www.phoenixthrush.com/AniWorld-Downloader-Docs/) for platform-specific setup and troubleshooting.
-
-## Features
-
-- Download individual episodes, whole seasons or series, movies, and manga chapters.
-- Search supported sites, track your download queue, and browse your library in the Web UI.
-- Schedule Auto-Sync checks for AniWorld titles already downloaded to your library.
-- Choose available audio and subtitle languages, with fallback to other stream hosters.
-- Customize supported naming templates and output formats, including MKV/MP4 for video and JPG/CBZ/EPUB for manga; naming support varies by backend.
-- AniWorld and SerienStream use explicit episode numbers from English titles, including `[Episode N]` and `[JP Episode N]`, with seasonal numbering as fallback and existing seasonal downloads recognised. Set `ANIWORLD_SEASON_EPISODE_NUMBERS=1` or use the Web UI setting to keep seasonal numbering for new downloads. See [switching an existing library to seasonal numbering](https://www.phoenixthrush.com/AniWorld-Downloader-Docs/configuration#switching-an-existing-library-to-seasonal-numbering).
-- Watch through external players, with AniSkip and Anime4K support where applicable.
-
-The Web UI also supports local accounts, optional OIDC SSO, custom CSS, and background shaders. SSO alongside local login requires both `--web-auth` and `--web-sso`; `--web-force-sso` enables SSO-only authentication. A JSON API and optional Discord request bot let you connect it to other tools. Features and language availability vary by site.
-
-For CAPTCHA browser visibility, manual solving, timeouts, and debug logs, see [CAPTCHA configuration](https://www.phoenixthrush.com/AniWorld-Downloader-Docs/configuration#captcha-solving).
-
-Reuse your AniWorld or SerienStream login with `ANIWORLD_ANIWORLD_REMEMBER_TOKEN` or `ANIWORLD_SERIENSTREAM_REMEMBER_TOKEN`, or sign in through the local CLI's browser. See the [account session guide](https://www.phoenixthrush.com/AniWorld-Downloader-Docs/configuration#aniworld-and-serienstream-account-sessions).
-
-> [!WARNING]
-> Site-token support was introduced in v5.8.0. Use tokens at your own risk. The account consequences of high-volume downloads are unknown, and any restrictions or bans fall outside this project's support. See the [account-use notice](https://www.phoenixthrush.com/AniWorld-Downloader-Docs/configuration#account-use-and-restrictions).
+Open [localhost:8080](http://localhost:8080). Plus installs as the `aniworld`
+package and replaces the original if both are installed; your settings in
+`~/.aniworld` keep working.
 
 ## Supported Sites
 
 AniWorld and SerienStream are the main focus of the project.
 
-See the [supported sites documentation](https://www.phoenixthrush.com/AniWorld-Downloader-Docs/supported-sites) for accepted URLs, search capabilities and site switches. These are implemented integrations; availability depends on the source, title, hoster and connection.
+See the supported sites documentation (see `src/aniworld/.env.example`) for accepted URLs, search capabilities and site switches. These are implemented integrations; availability depends on the source, title, hoster and connection.
 
 | Site | Content | Interfaces | Web UI default |
 | --- | --- | --- | --- |
@@ -92,7 +79,7 @@ See the [supported sites documentation](https://www.phoenixthrush.com/AniWorld-D
 | Kinox | Movies and series | CLI, Python, Web UI | Disabled |
 | BurningSeries | Series | CLI, Python, Web UI | Disabled |
 
-"Disabled by default" refers to Web UI visibility; direct CLI URLs remain accepted. Hanime (`hanime.tv`), HentaiTV (`hentai.tv`) and HentaiHaven (`hentaihaven.xxx`) have optional Web UI tabs, enabled with `ANIWORLD_ENABLE_HTV=1`, `ANIWORLD_ENABLE_HENTAITV=1` and `ANIWORLD_ENABLE_HENTAIHAVEN=1`. AnimeIDHentai (`animeidhentai.com`) supports direct CLI URLs and Python use. See [adult-site usage](https://www.phoenixthrush.com/AniWorld-Downloader-Docs/usage#adult-site-backends) for examples.
+"Disabled by default" refers to Web UI visibility; direct CLI URLs remain accepted. Hanime (`hanime.tv`), HentaiTV (`hentai.tv`) and HentaiHaven (`hentaihaven.xxx`) have optional Web UI tabs, enabled with `ANIWORLD_ENABLE_HTV=1`, `ANIWORLD_ENABLE_HENTAITV=1` and `ANIWORLD_ENABLE_HENTAIHAVEN=1`. AnimeIDHentai (`animeidhentai.com`) supports direct CLI URLs and Python use. See adult-site usage (see `src/aniworld/.env.example`) for examples.
 
 ### Stream Hosters
 
@@ -111,7 +98,8 @@ Sites list the titles; stream hosters provide the video links. The table describ
 | Vidmoly | Implemented | Implemented |
 | Vidoza | Implemented | Implemented |
 
-If a hoster fails, the downloader can try others in your configured fallback order, provided the title offers them in the selected language. It does not automatically switch languages. Use the [live provider checks](https://www.phoenixthrush.com/AniWorld-Downloader-Docs/contributing#live-provider-checks) to test current source and hoster links. Those scripts resolve URLs; a complete download and playback or decoding check are needed to verify the resulting file.
+If a hoster fails, the downloader can try others in your configured fallback order, provided the title offers them in the selected language. It does not automatically switch languages. Use the live provider checks (see `src/aniworld/.env.example`) to test current source and hoster links. Those scripts resolve URLs; a complete download and playback or decoding check are needed to verify the resulting file.
+
 
 ## CLI Usage
 
@@ -137,13 +125,16 @@ aniworld --examples
 aniworld --version
 ```
 
+
 ## Docker
 
-Save [`docker-compose.yaml`](https://github.com/phoenixthrush/AniWorld-Downloader/blob/models/docker-compose.yaml) in a folder on your machine. From that folder, create the download directory and start the app:
+There is no prebuilt image yet; Compose builds it from the repository:
 
 ```bash
+git clone https://github.com/darksoon/AniWorld-Downloader-Plus.git
+cd AniWorld-Downloader-Plus
 mkdir -p Downloads
-docker compose up -d
+docker compose up -d --build
 ```
 
 Open [localhost:8080](http://localhost:8080) when the container is ready. The image includes FFmpeg, Chromium, Xvfb, and the EPUB, SSO and Discord extras. Its entrypoint starts a virtual display before launching the app, including when you supply a custom command.
@@ -154,27 +145,28 @@ The terminal menu in the Docker image offers only Download and uses your configu
 - The `aniworld-data` volume keeps the database, `.env`, and custom themes across container recreation.
 - Use `docker compose logs -f` to view logs and `docker compose down` to stop the app.
 
-To update the image and restart:
+To update and restart:
 
 ```bash
-docker compose pull
-docker compose up -d
+git pull
+docker compose up -d --build
 ```
 
 The Compose file includes configuration examples. Set persistent options in its `environment:` block, or load a host `.env` file using `env_file`. Settings marked *resets after restart* in the Web UI only affect the running process.
 
+
 ## Configuration and Integrations
 
-Configuration lives in `~/.aniworld/.env` by default. Set `ANIWORLD_INSTALL_FOLDER` to change the app data directory. See [`src/aniworld/.env.example`](https://github.com/phoenixthrush/AniWorld-Downloader/blob/models/src/aniworld/.env.example) for available settings and defaults.
+Configuration lives in `~/.aniworld/.env` by default. Set `ANIWORLD_INSTALL_FOLDER` to change the app data directory. See [`src/aniworld/.env.example`](https://github.com/darksoon/AniWorld-Downloader-Plus/blob/main/src/aniworld/.env.example) for available settings and defaults.
 
 Many settings can be changed in the Web UI. Those marked *resets after restart* must also be set in your `.env` or deployment environment to persist. Saved themes, database records, and Discord bot settings are stored separately and survive restarts when the app data is retained.
 
 **Optional features:** the standard installation includes the Web UI and terminal dependencies. Install an extra for EPUB output, OIDC login, or Discord requests:
 
 ```bash
-python -m pip install "aniworld[epub]"
-python -m pip install "aniworld[sso]"
-python -m pip install "aniworld[discord]"
+python -m pip install "aniworld[epub] @ git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"
+python -m pip install "aniworld[sso] @ git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"
+python -m pip install "aniworld[discord] @ git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"
 ```
 
 Use `"aniworld[all]"` to install all three extras. Docker builds include them; the standalone build workflow includes the EPUB extra.
@@ -187,74 +179,34 @@ curl -H "X-API-Key: YOUR_API_KEY" http://localhost:8080/api/queue
 
 Keys have read, read-and-download, or full-access permissions. They cannot manage other API keys. The settings page includes an endpoint reference with examples.
 
-**Appearance:** use **Settings → Appearance** for custom CSS and background shaders. The [`themes/`](https://github.com/phoenixthrush/AniWorld-Downloader/tree/models/themes) directory contains a light theme and a documented CSS template. For community themes and installation instructions, see [aniworld-themes](https://github.com/SiroxCW/aniworld-themes) by SiroxCW. To recover from a theme that hides controls, open `/settings?nocss=1`.
+**Appearance:** use **Settings → Appearance** for custom CSS and background shaders. The [`themes/`](https://github.com/darksoon/AniWorld-Downloader-Plus/tree/main/themes) directory contains a light theme and a documented CSS template. For community themes and installation instructions, see [aniworld-themes](https://github.com/SiroxCW/aniworld-themes) by SiroxCW. To recover from a theme that hides controls, open `/settings?nocss=1`.
 
-**Python:** all public site models are available from `aniworld` or `aniworld.models`. Search and genre functions share `aniworld.search`; see [Genre Search](https://www.phoenixthrush.com/AniWorld-Downloader-Docs/genre-search) for supported filters and site limits. The [`examples/`](https://github.com/phoenixthrush/AniWorld-Downloader/tree/models/examples) directory demonstrates models, metadata, downloads, and genre queries.
+**Python:** all public site models are available from `aniworld` or `aniworld.models`. Search and genre functions share `aniworld.search`; see Genre Search (see `src/aniworld/.env.example`) for supported filters and site limits. The [`examples/`](https://github.com/darksoon/AniWorld-Downloader-Plus/tree/main/examples) directory demonstrates models, metadata, downloads, and genre queries.
+
 
 ## Contributing
 
-Bug reports, fixes, provider updates, and documentation improvements are welcome. Please check existing [issues](https://github.com/phoenixthrush/AniWorld-Downloader/issues) first. For a bug report, include your operating system, installation method, app and Python versions, the command or steps you used, and relevant logs.
+Bug reports and pull requests are welcome in the
+[issue tracker](https://github.com/darksoon/AniWorld-Downloader-Plus/issues).
+Problems with the downloader or a site that also happen in the original
+AniWorld-Downloader are best reported there, so every user gets the fix.
 
-To work on the current development branch:
-
-```bash
-git clone --branch models https://github.com/phoenixthrush/AniWorld-Downloader.git
-cd AniWorld-Downloader
-python -m pip install -e ".[all,test]"
-pytest
-```
-
-Automated tests run offline. See the [testing guide](https://www.phoenixthrush.com/AniWorld-Downloader-Docs/contributing) for automated tests and live provider checks. CI also runs Ruff checks. Keep pull requests focused and explain what changed and how you tested it.
-
-### Contributors
-
-Thank you to everyone who reports issues, shares ideas, and contributes code.
-
-<a href="https://github.com/phoenixthrush/AniWorld-Downloader/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=phoenixthrush/AniWorld-Downloader" alt="AniWorld Downloader contributors" />
-</a>
-
-### Credits
-
-AniWorld Downloader uses [mpv](https://github.com/mpv-player/mpv), [IINA](https://github.com/iina/iina), [Syncplay](https://github.com/Syncplay/syncplay), [Anime4K](https://github.com/bloc97/Anime4K), [AniSkip](https://api.aniskip.com/api-docs), [Tenrai API](https://api.tenrai.org/documentation), [flag-icons](https://github.com/lipis/flag-icons), [new-domain-check](https://github.com/Yezun-hikari/new-domain-check), and [fake-useragent](https://github.com/fake-useragent/fake-useragent).
-
-### Other Cool Projects
-
-> [!NOTE]
-> These projects were created by other developers. I don’t track or routinely review changes to their source code, so please use them with care.
-
-- [Jellyfin-AniWorld-Downloader](https://github.com/SiroxCW/Jellyfin-AniWorld-Downloader) by SiroxCW — browse and download AniWorld content from Jellyfin.
-- [aniworld-themes](https://github.com/SiroxCW/aniworld-themes) by SiroxCW — community themes and background shaders for the Web UI.
-- [AniSeerr](https://github.com/Yezun-hikari/AniSeerr) by Yezun-hikari — connect Seerr requests to AniWorld Downloader.
-- [AniBridge](https://github.com/Zzackllack/AniBridge) by Zzackllack — connect supported catalogues to automation tools through FastAPI.
-- [AniLoader](https://github.com/WimWamWom/AniLoader) by WimWamWom — a web-based download manager with automation.
-- [anidl-renamer](https://github.com/eierman324/anidl-renamer) by eierman324 — a Tampermonkey userscript that generates scripts to rename downloaded files using episode titles from the Web UI.
-- [AniWorld-Downloader MediathekView branch](https://github.com/eierman324/AniWorld-Downloader/tree/feature/mediathekview) by eierman324 — download shows and films from German and Swiss public broadcasters through MediathekView.
-
-## Support and Community
-
-For help, check the [documentation](https://www.phoenixthrush.com/AniWorld-Downloader-Docs/), open a [GitHub issue](https://github.com/phoenixthrush/AniWorld-Downloader/issues), or join us on [Discord](https://discord.gg/BfDvrKd8V5). You can also reach me at [contact@phoenixthrush.com](mailto:contact@phoenixthrush.com).
-
-If the project has been useful, a star, a contribution, or a [donation](https://github.com/sponsors/phoenixthrush) is always appreciated. Thanks for being part of it. <3
+Run the tests with `python -m pip install -e ".[test]"` and `python -m pytest`.
 
 ## Legal Disclaimer
 
-AniWorld Downloader is an independent client-side tool, unaffiliated with the supported sites and stream providers. It saves downloads to locations you choose and relies on third-party services for content hosting.
+AniWorld-Downloader Plus is an independent client-side tool, unaffiliated with the supported sites and stream providers. It saves downloads to locations you choose and relies on third-party services for content hosting.
 
 You are responsible for how you use it and for following the laws and terms that apply where you live. The project is provided "as is". Its maintainers are not responsible for third-party content, external links, or the availability, accuracy, legality, or reliability of outside services.
 
 Questions about content hosted by another service should be directed to that service.
 
-## Star History
-
-<a href="https://www.star-history.com/?type=date&repos=phoenixthrush%2FAniWorld-Downloader">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=phoenixthrush/AniWorld-Downloader&type=date&theme=dark&legend=top-left&sealed_token=2w3mvLwCvYdC3Bq9vEfw-I3us7ocvtgOppVR5_etK2ZoymoZesVxuElMPDB0v_x46GEhBSkjWsN6bgleOwD5k0xC-LI-o4eh1Cq4iJAIRP-GBwweIiP7UqcOt7Vn9BjC_-Wv0iuJbxmfs8Xn2QAiwgq0TuOu5LLJkkbTleDugs-IwWF7ZYz5hvUPkc6-" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=phoenixthrush/AniWorld-Downloader&type=date&legend=top-left&sealed_token=2w3mvLwCvYdC3Bq9vEfw-I3us7ocvtgOppVR5_etK2ZoymoZesVxuElMPDB0v_x46GEhBSkjWsN6bgleOwD5k0xC-LI-o4eh1Cq4iJAIRP-GBwweIiP7UqcOt7Vn9BjC_-Wv0iuJbxmfs8Xn2QAiwgq0TuOu5LLJkkbTleDugs-IwWF7ZYz5hvUPkc6-" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=phoenixthrush/AniWorld-Downloader&type=date&legend=top-left&sealed_token=2w3mvLwCvYdC3Bq9vEfw-I3us7ocvtgOppVR5_etK2ZoymoZesVxuElMPDB0v_x46GEhBSkjWsN6bgleOwD5k0xC-LI-o4eh1Cq4iJAIRP-GBwweIiP7UqcOt7Vn9BjC_-Wv0iuJbxmfs8Xn2QAiwgq0TuOu5LLJkkbTleDugs-IwWF7ZYz5hvUPkc6-" />
- </picture>
-</a>
-
 ## License
 
-AniWorld Downloader is available under the [MIT License](https://github.com/phoenixthrush/AniWorld-Downloader/blob/models/LICENSE).
+AniWorld-Downloader Plus is licensed under the
+[GNU General Public License v3.0 or later](LICENSE).
+
+It contains code from AniWorld-Downloader (MIT License, see
+[`LICENSES/MIT-AniWorld-Downloader.txt`](LICENSES/MIT-AniWorld-Downloader.txt))
+and web UI parts based on MediaForge (GPL-3.0-or-later). See
+[`NOTICE.md`](NOTICE.md) for details.

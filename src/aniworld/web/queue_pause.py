@@ -1,4 +1,4 @@
-"""Homelab: pause the download queue by hand, by time window or on throttling.
+"""Pause the download queue by hand, by time window or on throttling.
 
 Three reasons can hold the queue back, checked in this order:
 

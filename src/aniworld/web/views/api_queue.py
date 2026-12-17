@@ -122,7 +122,7 @@ def _enqueue(data, episodes, language, provider, custom_path_id):
 
     queue_id = db.add_to_queue(
         title=data.get("title", "Unknown"),
-        # Homelab: stored normalized, like AutoSync does, so the duplicate check
+        # Stored normalized, like AutoSync does, so the duplicate check
         # and the per-series Telegram mute see one form of the URL
         series_url=normalize_url(data.get("series_url", "") or ""),
         episodes=episodes,
@@ -274,7 +274,7 @@ def _library_link(links, series_url):
 
 
 def _error_summary(raw):
-    """Cause and next step for a row's errors (homelab, from MediaForge)."""
+    """Cause and next step for a row's errors."""
     import json
 
     from .. import error_explain
@@ -330,7 +330,7 @@ def retry_item(queue_id):
 
 
 def resume_failed(queue_id):
-    """Homelab: download only the episodes that failed in this item again."""
+    """Download only the episodes that failed in this item again."""
     if _still_running(queue_id):
         return jsonify({"error": "The item is still stopping, try again shortly"}), 409
     count = db.requeue_failed_episodes(queue_id)
@@ -341,7 +341,7 @@ def resume_failed(queue_id):
 
 
 def unpark_item(queue_id):
-    """Homelab: someone is there to solve the captcha, run the parked item next."""
+    """Someone is there to solve the captcha, run the parked item next."""
     if not db.unpark_item(queue_id):
         return jsonify({"error": "This item is not parked"}), 400
     worker.ensure_started()
@@ -349,12 +349,12 @@ def unpark_item(queue_id):
 
 
 def pause_state():
-    """Homelab: is the queue held back, why and until when."""
+    """Is the queue held back, why and until when."""
     return jsonify(queue_pause.state())
 
 
 def pause_update():
-    """Homelab: {"paused": bool} for the button, {"window": "HH:MM-HH:MM"|""} for
+    """{"paused": bool} for the button, {"window": "HH:MM-HH:MM"|""} for
     the daily window, {"run_now": true} to lift every pause for now."""
     data = request.get_json(silent=True) or {}
     if "window" in data:

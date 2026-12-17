@@ -1,6 +1,6 @@
-/* Brücke zwischen unseren Tokens (style.css) und dem MediaForge-Design.
-   Homelab-Build: unsere Seiten bleiben, bekommen aber Farben, Flächen und
-   Hülle von MediaForge. Lädt nach style.css und mf/variables.css. */
+/* Bridge between the app's own tokens (style.css) and the shell design
+   based on MediaForge (GPL-3.0-or-later): the pages stay, colours, surfaces
+   and shell come from there. Loaded after style.css and mf/variables.css. */
 
 :root,
 [data-theme="dark"] {
@@ -114,7 +114,7 @@ html.sidebar-mini .sidebar-version {
   }
 }
 
-/* ===== Warteschlange (Homelab, Stil nach MediaForge) ===== */
+/* ===== Queue (style based on MediaForge) ===== */
 .queue-item {
   display: flex;
   gap: 14px;
@@ -224,7 +224,7 @@ html.sidebar-mini .sidebar-version {
   }
 }
 
-/* ===== Bibliothek als Poster-Raster (Homelab, nach MediaForge) ===== */
+/* ===== Library poster grid (based on MediaForge) ===== */
 .library-tree[hidden],
 .lib-toolbar[hidden],
 [data-lib-body][hidden] {
@@ -654,7 +654,7 @@ button.sidebar-category {
   opacity: 0.75;
 }
 
-/* Homelab: history page and AutoSync preview */
+/* History page and AutoSync preview */
 .hist-sub {
   margin: 20px 0 8px;
   font-size: 0.9rem;
@@ -716,7 +716,7 @@ button.sidebar-category {
 /* Toasts must sit above the series modal and the shell layers */
 .toast { z-index: 5000; }
 
-/* Queue pause bar (homelab) */
+/* Queue pause bar */
 .queue-pause {
   border: 1px solid var(--border);
   border-radius: var(--radius-md, 10px);
@@ -754,7 +754,7 @@ button.sidebar-category {
 }
 .queue-window-hint { margin: 8px 0 0; font-size: 0.8rem; color: var(--text-muted); }
 
-/* Parked captcha episodes, homelab icons, empty queue */
+/* Parked captcha episodes, icons, empty queue */
 .mf-ico { width: 16px; height: 16px; vertical-align: -3px; flex: none; }
 .status-pill.status-parked { background: var(--warning-bg); color: var(--warning); }
 .queue-parked-note { margin: 8px 0 0; font-size: 0.82rem; color: var(--text-muted); }
@@ -768,7 +768,7 @@ button.sidebar-category {
 }
 html[data-theme="light"] .empty-state .empty-art { filter: none; }
 
-/* Check tools row (homelab): queue everything, automatic repair */
+/* Check tools row: queue everything, automatic repair */
 .check-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
 .check-tools .btn { display: inline-flex; align-items: center; gap: 6px; }
 .check-tools-note { font-size: 0.82rem; color: var(--text-muted); }

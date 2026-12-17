@@ -1,4 +1,4 @@
-/* Homelab: History & Statistics page (UI v2). Only used by templates/history.html. */
+/* History & Statistics page (UI v2). Only used by templates/history.html. */
 
 .hv2 {
   --hv2-accent-2: color-mix(in srgb, var(--accent) 60%, #fff);
