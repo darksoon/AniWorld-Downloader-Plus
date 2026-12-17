@@ -5,21 +5,9 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from ...secrets_policy import is_secret
 from . import EXIT_OK, EXIT_PROBLEM, Abort, UsageError
 
-# Same list the classic --debug startup dump masks, plus anything that looks secret
-SECRET_KEYS = {
-    "ANIWORLD_ANIWORLD_REMEMBER_TOKEN",
-    "ANIWORLD_DISCORD_TOKEN",
-    "ANIWORLD_OIDC_CLIENT_SECRET",
-    "ANIWORLD_SERIENSTREAM_REMEMBER_TOKEN",
-    "ANIWORLD_SYNCPLAY_PASSWORD",
-    "ANIWORLD_WEB_ADMIN_PASS",
-    "ANIWORLD_WEBHOOK_BODY",
-    "ANIWORLD_WEBHOOK_URL",
-    "ANIWORLD_WEBHOOK_HEADERS",
-}
-SECRET_MARKS = ("TOKEN", "SECRET", "PASS", "API_KEY", "WEBHOOK_URL", "PRIVATE")
 MASK = "••••••••"
 
 
@@ -57,11 +45,6 @@ def register(add, common):
         "--force", action="store_true", help="also keys the template does not know"
     )
     p.set_defaults(handler=cmd_set)
-
-
-def is_secret(key: str) -> bool:
-    key = key.upper()
-    return key in SECRET_KEYS or any(mark in key for mark in SECRET_MARKS)
 
 
 def mask(key, value, reveal=False):

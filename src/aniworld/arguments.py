@@ -638,23 +638,14 @@ def apply_args_to_env(args):
 def _print_startup_environment():
     from dotenv import dotenv_values
 
-    sensitive_settings = {
-        "ANIWORLD_ANIWORLD_REMEMBER_TOKEN",
-        "ANIWORLD_DISCORD_TOKEN",
-        "ANIWORLD_OIDC_CLIENT_SECRET",
-        "ANIWORLD_SERIENSTREAM_REMEMBER_TOKEN",
-        "ANIWORLD_SYNCPLAY_PASSWORD",
-        "ANIWORLD_WEB_ADMIN_PASS",
-        "ANIWORLD_WEBHOOK_BODY",
-        "ANIWORLD_WEBHOOK_URL",
-        "ANIWORLD_WEBHOOK_HEADERS",
-    }
+    from .secrets_policy import is_secret
+
     settings = set(dotenv_values(ENV_TEMPLATE_PATH, interpolate=False))
     settings.update(CA_BUNDLE_ENV_VARS)
     lines = ["AniWorld startup environment"]
     for key in sorted(settings):
         value = os.getenv(key, "")
-        if value and key in sensitive_settings:
+        if value and is_secret(key):
             display = "XXXXXXXX"
         else:
             display = repr(value) if value else ""
