@@ -1,11 +1,26 @@
 """CLI hardening: secrets, the API client, .env writes and terminal output."""
 
+import _socket
+import json
 import re
+import socket
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import ClassVar
 
 import pytest
 from dotenv import dotenv_values
 
 from aniworld import arguments
+from aniworld.cli import client as client_module
+from aniworld.cli.client import (
+    ApiError,
+    Client,
+    InvalidServer,
+    ServerUnreachable,
+    parse_server,
+    resolve_connection,
+)
 from aniworld.env import ENV_TEMPLATE_PATH
 from aniworld.secrets_policy import is_secret
 
@@ -47,3 +62,228 @@ def test_plain_settings_stay_readable(monkeypatch, capsys, key):
     monkeypatch.setenv(key, "visible")
     arguments._print_startup_environment()
     assert f"{key}='visible'" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------------
+# The API client against real local HTTP servers
+# ---------------------------------------------------------------------------
+def _loopback_connection(address, timeout=None, source_address=None, **kwargs):
+    host, port = address[0], address[1]
+    if host not in ("127.0.0.1", "localhost"):
+        raise RuntimeError("a test tried to open a network connection")
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if timeout is not None:
+        sock.settimeout(timeout)
+    _socket.socket.connect(sock, ("127.0.0.1", port))
+    return sock
+
+
+@pytest.fixture
+def loopback(monkeypatch):
+    monkeypatch.setattr(socket, "create_connection", _loopback_connection)
+
+
+class _Recorder(BaseHTTPRequestHandler):
+    routes: ClassVar[dict] = {}
+    seen: ClassVar[list] = []
+
+    def _handle(self):
+        type(self).seen.append(
+            (self.command, self.path, {k.lower(): v for k, v in self.headers.items()})
+        )
+        answer = type(self).routes.get(self.path)
+        if answer is None:
+            # A proxy gets the absolute URL as the path
+            answer = (200, {"ok": True, "via": "proxy"}, {})
+        status, body, headers = answer
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(status)
+        for key, value in headers.items():
+            self.send_header(key, value)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    do_GET = do_POST = _handle
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture
+def make_server(loopback):
+    servers = []
+
+    def factory(routes):
+        handler = type("Handler", (_Recorder,), {"routes": routes, "seen": []})
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        servers.append(server)
+        return server, handler
+
+    yield factory
+    for server in servers:
+        server.shutdown()
+        server.server_close()
+
+
+def _url(server):
+    return f"http://127.0.0.1:{server.server_address[1]}"
+
+
+def test_cross_origin_redirect_is_refused_and_key_stays(make_server):
+    other, other_handler = make_server({"/api/ping": (200, {"ok": True}, {})})
+    target = f"http://localhost:{other.server_address[1]}/api/ping"
+    main, main_handler = make_server({"/api/ping": (302, b"", {"Location": target})})
+    client = Client(_url(main), "secret-key")
+    with pytest.raises(ApiError) as caught:
+        client.get("ping")
+    assert "not followed" in caught.value.message
+    assert other_handler.seen == []
+    assert main_handler.seen[0][2].get("x-api-key") == "secret-key"
+
+
+def test_same_origin_redirect_is_followed(make_server):
+    server, handler = make_server(
+        {
+            "/api/ping": (302, b"", {"Location": "/api/pong"}),
+            "/api/pong": (200, {"pong": True}, {}),
+        }
+    )
+    assert Client(_url(server), "k").get("ping") == {"pong": True}
+    assert [path for _, path, _ in handler.seen] == ["/api/ping", "/api/pong"]
+
+
+def test_local_calls_never_go_through_a_proxy(make_server, monkeypatch):
+    proxy, proxy_handler = make_server({})
+    server, _ = make_server({"/api/ping": (200, {"direct": True}, {})})
+    for name in ("http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY"):
+        monkeypatch.setenv(name, _url(proxy))
+    monkeypatch.delenv("no_proxy", raising=False)
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    assert Client(_url(server), "secret").get("ping") == {"direct": True}
+    assert proxy_handler.seen == []
+
+
+def test_garbage_answer_is_unreachable_not_a_traceback(loopback):
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+
+    def answer():
+        conn, _ = listener.accept()
+        conn.recv(4096)
+        conn.sendall(b"SSH-2.0-OpenSSH_9.6\r\n")
+        conn.close()
+
+    threading.Thread(target=answer, daemon=True).start()
+    try:
+        with pytest.raises(ServerUnreachable):
+            Client(f"http://127.0.0.1:{listener.getsockname()[1]}").get("ping")
+    finally:
+        listener.close()
+
+
+@pytest.mark.parametrize("payload", [b"[1, 2]", b'"text"', b"42"])
+def test_non_object_json_is_an_api_error(payload):
+    client = Client("http://test", transport=lambda *a: (200, payload))
+    with pytest.raises(ApiError):
+        client.get("ping")
+
+
+def test_transport_value_errors_are_unreachable(monkeypatch):
+    def broken(*args, **kwargs):
+        raise ValueError("bad thing")
+
+    monkeypatch.setattr(client_module, "build_opener_for", broken)
+    with pytest.raises(ServerUnreachable):
+        client_module.urllib_transport("GET", "http://127.0.0.1:1/x", {}, None, 1)
+
+
+@pytest.mark.parametrize(
+    "value, fragment",
+    [
+        ("ftp://host", "http:// or https://"),
+        ("http://host:abc", "port"),
+        ("http://host:99999", "port"),
+        ("http://", "host"),
+        ("https://", "host"),
+        ("http://host/?x=1", "query"),
+    ],
+)
+def test_bad_server_values_are_rejected(value, fragment):
+    with pytest.raises(InvalidServer) as caught:
+        parse_server(value)
+    assert fragment in str(caught.value)
+
+
+def test_server_credentials_become_basic_auth_and_are_never_shown():
+    base, credentials = parse_server("http://user:pw@host:8080/sub/")
+    assert base == "http://host:8080/sub"
+    assert credentials == "user:pw"
+    seen = {}
+
+    def transport(method, url, headers, body, timeout):
+        seen.update(url=url, headers=headers)
+        return 200, b"{}"
+
+    Client("http://user:pw@host:8080", transport=transport).get("ping")
+    assert "user" not in seen["url"]
+    assert seen["headers"]["Authorization"].startswith("Basic ")
+
+
+def test_bad_server_flag_is_exit_2_with_one_line(capsys):
+    from aniworld.cli import commands
+
+    code = commands.run(["--server", "http://user:pw@host:abc", "queue", "status"])
+    err = capsys.readouterr().err
+    assert code == 2
+    assert "--server" in err and "port" in err
+    assert "pw" not in err and "Traceback" not in err
+
+
+def test_unexpected_errors_are_one_line(monkeypatch, capsys):
+    from aniworld.cli import commands
+    from aniworld.cli.commands import queue
+
+    def boom(ctx):
+        raise RuntimeError("kaputt\nsecond line")
+
+    monkeypatch.setattr(queue, "cmd_status", boom)
+    code = commands.run(["--server", "http://test", "queue", "status"])
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "RuntimeError: kaputt" in err and "second line" not in err
+    assert "Traceback" not in err
+    monkeypatch.setenv("ANIWORLD_DEBUG_MODE", "1")
+    with pytest.raises(RuntimeError):
+        commands.run(["--server", "http://test", "queue", "status"])
+
+
+def test_server_and_key_precedence(monkeypatch, tmp_path):
+    from aniworld import env
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "ANIWORLD_SERVER=http://from-dotenv:1\nANIWORLD_API_KEY=dotenv-key\n"
+    )
+    monkeypatch.setattr(env, "resolve_app_dir", lambda default_dir=None: tmp_path)
+    found = resolve_connection()
+    assert found["server"] == "http://from-dotenv:1"
+    assert found["server_source"] == ".env"
+    assert found["api_key"] == "dotenv-key" and found["api_key_source"] == ".env"
+    monkeypatch.setenv("ANIWORLD_SERVER", "http://from-env:2")
+    monkeypatch.setenv("ANIWORLD_API_KEY", "env-key")
+    found = resolve_connection()
+    assert (found["server"], found["server_source"]) == (
+        "http://from-env:2",
+        "environment",
+    )
+    assert (found["api_key"], found["api_key_source"]) == ("env-key", "environment")
+    found = resolve_connection("http://flag:3", "flag-key")
+    assert (found["server_source"], found["api_key_source"]) == ("flag", "flag")
+    env_file.write_text("")
+    monkeypatch.delenv("ANIWORLD_SERVER")
+    monkeypatch.delenv("ANIWORLD_API_KEY")
+    found = resolve_connection()
+    assert found["server_source"] == "default" and found["api_key"] is None
