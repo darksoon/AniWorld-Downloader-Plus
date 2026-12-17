@@ -699,6 +699,14 @@
     if (report.problem_titles) {
       parts.push(t("library.v2.sum_problems", "{n} with file problems").replace("{n}", report.problem_titles));
     }
+    if ((report.unavailable_roots || []).length) {
+      parts.push(
+        t("library.v2.sum_unavailable", "Not reachable at the check: {names} (earlier results kept)").replace(
+          "{names}",
+          report.unavailable_roots.join(", ")
+        )
+      );
+    }
     headSummary.textContent = parts.join(" · ") + checkAge(report);
   }
 

@@ -793,6 +793,11 @@ def run_check(limit=None, refresh=False):
         raise RuntimeError("A completeness check is already running")
 
     try:
+        # A library that is not mounted right now (NFS down, drive missing)
+        # must not wipe its rows from the report: they are carried over
+        unavailable = [
+            name for name, _path_id, root in paths.download_roots() if not root.is_dir()
+        ]
         folders = _title_folders()
         if limit:
             folders = folders[:limit]
@@ -812,6 +817,8 @@ def run_check(limit=None, refresh=False):
             with _state_lock:
                 _state["progress"] = {"done": index, "total": len(folders)}
 
+        kept = _rows_of_unavailable_roots(unavailable) if not limit else []
+        rows.extend(kept)
         report = {
             "finished_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "checked": len(rows),
@@ -824,6 +831,9 @@ def run_check(limit=None, refresh=False):
             ),
             "results": rows,
         }
+        if unavailable:
+            report["unavailable_roots"] = unavailable
+            report["kept_rows"] = len(kept)
         _recount(report)
         try:
             settle_finished_queue(rows)
@@ -835,7 +845,8 @@ def run_check(limit=None, refresh=False):
         _save_report(report)
         try:  # Homelab: finish older repairs, then start new ones
             settle_repairs()
-            auto_repair(rows)
+            # files of a library that is not mounted cannot be repaired now
+            auto_repair([r for r in rows if not r.get("unavailable")])
         except Exception:  # pragma: no cover - the report matters more
             logger.exception("completeness: automatic repair failed")
         logger.info(
@@ -849,6 +860,28 @@ def run_check(limit=None, refresh=False):
         with _state_lock:
             _state["running"] = False
         _run_lock.release()
+
+
+def _rows_of_unavailable_roots(names):
+    """Rows of the last report that belong to a library not mounted now."""
+    if not names:
+        return []
+    with _state_lock:
+        previous = _state.get("report")
+    if previous is None:
+        previous = _load_report()
+    kept = []
+    for row in (previous or {}).get("results") or []:
+        where = row.get("where") or ""
+        if any(where == name or where.startswith(f"{name} / ") for name in names):
+            kept.append({**row, "unavailable": True})
+    if kept:
+        logger.warning(
+            "completeness: %s not available, kept %d title(s) from the last report",
+            ", ".join(names),
+            len(kept),
+        )
+    return kept
 
 
 def mark_started():
@@ -1232,7 +1265,8 @@ def _missing_titles():
     titles = []
     for row in rows:
         urls = [u for u in row.get("missing_episodes") or [] if isinstance(u, str)]
-        if row.get("series_url") and urls:
+        # a library that was not mounted at the last check has no target now
+        if row.get("series_url") and urls and not row.get("unavailable"):
             titles.append(
                 {
                     "folder": row.get("folder"),
