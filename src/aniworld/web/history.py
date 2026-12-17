@@ -14,7 +14,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
@@ -54,6 +57,28 @@ _INDEXES = (
 )
 
 
+# Columns added later. Older tables get them via ALTER on first use.
+# codec/height: the first video stream as ffprobe saw it; probed_mtime: the
+# file's mtime at that probe, so a file the HEVC conversion rewrote later is
+# probed again. codec '' means "probed, nothing readable".
+_MIGRATIONS = {
+    "codec": "TEXT",
+    "height": "INTEGER",
+    "probed_mtime": "REAL",
+}
+
+
+def _migrate(conn):
+    existing = {
+        r["name"] for r in conn.execute("PRAGMA table_info(homelab_download_history)")
+    }
+    for column, spec in _MIGRATIONS.items():
+        if column not in existing:
+            conn.execute(
+                f"ALTER TABLE homelab_download_history ADD COLUMN {column} {spec}"
+            )
+
+
 def _ensure():
     global _ready
     target = str(db.DB_PATH)
@@ -64,9 +89,196 @@ def _ensure():
             return
         with db.session() as conn:
             conn.execute(_TABLE)
+            _migrate(conn)
             for statement in _INDEXES:
                 conn.execute(statement)
         _ready = target
+
+
+# ---------------------------------------------------------------------------
+# Video format (codec and height) of the downloaded file
+# ---------------------------------------------------------------------------
+# Short on purpose: a probe must never hold up a download or the page
+PROBE_TIMEOUT = 8
+# Lazy fill per history request: at most this many probes, in this many seconds
+FILL_LIMIT = 10
+FILL_BUDGET = 6.0
+_fill_lock = threading.Lock()
+_pool = None
+_pool_lock = threading.Lock()
+_CODEC_NAMES = {
+    "hevc": "HEVC",
+    "h265": "HEVC",
+    "h264": "H.264",
+    "av1": "AV1",
+    "vp9": "VP9",
+    "vp8": "VP8",
+    "mpeg4": "MPEG-4",
+    "mpeg2video": "MPEG-2",
+    "msmpeg4v3": "DivX",
+}
+
+
+def parse_probe(text):
+    """``(codec, height)`` of the first real video stream in ffprobe JSON.
+
+    Cover pictures (``attached_pic``) do not count. ``('', None)`` when there
+    is no video stream, None when the output is not JSON at all.
+    """
+    try:
+        data = json.loads(text or "")
+    except ValueError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    for stream in data.get("streams") or ():
+        if not isinstance(stream, dict):
+            continue
+        if stream.get("codec_type", "video") != "video":
+            continue
+        if (stream.get("disposition") or {}).get("attached_pic"):
+            continue
+        codec = str(stream.get("codec_name") or "").strip().lower()
+        try:
+            height = int(stream.get("height") or 0) or None
+        except (TypeError, ValueError):
+            height = None
+        if codec:
+            return codec, height
+    return "", None
+
+
+def format_label(codec, height):
+    """``HEVC (1080p)``, ``H.264`` or None when nothing is known."""
+    if not codec:
+        return None
+    name = _CODEC_NAMES.get(str(codec).lower(), str(codec).upper())
+    return f"{name} ({int(height)}p)" if height else name
+
+
+def probe_format(path, timeout=PROBE_TIMEOUT):
+    """``(codec, height)`` of one file, None when the probe said nothing.
+
+    None (not stored, tried again later) for a missing ffprobe, a timeout or a
+    file that is not there; ``('', None)`` for a file ffprobe could not read.
+    """
+    try:
+        done = subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-select_streams",
+                "v",
+                "-show_entries",
+                "stream=codec_type,codec_name,height:stream_disposition=attached_pic",
+                "-of",
+                "json",
+                str(path),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode != 0:
+        if "No such file" in (done.stderr or ""):
+            return None
+        return "", None
+    return parse_probe(done.stdout) or ("", None)
+
+
+def _store_format(path_text, codec, height, mtime):
+    with db.session() as conn:
+        conn.execute(
+            "UPDATE homelab_download_history SET codec = ?, height = ?,"
+            " probed_mtime = ? WHERE path = ?",
+            (codec, height, mtime, path_text),
+        )
+
+
+def probe_and_store(path_text, db_path=None):
+    """Probe one file and store the result on every row with that path.
+
+    ``db_path``: the database the row was written to; when the app has moved
+    on to another one meanwhile (tests), the result is dropped.
+    """
+    try:
+        mtime = os.path.getmtime(path_text)
+    except OSError:
+        return None
+    found = probe_format(path_text)
+    if found is None:
+        return None
+    if db_path is not None and str(db.DB_PATH) != db_path:
+        return None
+    try:
+        _store_format(path_text, found[0], found[1], mtime)
+    except Exception as exc:
+        logger.debug("Download history: format not stored: %s", exc)
+    return {"codec": found[0], "height": found[1], "probed_mtime": mtime}
+
+
+def _schedule_probe(path_text):
+    """Probe a fresh download off the worker thread: one at a time, in order."""
+    global _pool
+    with _pool_lock:
+        if _pool is None:
+            _pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="hist-probe")
+    _pool.submit(probe_and_store, path_text, str(db.DB_PATH))
+
+
+def _needs_probe(row):
+    """The current mtime when this row's file wants a (new) probe, else None."""
+    path_text = row.get("path")
+    if not path_text or row.get("status") not in ("ok", "present"):
+        return None
+    try:
+        mtime = os.path.getmtime(path_text)
+    except (OSError, TypeError, ValueError):
+        return None  # gone or unreachable: keep what was stored
+    if row.get("codec") is None or row.get("probed_mtime") is None:
+        return mtime
+    if abs(float(row["probed_mtime"]) - mtime) > 1:
+        return mtime  # rewritten since (the HEVC conversion), probe again
+    return None
+
+
+def fill_formats(rows, limit=FILL_LIMIT, budget=FILL_BUDGET):
+    """Probe up to ``limit`` rows without a (current) format, in place.
+
+    Old rows and files changed since their probe are filled lazily while the
+    list is looked at. Capped by count and time and only one request at a time,
+    so the list never waits long; the rest follows on the next request.
+    Returns the number of probes run.
+    """
+    if not rows or not _fill_lock.acquire(blocking=False):
+        return 0
+    probes = 0
+    started = time.monotonic()
+    done = {}
+    try:
+        for row in rows:
+            path_text = row.get("path")
+            if path_text in done:
+                if done[path_text]:
+                    row.update(done[path_text])
+                continue
+            # at least one probe per request, so the fill always moves on
+            if probes >= limit or (probes and time.monotonic() - started > budget):
+                break
+            if _needs_probe(row) is None:
+                continue
+            probes += 1
+            found = probe_and_store(path_text)
+            done[path_text] = found
+            if found:
+                row.update(found)
+    finally:
+        _fill_lock.release()
+    return probes
 
 
 def episode_label(url: str) -> str:
@@ -127,6 +339,14 @@ def record(
             )
     except Exception as exc:
         logger.warning("Download history not written: %s", exc)
+        return
+    if path_text and status == "ok":
+        # Homelab: the format column; in the background, a slow share must
+        # not hold up the next episode
+        try:
+            _schedule_probe(path_text)
+        except Exception as exc:
+            logger.debug("Download history: format probe not started: %s", exc)
 
 
 def file_status(path, started_wall):
@@ -392,12 +612,13 @@ def range_stats(rng="week"):
     }
 
 
-def poster_query(path_text, roots, separated, lang_folders=()):
-    """Query string for /api/library/poster of the title folder a file sits in.
+def library_place(path_text, roots, separated, lang_folders=()):
+    """Title folder a file sits in: ``{folder, where, query}`` or None.
 
     Pure path arithmetic, no disk access: ``roots`` are ``(name, path_id,
-    root)`` like paths.download_roots(). None when the file is not inside a
-    title folder of a known root.
+    root)`` like paths.download_roots(). ``where`` is the label the library
+    and /series use (``Default`` or ``Default / German Dub``), ``query`` the
+    query string for /api/library/poster.
     """
     if not path_text:
         return None
@@ -406,7 +627,7 @@ def poster_query(path_text, roots, separated, lang_folders=()):
     except (TypeError, ValueError):
         return None
     # the deepest root first: a custom path may sit inside the default one
-    for _name, path_id, root in sorted(
+    for name, path_id, root in sorted(
         roots, key=lambda r: len(str(r[2])), reverse=True
     ):
         try:
@@ -414,26 +635,35 @@ def poster_query(path_text, roots, separated, lang_folders=()):
         except ValueError:
             continue
         query = {}
+        where = name
         if separated:
             if len(parts) < 3 or parts[0] not in lang_folders:
                 return None
             query["lang_folder"] = parts[0]
+            where = f"{name} / {parts[0]}"
             parts = parts[1:]
         if len(parts) < 2 or parts[0].startswith("."):
             return None
         if path_id:
             query["path_id"] = path_id
         query["folder"] = parts[0]
-        return urlencode(query)
+        return {"folder": parts[0], "where": where, "query": urlencode(query)}
     return None
 
 
-def series_poster_queries(results, roots, separated, lang_folders=()):
-    """``series_url -> poster query`` from the library check report rows.
+def poster_query(path_text, roots, separated, lang_folders=()):
+    """Query string for /api/library/poster of the title folder a file sits in."""
+    place = library_place(path_text, roots, separated, lang_folders)
+    return place["query"] if place else None
+
+
+def series_places(results, roots, separated, lang_folders=()):
+    """``series_url -> [place, ...]`` from the library check report rows.
 
     The fallback for rows without a file path: the report already knows which
     title folder belongs to which series and names its location by label
     (``Default`` or ``Default / German Dub``, as completeness writes them).
+    Each place is ``{folder, where, query, lang}``.
     """
     places = {}
     for name, path_id, _root in roots:
@@ -446,8 +676,9 @@ def series_poster_queries(results, roots, separated, lang_folders=()):
     for row in results or ():
         url = str(row.get("series_url") or "").rstrip("/")
         folder = row.get("folder")
-        place = places.get(row.get("where"))
-        if not url or not folder or place is None or url in found:
+        where = row.get("where")
+        place = places.get(where)
+        if not url or not folder or place is None:
             continue
         query = {}
         if place[1]:
@@ -455,5 +686,30 @@ def series_poster_queries(results, roots, separated, lang_folders=()):
         if place[0]:
             query["path_id"] = place[0]
         query["folder"] = folder
-        found[url] = urlencode(query)
+        found.setdefault(url, []).append(
+            {
+                "folder": folder,
+                "where": where,
+                "query": urlencode(query),
+                "lang": place[1],
+            }
+        )
     return found
+
+
+def pick_place(candidates, language=""):
+    """The copy in the row's language folder if there is one, else the first."""
+    if not candidates:
+        return None
+    for place in candidates:
+        if language and place.get("lang") == language:
+            return place
+    return candidates[0]
+
+
+def series_poster_queries(results, roots, separated, lang_folders=()):
+    """``series_url -> poster query`` (the first copy) from the report rows."""
+    return {
+        url: found[0]["query"]
+        for url, found in series_places(results, roots, separated, lang_folders).items()
+    }

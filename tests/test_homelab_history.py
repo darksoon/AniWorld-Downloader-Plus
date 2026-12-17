@@ -299,3 +299,225 @@ def test_series_poster_queries():
         ("German Dub",),
     )
     assert split == {SERIES: "lang_folder=German+Dub&folder=F"}
+
+
+# ---------------------------------------------------------------------------
+# Format column (codec and height) and the "…" menu data
+# ---------------------------------------------------------------------------
+
+
+def test_migration_adds_format_columns():
+    from aniworld.web import db
+
+    # an old table from before the format column, with a row in it
+    with db.session() as conn:
+        conn.execute(
+            "CREATE TABLE homelab_download_history (id INTEGER PRIMARY KEY"
+            " AUTOINCREMENT, queue_id INTEGER, title TEXT NOT NULL DEFAULT '',"
+            " series_url TEXT NOT NULL DEFAULT '', episode_url TEXT NOT NULL"
+            " DEFAULT '', label TEXT NOT NULL DEFAULT '', language TEXT NOT NULL"
+            " DEFAULT '', hoster TEXT NOT NULL DEFAULT '', source TEXT NOT NULL"
+            " DEFAULT '', status TEXT NOT NULL, error TEXT, path TEXT, size"
+            " INTEGER, seconds REAL, finished_at TEXT NOT NULL DEFAULT"
+            " (datetime('now')))"
+        )
+        conn.execute(
+            "INSERT INTO homelab_download_history (title, status) VALUES ('Old', 'ok')"
+        )
+    history._ready = None
+    history._ensure()
+    history._ready = None
+    history._ensure()  # a second run must not try to add them again
+    with db.session() as conn:
+        cols = {
+            r["name"]
+            for r in conn.execute("PRAGMA table_info(homelab_download_history)")
+        }
+    assert {"codec", "height", "probed_mtime"} <= cols
+    row = history.recent()["items"][0]
+    assert row["title"] == "Old" and row["codec"] is None
+
+
+def test_parse_probe():
+    cover_then_video = json.dumps(
+        {
+            "streams": [
+                {
+                    "codec_name": "mjpeg",
+                    "codec_type": "video",
+                    "height": 600,
+                    "disposition": {"attached_pic": 1},
+                },
+                {
+                    "codec_name": "hevc",
+                    "codec_type": "video",
+                    "height": 1080,
+                    "disposition": {"attached_pic": 0},
+                },
+            ]
+        }
+    )
+    assert history.parse_probe(cover_then_video) == ("hevc", 1080)
+    assert history.parse_probe('{"streams": [{"codec_name": "h264"}]}') == (
+        "h264",
+        None,
+    )
+    assert history.parse_probe('{"streams": []}') == ("", None)
+    assert history.parse_probe("not json") is None
+    assert history.format_label("hevc", 1080) == "HEVC (1080p)"
+    assert history.format_label("h264", 720) == "H.264 (720p)"
+    assert history.format_label("av1", None) == "AV1"
+    assert history.format_label("", None) is None
+    assert history.format_label(None, 480) is None
+
+
+def test_record_probes_ok_downloads(tmp_path, monkeypatch):
+    f = tmp_path / "ep.mkv"
+    f.write_bytes(b"x")
+    calls = []
+    monkeypatch.setattr(
+        history, "probe_format", lambda p: calls.append(p) or ("hevc", 1080)
+    )
+    monkeypatch.setattr(history, "_schedule_probe", history.probe_and_store)
+    history.record(queue_id=1, item=ITEM, episode_url=EP, status="ok", path=f)
+    history.record(queue_id=1, item=ITEM, episode_url=EP, status="failed", error="x")
+    assert calls == [str(f)]
+    rows = history.recent()["items"]
+    assert rows[1]["codec"] == "hevc" and rows[1]["height"] == 1080
+    assert rows[0]["codec"] is None
+
+
+def test_probe_failure_never_breaks_record(tmp_path, monkeypatch):
+    def boom(_path):
+        raise RuntimeError("pool gone")
+
+    monkeypatch.setattr(history, "_schedule_probe", boom)
+    f = tmp_path / "ep.mkv"
+    f.write_bytes(b"x")
+    history.record(queue_id=1, item=ITEM, episode_url=EP, status="ok", path=f)
+    assert history.recent()["total"] == 1
+
+
+def test_fill_formats_is_capped_and_reprobes_changed_files(tmp_path, monkeypatch):
+    import os
+
+    calls = []
+    monkeypatch.setattr(
+        history, "probe_format", lambda p: calls.append(p) or ("h264", 720)
+    )
+    monkeypatch.setattr(history, "_schedule_probe", lambda p: None)
+    files = []
+    for n in range(15):
+        f = tmp_path / f"e{n}.mkv"
+        f.write_bytes(b"x")
+        files.append(f)
+        history.record(queue_id=1, item=ITEM, episode_url=EP, status="ok", path=f)
+    # a row whose file is gone is skipped without using up the cap
+    history.record(
+        queue_id=1, item=ITEM, episode_url=EP, status="ok", path=tmp_path / "gone.mkv"
+    )
+    rows = history.recent()["items"]
+    assert history.fill_formats(rows, limit=10) == 10
+    assert sum(1 for r in rows if r.get("codec") == "h264") == 10
+    rows = history.recent()["items"]
+    assert history.fill_formats(rows, limit=10) == 5
+    rows = history.recent()["items"]
+    assert history.fill_formats(rows, limit=10) == 0
+    assert len(calls) == 15
+
+    # the HEVC conversion rewrote one file: probed again on the next look
+    later = os.path.getmtime(files[3]) + 600
+    os.utime(files[3], (later, later))
+    monkeypatch.setattr(history, "probe_format", lambda p: ("hevc", 1080))
+    rows = history.recent()["items"]
+    assert history.fill_formats(rows) == 1
+    changed = [r for r in history.recent()["items"] if r["path"] == str(files[3])]
+    assert changed[0]["codec"] == "hevc"
+
+
+def test_fill_formats_time_budget(tmp_path, monkeypatch):
+    monkeypatch.setattr(history, "probe_format", lambda p: ("h264", 720))
+    monkeypatch.setattr(history, "_schedule_probe", lambda p: None)
+    for n in range(3):
+        f = tmp_path / f"e{n}.mkv"
+        f.write_bytes(b"x")
+        history.record(queue_id=1, item=ITEM, episode_url=EP, status="ok", path=f)
+    rows = history.recent()["items"]
+    # budget already used up after the first probe
+    assert history.fill_formats(rows, budget=-1) == 1
+
+
+def test_probe_format_real_ffprobe_missing(monkeypatch, tmp_path):
+    import subprocess
+
+    def missing(*a, **k):
+        raise FileNotFoundError("ffprobe")
+
+    monkeypatch.setattr(subprocess, "run", missing)
+    assert history.probe_format(tmp_path / "x.mkv") is None
+
+    def slow(*a, **k):
+        raise subprocess.TimeoutExpired("ffprobe", 8)
+
+    monkeypatch.setattr(subprocess, "run", slow)
+    assert history.probe_format(tmp_path / "x.mkv") is None
+
+
+def test_library_place_and_series_places():
+    from pathlib import Path
+
+    roots = [("Default", None, Path("/lib")), ("Anime", 3, Path("/a"))]
+    assert history.library_place("/a/Dandadan/e1.mkv", roots, False) == {
+        "folder": "Dandadan",
+        "where": "Anime",
+        "query": "path_id=3&folder=Dandadan",
+    }
+    langs = ("German Dub", "German Sub")
+    place = history.library_place("/lib/German Sub/F/e1.mkv", roots, True, langs)
+    assert place["where"] == "Default / German Sub" and place["folder"] == "F"
+    found = history.series_places(
+        [
+            {"folder": "F", "where": "Default / German Dub", "series_url": SERIES},
+            {"folder": "F", "where": "Default / German Sub", "series_url": SERIES},
+        ],
+        roots,
+        True,
+        langs,
+    )
+    assert history.pick_place(found[SERIES], "German Sub")["where"] == (
+        "Default / German Sub"
+    )
+    assert history.pick_place(found[SERIES], "English Sub")["where"] == (
+        "Default / German Dub"
+    )
+    assert history.pick_place(None) is None
+
+
+def test_history_api_format_library_and_queue(client, monkeypatch):
+    from aniworld.web import db, paths
+
+    monkeypatch.setattr(history, "probe_format", lambda p: ("hevc", 1080))
+    monkeypatch.setattr(history, "_schedule_probe", lambda p: None)
+    folder = paths.default_download_path() / "Naruto"
+    folder.mkdir(parents=True, exist_ok=True)
+    f = folder / "e1.mkv"
+    f.write_bytes(b"x")
+    with db.session() as conn:
+        queue_id = conn.execute(
+            "INSERT INTO download_queue (title, series_url, episodes,"
+            " total_episodes, language, provider, custom_path_id)"
+            " VALUES ('Naruto', ?, '[]', 1, 'German Dub', 'Filemoon', NULL)",
+            (SERIES,),
+        ).lastrowid
+    history.record(
+        queue_id=queue_id, item=ITEM, episode_url=EP, status="ok", path=f, seconds=1
+    )
+    history.record(
+        queue_id=999, item=ITEM, episode_url=EP, status="failed", error="boom"
+    )
+    items = client.get("/api/history").get_json()["items"]
+    failed, ok = items
+    assert ok["format"] == "HEVC (1080p)"
+    assert ok["library"] == {"folder": "Naruto", "where": "Default"}
+    assert ok["queued_with"] == {"provider": "Filemoon", "custom_path_id": None}
+    assert failed["format"] is None and failed["queued_with"] is None

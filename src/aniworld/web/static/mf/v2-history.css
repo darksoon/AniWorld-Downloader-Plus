@@ -398,6 +398,143 @@
 .hv2-recent .status-pill { gap: 5px; text-transform: none; letter-spacing: 0; font-size: 0.78rem; padding: 5px 9px; }
 .hv2-recent .status-pill i { font-size: 0.72rem; }
 
+/* ===== Format column ===== */
+.hv2-format {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hv2-format-none { color: var(--text-muted); }
+
+/* ===== Row menu ("…") ===== */
+.hv2-recent .hv2-cell-menu { width: 1%; padding-left: 4px; padding-right: 6px; text-align: right; }
+
+.hv2-menu-btn {
+  appearance: none;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 1rem;
+}
+
+.hv2-menu-btn:hover,
+.hv2-menu-btn[aria-expanded="true"] {
+  background: var(--bg-elevated);
+  border-color: var(--border);
+  color: var(--text-primary);
+}
+
+.hv2-menu-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.hv2-menu-btn:disabled { opacity: 0.5; cursor: progress; }
+
+.hv2-menu {
+  position: fixed;
+  z-index: 1200;
+  min-width: 220px;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 6px;
+  background: var(--surface-modal, var(--bg-surface));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-modal, 0 12px 32px rgb(0 0 0 / 0.45));
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hv2-menu[hidden], .hv2-menu-backdrop[hidden] { display: none; }
+
+.hv2-menu-head {
+  padding: 6px 10px 8px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hv2-menu-item {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.hv2-menu-item i { width: 18px; text-align: center; color: var(--hv2-accent-2, var(--accent)); }
+
+.hv2-menu-item:hover,
+.hv2-menu-item:focus-visible {
+  background: var(--accent-soft, var(--bg-hover));
+  color: var(--text-primary);
+  outline: none;
+}
+
+.hv2-menu-item:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+
+.hv2-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1199;
+  background: rgb(0 0 0 / 0.45);
+}
+
+/* ===== Error dialog ===== */
+.hv2-error-what { margin: 0 0 12px; color: var(--text-secondary); font-size: 0.9rem; overflow-wrap: anywhere; }
+
+.hv2-error-text {
+  margin: 0;
+  max-height: 50vh;
+  overflow: auto;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  color: var(--error);
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.hv2-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+
 /* ===== Responsive ===== */
 @media (max-width: 1100px) {
   .hv2-grid { grid-template-columns: minmax(0, 1fr); }
@@ -467,5 +604,22 @@
     letter-spacing: 0.04em;
     margin-bottom: 2px;
   }
-  .hv2-recent .hv2-cell-title { grid-column: 1 / -1; min-width: 0; }
+  .hv2-recent .hv2-cell-title { grid-column: 1 / -1; min-width: 0; padding-right: 40px; }
+  .hv2-recent tr { position: relative; }
+  .hv2-recent .hv2-cell-menu { position: absolute; top: 8px; right: 8px; width: auto; padding: 0; }
+  .hv2-menu-btn { width: 40px; height: 40px; }
+  .hv2-recent .hv2-format { white-space: normal; max-width: 100%; }
+
+  /* the menu becomes a bottom sheet */
+  .hv2-menu {
+    left: 8px !important;
+    right: 8px;
+    top: auto !important;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    max-width: none;
+    padding: 8px;
+    border-radius: var(--radius-lg, 16px);
+  }
+  .hv2-menu-head { font-size: 0.85rem; white-space: normal; }
+  .hv2-menu-item { min-height: 48px; font-size: 1rem; }
 }

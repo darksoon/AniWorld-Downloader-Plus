@@ -333,7 +333,302 @@
     return `<span class="hv2-thumb" aria-hidden="true"><span>${esc(initial)}</span>${img}</span>`;
   }
 
+  function formatCell(row) {
+    if (!row.format) return `<span class="hv2-format-none" title="${esc(t("history.v2.format_unknown", "Format not known"))}">—</span>`;
+    return `<span class="hv2-format">${esc(row.format)}</span>`;
+  }
+
+  /* ===== Row menu ("…") ===== */
+
+  const menu = el("histMenu");
+  const menuBackdrop = el("histMenuBackdrop");
+  // Out of the content column, so no transformed or clipping parent can
+  // catch the fixed position
+  document.body.append(menuBackdrop, menu);
+  let menuTrigger = null;
+  let menuRow = null;
+  let errorTrigger = null;
+
+  function rowName(row) {
+    return `${row.title || "?"} ${episodeText(row.label)}`.trim();
+  }
+
+  function siteUrl(row) {
+    return /^https?:\/\//i.test(row.series_url || "") ? row.series_url : "";
+  }
+
+  function menuActions(row) {
+    const actions = [];
+    if (row.library && row.library.folder) {
+      const query = new URLSearchParams({ folder: row.library.folder, where: row.library.where || "" });
+      actions.push({ id: "series", icon: "fa-tv", label: t("history.v2.menu.series", "Open series page"), href: "/series?" + query });
+    }
+    if (siteUrl(row)) {
+      actions.push({ id: "site", icon: "fa-arrow-up-right-from-square", label: t("history.v2.menu.site", "Open on site"), href: siteUrl(row), external: true });
+    }
+    if (row.path) {
+      actions.push({ id: "copy", icon: "fa-copy", label: t("history.v2.menu.copy_path", "Copy file path") });
+    }
+    if (row.status === "failed" && row.episode_url && (row.library || siteUrl(row))) {
+      actions.push({ id: "again", icon: "fa-rotate-right", label: t("history.v2.menu.again", "Download again") });
+    }
+    if (row.error) {
+      actions.push({ id: "error", icon: "fa-circle-exclamation", label: t("history.v2.menu.error", "Show error") });
+    }
+    return actions;
+  }
+
+  function menuButton(row, index) {
+    if (!menuActions(row).length) return "";
+    const label = t("history.v2.menu.label", "Actions for {name}", { name: rowName(row) });
+    return `<button type="button" class="hv2-menu-btn" data-row="${index}" aria-haspopup="menu" aria-expanded="false"
+      aria-controls="histMenu" aria-label="${esc(label)}"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>`;
+  }
+
+  function menuItems() {
+    return Array.from(menu.querySelectorAll("[role=menuitem]"));
+  }
+
+  function isSheet() {
+    return window.matchMedia("(max-width: 720px)").matches;
+  }
+
+  function placeMenu(button) {
+    menu.style.left = menu.style.top = "";
+    if (isSheet()) return;
+    const rect = button.getBoundingClientRect();
+    const width = menu.offsetWidth;
+    const height = menu.offsetHeight;
+    const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
+    let top = rect.bottom + 6;
+    if (top + height > window.innerHeight - 8 && rect.top - height - 6 > 8) top = rect.top - height - 6;
+    menu.style.left = left + "px";
+    menu.style.top = Math.max(8, top) + "px";
+  }
+
+  function openMenu(button, focusLast) {
+    const row = items[Number(button.dataset.row)];
+    if (!row) return;
+    if (menuTrigger === button) {
+      closeMenu(true);
+      return;
+    }
+    closeMenu(false);
+    const actions = menuActions(row);
+    menuRow = row;
+    menuTrigger = button;
+    menu.setAttribute("aria-label", rowName(row));
+    menu.innerHTML = `<div class="hv2-menu-head" aria-hidden="true">${esc(rowName(row))}</div>` +
+      actions
+        .map((a) => {
+          const inner = `<i class="fa-solid ${a.icon}" aria-hidden="true"></i><span>${esc(a.label)}</span>`;
+          if (a.href) {
+            const ext = a.external ? ` target="_blank" rel="noopener noreferrer"` : "";
+            return `<a role="menuitem" tabindex="-1" class="hv2-menu-item" data-action="${a.id}" href="${esc(a.href)}"${ext}>${inner}</a>`;
+          }
+          return `<button type="button" role="menuitem" tabindex="-1" class="hv2-menu-item" data-action="${a.id}">${inner}</button>`;
+        })
+        .join("");
+    menu.hidden = false;
+    menuBackdrop.hidden = !isSheet();
+    button.setAttribute("aria-expanded", "true");
+    placeMenu(button);
+    const list = menuItems();
+    const target = focusLast ? list[list.length - 1] : list[0];
+    if (target) target.focus({ preventScroll: true });
+  }
+
+  function closeMenu(returnFocus) {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    menuBackdrop.hidden = true;
+    menu.innerHTML = "";
+    const trigger = menuTrigger;
+    menuTrigger = null;
+    if (trigger) {
+      trigger.setAttribute("aria-expanded", "false");
+      if (returnFocus && document.contains(trigger)) trigger.focus();
+    }
+  }
+
+  el("histList").addEventListener("click", (event) => {
+    const button = event.target.closest(".hv2-menu-btn");
+    if (button) openMenu(button, false);
+  });
+  el("histList").addEventListener("keydown", (event) => {
+    const button = event.target.closest(".hv2-menu-btn");
+    if (!button || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
+    event.preventDefault();
+    if (menuTrigger === button) closeMenu(false);
+    openMenu(button, event.key === "ArrowUp");
+  });
+
+  menu.addEventListener("keydown", (event) => {
+    const list = menuItems();
+    const index = list.indexOf(document.activeElement);
+    let next = null;
+    if (event.key === "ArrowDown") next = list[(index + 1) % list.length];
+    else if (event.key === "ArrowUp") next = list[(index - 1 + list.length) % list.length];
+    else if (event.key === "Home") next = list[0];
+    else if (event.key === "End") next = list[list.length - 1];
+    else if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeMenu(true);
+      return;
+    } else if (event.key === "Tab") {
+      closeMenu(false);
+      return;
+    } else if (event.key === " " && document.activeElement && document.activeElement.tagName === "A") {
+      event.preventDefault();
+      document.activeElement.click();
+      return;
+    }
+    if (next) {
+      event.preventDefault();
+      next.focus({ preventScroll: true });
+    }
+  });
+
+  menu.addEventListener("click", (event) => {
+    const item = event.target.closest("[data-action]");
+    if (!item) return;
+    const row = menuRow;
+    const trigger = menuTrigger;
+    const action = item.dataset.action;
+    // links navigate on their own; close the menu either way
+    closeMenu(action === "copy" || action === "again");
+    if (action === "copy") copyPath(row);
+    else if (action === "again") downloadAgain(row, trigger);
+    else if (action === "error") showError(row, trigger);
+  });
+
+  document.addEventListener("pointerdown", (event) => {
+    if (menu.hidden) return;
+    if (menu.contains(event.target) || (menuTrigger && menuTrigger.contains(event.target))) return;
+    closeMenu(false);
+  });
+  window.addEventListener("resize", () => closeMenu(false));
+  // The page scrolls inside the shell: keep the menu next to its button
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (!menu.hidden && menuTrigger) placeMenu(menuTrigger);
+    },
+    true
+  );
+
+  function copyText(text) {
+    // The UI runs on plain http in a LAN, where navigator.clipboard is missing
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+    return new Promise((resolve, reject) => {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      let ok = false;
+      try {
+        ok = document.execCommand("copy");
+      } catch (e) {
+        ok = false;
+      }
+      area.remove();
+      ok ? resolve() : reject(new Error("copy failed"));
+    });
+  }
+
+  function copyPath(row) {
+    copyText(row.path).then(
+      () => showToast(t("history.v2.path_copied", "File path copied")),
+      () => showToast(t("history.v2.copy_failed", "Could not copy, the path is: {path}", { path: row.path }))
+    );
+  }
+
+  async function downloadAgain(row, trigger) {
+    if (trigger) trigger.disabled = true;
+    try {
+      let message;
+      if (row.library) {
+        // Same way the series page queues picked episodes: the library's
+        // language and folder decide where it lands
+        const res = await apiSend("/api/library/queue-missing", "POST", {
+          folder: row.library.folder,
+          where: row.library.where || "",
+          episodes: [row.episode_url]
+        });
+        message = res.status === "queued"
+          ? t("history.v2.queued", "{name} queued again", { name: rowName(row) })
+          : res.reason ||
+            (res.status === "up-to-date"
+              ? t("history.v2.already_there", "Already in the library, nothing queued")
+              : t("history.v2.nothing_queued", "Nothing queued"));
+      } else {
+        // Not in the library: queue it as it was queued the first time
+        const first = row.queued_with || {};
+        const body = {
+          episodes: [row.episode_url],
+          title: row.title,
+          series_url: row.series_url,
+          language: row.language || "German Dub",
+          provider: first.provider || row.hoster || "VOE"
+        };
+        if (first.custom_path_id != null) body.custom_path_id = first.custom_path_id;
+        const res = await apiSend("/api/download", "POST", body);
+        message = res && res.skipped
+          ? t("history.v2.already_queued", "Already in the queue, nothing added")
+          : t("history.v2.queued", "{name} queued again", { name: rowName(row) });
+      }
+      showToast(message);
+      if (window.refreshQueue) window.refreshQueue();
+    } catch (error) {
+      showToast(
+        error.message === "already_queued"
+          ? t("history.v2.already_queued", "Already in the queue, nothing added")
+          : t("history.v2.queue_failed", "Could not queue it: {error}", { error: error.message })
+      );
+    } finally {
+      if (trigger) trigger.disabled = false;
+    }
+  }
+
+  function showError(row, trigger) {
+    errorTrigger = trigger;
+    el("histErrorWhat").textContent = [rowName(row), row.hoster, when(row.finished_at)].filter(Boolean).join(" · ");
+    el("histErrorText").textContent = row.error || "";
+    openModal("histErrorOverlay");
+    el("histErrorX").focus();
+  }
+
+  el("histErrorCopy").addEventListener("click", () => {
+    copyText(el("histErrorText").textContent).then(
+      () => showToast(t("history.v2.error_copied", "Error copied")),
+      () => showToast(t("history.v2.copy_failed_plain", "Could not copy"))
+    );
+  });
+  el("histErrorOverlay").addEventListener("modal-closed", () => {
+    if (errorTrigger && document.contains(errorTrigger)) errorTrigger.focus();
+    errorTrigger = null;
+  });
+  // Keep Tab inside the dialog while it is open (closing is common.js' job)
+  el("histErrorOverlay").addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    const focusable = Array.from(el("histErrorOverlay").querySelectorAll("button"));
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
   function renderList(total) {
+    closeMenu(false);
     el("histCount").textContent = total ? `(${items.length < total ? items.length + " / " : ""}${total})` : "";
     if (!items.length) {
       el("histList").innerHTML = empty(t("history.empty", "Nothing here yet. New downloads show up as they finish."));
@@ -344,13 +639,14 @@
       t("history.v2.anime", "Anime"),
       t("history.v2.episode", "Episode"),
       t("history.hoster", "Hoster"),
+      t("history.v2.format", "Format"),
       t("history.v2.size", "Size"),
       t("history.v2.status", "Status"),
       t("history.v2.speed", "Speed"),
       t("history.v2.finished", "Finished")
     ];
     const rows = items
-      .map((r) => {
+      .map((r, index) => {
         const rowSpeed = r.size && r.seconds ? speed(r.size / r.seconds) : "";
         const took = duration(r.seconds);
         const err = r.error ? `<span class="hv2-error" title="${esc(r.error)}">${esc(r.error)}</span>` : "";
@@ -361,15 +657,17 @@
           </td>
           <td class="hv2-cell-ep" data-label="${esc(head[1])}"><span class="hv2-ep">${esc(episodeText(r.label))}</span>${r.language ? `<small class="hv2-sub-note">${esc(r.language)}</small>` : ""}</td>
           <td data-label="${esc(head[2])}">${esc(r.hoster || "–")}</td>
-          <td data-label="${esc(head[3])}">${r.size ? esc(formatSize(r.size)) : "–"}</td>
-          <td class="hv2-cell-status" data-label="${esc(head[4])}"><span class="status-pill ${STATUS_CLASS[r.status] || "status-queued"}"><i class="fa-solid ${STATUS_ICON[r.status] || "fa-circle"}" aria-hidden="true"></i>${esc(statusLabel(r.status))}</span></td>
-          <td data-label="${esc(head[5])}">${esc(rowSpeed || "–")}${took ? `<small class="hv2-sub-note">${esc(took)}</small>` : ""}</td>
-          <td class="hv2-cell-when" data-label="${esc(head[6])}"><time datetime="${esc((r.finished_at || "").replace(" ", "T") + "Z")}">${esc(when(r.finished_at))}</time></td>
+          <td data-label="${esc(head[3])}">${formatCell(r)}</td>
+          <td data-label="${esc(head[4])}">${r.size ? esc(formatSize(r.size)) : "–"}</td>
+          <td class="hv2-cell-status" data-label="${esc(head[5])}"><span class="status-pill ${STATUS_CLASS[r.status] || "status-queued"}"><i class="fa-solid ${STATUS_ICON[r.status] || "fa-circle"}" aria-hidden="true"></i>${esc(statusLabel(r.status))}</span></td>
+          <td data-label="${esc(head[6])}">${esc(rowSpeed || "–")}${took ? `<small class="hv2-sub-note">${esc(took)}</small>` : ""}</td>
+          <td class="hv2-cell-when" data-label="${esc(head[7])}"><time datetime="${esc((r.finished_at || "").replace(" ", "T") + "Z")}">${esc(when(r.finished_at))}</time></td>
+          <td class="hv2-cell-menu">${menuButton(r, index)}</td>
         </tr>`;
       })
       .join("");
     el("histList").innerHTML = `<table class="hv2-table hv2-recent">
-      <thead><tr>${head.map((h) => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead>
+      <thead><tr>${head.map((h) => `<th scope="col">${esc(h)}</th>`).join("")}<th scope="col"><span class="hv2-sr">${esc(t("history.v2.actions", "Actions"))}</span></th></tr></thead>
       <tbody>${rows}</tbody></table>`;
     el("histMore").hidden = items.length >= total;
   }
@@ -423,6 +721,7 @@
   el("histRanges").setAttribute("aria-label", t("history.v2.range_label", "Time range"));
   el("histSearch").setAttribute("aria-label", t("history.v2.search_label", "Search the history"));
   el("histStatus").setAttribute("aria-label", t("history.v2.status", "Status"));
+  el("histErrorX").setAttribute("aria-label", t("history.v2.close", "Close"));
 
   let saved = "week";
   try {
