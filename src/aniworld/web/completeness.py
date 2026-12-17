@@ -817,6 +817,21 @@ def _refresh_row(folder_name, where=None):
     else:
         row = None  # the folder is gone: drop its row
     with _state_lock:
+        old = (report or {}).get("results") or []
+        old = old[index] if index < len(old) else {}
+    if row is None and not any(
+        root.is_dir() for _n, _i, root in paths.download_roots()
+    ):
+        return  # nothing is mounted: the folder is not gone, just out of sight
+    if (
+        row is not None
+        and row.get("status") in ("error", "search-failed")
+        and old.get("series_url")
+    ):
+        # The site hiccuped right after a download: keep what the report knew,
+        # only the files on disk are taken over.
+        row = {**old, **{k: row[k] for k in ("have", "problems") if k in row}}
+    with _state_lock:
         if _state.get("report") is not report:
             return
         rows = report["results"]
@@ -1291,6 +1306,8 @@ def repair_reported_file(folder_name, where, name):
                     "folder_path": str(folder),
                     "url": url,
                     "key": list(key),
+                    "reason": problem.get("reason"),
+                    "old_duration": problem.get("duration") or item.get("duration"),
                     "since": datetime.now(UTC).isoformat(timespec="seconds"),
                 }
             )
@@ -1333,17 +1350,9 @@ def _duration(path):
 def _reads_fine(path):
     """True/False for a file ffprobe could judge, None when it could not."""
     result = _probe_fresh(path)
-    if (
-        result.get("error") in filehealth._UNKNOWN
-        or result.get("error") == "probe failed"
-    ):
+    if _unjudged(result):
         return None
-    return bool(
-        not result.get("error")
-        and result.get("has_video")
-        and result.get("has_audio")
-        and float(result.get("duration") or 0) > 0
-    )
+    return _reads_ok(result)
 
 
 def settle_repairs():
@@ -1393,15 +1402,29 @@ def settle_repairs():
 REPAIR_MIN_SHARE = 0.9
 
 
+REPAIR_GIVE_UP = 14 * 24 * 3600  # a backup that stays invisible this long
+
+
 def _settle_repair(repair):
     """True: replaced. False: old file is back (or gone). None: undecided."""
     backup = Path(repair["backup"])
     original = Path(repair["original"])
     folder = Path(repair["folder_path"])
     if not backup.exists():
-        if not folder.is_dir() or not original.parent.is_dir():
-            return None  # the library is not mounted right now, ask again later
-        return False  # someone cleaned up by hand, nothing left to decide
+        if original.exists():
+            return False  # put back or cleaned up by hand, nothing left to decide
+        # Gone from sight but not back: maybe a storage branch is missing.
+        # Keep asking for a while instead of forgetting the old file.
+        try:
+            since = datetime.fromisoformat(repair.get("since") or "").timestamp()
+        except ValueError:
+            since = 0
+        if since and time.time() - since < REPAIR_GIVE_UP:
+            return None
+        logger.warning("completeness: backup %s stayed missing, giving up", backup)
+        return False
+    if not folder.is_dir() or not original.parent.is_dir():
+        return None
     key = tuple(repair.get("key") or ())
     if len(key) != 2:
         marker = EPISODE_RE.search(original.name)
@@ -1409,9 +1432,25 @@ def _settle_repair(repair):
             return None
         key = int(marker.group(1)), int(marker.group(2))
     files = episode_files_in_folder(folder).get(key, [])
+    active = db.episode_url_active(repair.get("url") or "")
+    if not files and active:
+        return None  # still downloading, no need to probe anything yet
     if not filehealth.available():
-        return None  # cannot judge the new file right now
-    old_length = _duration(backup)
+        return None  # cannot judge the files right now
+    old_probe = _probe_fresh(backup)
+    if _unjudged(old_probe):
+        return None  # a failed probe must never make the old file look empty
+    old_length = max(
+        float(old_probe.get("duration") or 0),
+        float(repair.get("old_duration") or 0),
+    )
+    if repair.get("reason") not in (None, "short") and _reads_ok(old_probe):
+        # It was reported unreadable but reads fine now: it was a storage
+        # hiccup, not a broken file. Keep it, whatever was downloaded.
+        if active:
+            return None
+        os.replace(backup, original)
+        return False
     undecided = False
     for path in files:
         fine = _reads_fine(path)
@@ -1420,17 +1459,30 @@ def _settle_repair(repair):
         elif fine and _duration(path) >= old_length * REPAIR_MIN_SHARE:
             backup.unlink()
             return True
-    if undecided or db.episode_url_active(repair.get("url") or ""):
+    if undecided or active:
         return None
-    # The download is over and nothing better arrived. Keep the longer one.
-    if original.exists():
-        if old_length > _duration(original):
-            os.replace(backup, original)
-        else:
-            backup.unlink()
-        return False
-    os.rename(backup, original)
+    # The download is over and nothing at least as good arrived: the old file
+    # goes back, also over a new one that is shorter or does not read.
+    os.replace(backup, original)
     return False
+
+
+def _unjudged(result):
+    error = (result or {}).get("error")
+    return (
+        error in filehealth._UNKNOWN
+        or error == "probe failed"
+        or (error and filehealth.is_io_error(error))
+    )
+
+
+def _reads_ok(result):
+    return bool(
+        not result.get("error")
+        and result.get("has_video")
+        and result.get("has_audio")
+        and float(result.get("duration") or 0) > 0
+    )
 
 
 AUTO_REPAIR_PAUSE = 7 * 24 * 3600  # one automatic attempt per file and week
@@ -1470,13 +1522,16 @@ def auto_repair(rows):
                     for k, v in data["tried"].items()
                     if now - (v or 0) < 4 * AUTO_REPAIR_PAUSE
                 }
-                data["tried"][token] = now
                 _save_repairs(data)
             try:
                 repair_reported_file(
                     folder_name, row.get("where") or "", problem.get("file")
                 )
                 started += 1
+                with _repair_lock:
+                    data = _load_repairs()
+                    data["tried"][token] = now
+                    _save_repairs(data)
             except Exception as exc:
                 logger.info(
                     "completeness: no automatic repair for %s: %s",

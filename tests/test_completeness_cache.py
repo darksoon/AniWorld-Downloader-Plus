@@ -341,7 +341,9 @@ def test_hand_matched_folders_outside_the_anime_paths_are_checked(
 
 def test_refresh_row_drops_a_folder_that_is_gone(monkeypatch, tmp_path):
     monkeypatch.setattr(completeness, "_report_path", lambda: tmp_path / "r.json")
-    monkeypatch.setattr(completeness.paths, "download_roots", list)
+    monkeypatch.setattr(
+        completeness.paths, "download_roots", lambda: [("L", 1, tmp_path)]
+    )
     report = {
         "checked": 2,
         "results": [
@@ -385,3 +387,15 @@ def test_films_and_specials_are_extras_not_gaps():
     assert not is_extra_url(f"{base}/staffel-1/episode-10")
     assert not is_extra_url(f"{base}/staffel-10/episode-1")
     assert not is_extra_url(None)
+
+
+def test_refresh_row_keeps_rows_while_nothing_is_mounted(monkeypatch, tmp_path):
+    monkeypatch.setattr(completeness, "_report_path", lambda: tmp_path / "r.json")
+    monkeypatch.setattr(
+        completeness.paths, "download_roots", lambda: [("L", 1, tmp_path / "away")]
+    )
+    report = {"checked": 1, "results": [{"folder": "Show", "status": "complete"}]}
+    monkeypatch.setitem(completeness._state, "report", report)
+    monkeypatch.setitem(completeness._state, "running", False)
+    completeness._refresh_row("Show")
+    assert [r["folder"] for r in report["results"]] == ["Show"]

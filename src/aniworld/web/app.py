@@ -212,7 +212,9 @@ def create_app(auth_enabled=False, sso_enabled=False, force_sso=False):
                 return None
             return jsonify({"error": "Cross-site request blocked"}), 403
         origin = request.headers.get("Origin")
-        if origin and origin not in ("null",):
+        if origin == "null":
+            return jsonify({"error": "Cross-site request blocked"}), 403
+        if origin:
             from urllib.parse import urlsplit
 
             if urlsplit(origin).netloc != request.host:

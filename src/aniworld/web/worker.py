@@ -78,6 +78,7 @@ current_item_id = None
 
 def _run():
     global current_item_id
+    _settle_repairs()  # a crash may have left a file moved aside
     finished = 0
     while True:
         item = None
@@ -350,10 +351,6 @@ def _process(item):
         whole = len(waiting) == len(entries)
         try:
             db.park_episodes(item, waiting, whole_item=whole)
-            if not whole:
-                db.shrink_queue_item(
-                    queue_id, [e for i, e in enumerate(entries) if i not in parked]
-                )
         except Exception:
             logger.exception("Could not park episodes of queue item %s", queue_id)
             # never lose them silently: they show as failed episodes instead
@@ -370,6 +367,15 @@ def _process(item):
             except Exception:
                 logger.exception("Could not store errors of queue item %s", queue_id)
             return False
+        if not whole:
+            try:
+                db.shrink_queue_item(
+                    queue_id, [e for i, e in enumerate(entries) if i not in parked]
+                )
+            except Exception:
+                # parked already; the item keeps them listed, which only
+                # means they show twice until the next retry
+                logger.exception("Could not shrink queue item %s", queue_id)
         logger.info(
             "Queue item %s: %d episode(s) parked until the captcha is solved",
             queue_id,

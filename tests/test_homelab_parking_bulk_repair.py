@@ -306,13 +306,25 @@ def test_repair_refuses_a_file_that_is_not_reported(broken):
         completeness.repair_reported_file("Show", "", "../../etc/passwd")
 
 
-def _lengths(monkeypatch, old, new, fine=True):
-    monkeypatch.setattr(completeness, "_reads_fine", lambda path: fine)
-    monkeypatch.setattr(
-        completeness,
-        "_duration",
-        lambda path: old if str(path).endswith(".defekt") else new,
-    )
+def _lengths(monkeypatch, old, new, fine=True, old_state="broken"):
+    """Fake probes: the moved-aside old file and the newly downloaded one."""
+    states = {
+        True: None,
+        False: "Invalid data found when processing input",
+        None: "probe timed out",
+    }
+
+    def probe(path):
+        if str(path).endswith(".defekt"):
+            error = {
+                "broken": "Invalid data found when processing input",
+                "fine": None,
+                "unknown": "probe timed out",
+            }[old_state]
+            return {"duration": old, "has_video": 1, "has_audio": 1, "error": error}
+        return {"duration": new, "has_video": 1, "has_audio": 1, "error": states[fine]}
+
+    monkeypatch.setattr(completeness, "_probe_fresh", probe)
 
 
 def test_the_report_row_survives_a_refused_repair(broken, monkeypatch):
@@ -428,6 +440,102 @@ def test_automatic_repair_rules(broken, monkeypatch):
     assert completeness.auto_repair([dict(row)]) == 0, "one attempt per file and week"
 
 
+def test_a_failed_automatic_start_may_try_again(broken, monkeypatch):
+    row = broken["row"]
+    row["manual"] = True
+    calls = []
+
+    def refuse(*a, **k):
+        calls.append(1)
+        raise LookupError("This copy is already in the queue.")
+
+    monkeypatch.setattr(completeness, "repair_reported_file", refuse)
+    assert completeness.auto_repair([dict(row)]) == 0
+    assert completeness.auto_repair([dict(row)]) == 0
+    assert len(calls) == 2, "not locked out for a week after a refusal"
+
+
+def _repair_now(broken, monkeypatch, active=False):
+    completeness.repair_reported_file("Show", "", "Season 1/Show S01E02.mkv")
+    monkeypatch.setattr(completeness.db, "episode_url_active", lambda url: active)
+    return broken["bad"].parent / "Show S01E02.mkv.defekt"
+
+
+def test_an_old_file_that_cannot_be_probed_is_never_deleted(broken, monkeypatch):
+    backup = _repair_now(broken, monkeypatch)
+    broken["bad"].write_bytes(b"two-seconds")
+    _lengths(monkeypatch, 20.0, 2.0, fine=True, old_state="unknown")
+    assert completeness.settle_repairs() == (0, 0)
+    assert backup.exists() and completeness.pending_repairs()
+
+
+def test_the_length_the_check_measured_is_the_floor(broken, monkeypatch):
+    broken["row"]["problems"][0]["duration"] = 1400.0
+    backup = _repair_now(broken, monkeypatch)
+    broken["bad"].write_bytes(b"short-new")
+    _lengths(monkeypatch, 0.0, 300.0, fine=True)
+    assert completeness.settle_repairs() == (0, 1)
+    assert broken["bad"].read_bytes() == b"x" * 10 and not backup.exists()
+
+
+def test_a_longer_but_unreadable_download_does_not_win(broken, monkeypatch):
+    backup = _repair_now(broken, monkeypatch)
+    broken["bad"].write_bytes(b"long-but-silent")
+    _lengths(monkeypatch, 10.0, 20.0, fine=False)
+    assert completeness.settle_repairs() == (0, 1)
+    assert broken["bad"].read_bytes() == b"x" * 10 and not backup.exists()
+
+
+def test_an_old_file_that_reads_fine_again_is_kept(broken, monkeypatch):
+    backup = _repair_now(broken, monkeypatch)
+    broken["bad"].write_bytes(b"new")
+    _lengths(monkeypatch, 600.0, 600.0, fine=True, old_state="fine")
+    assert completeness.settle_repairs() == (0, 1)
+    assert broken["bad"].read_bytes() == b"x" * 10 and not backup.exists()
+
+
+def test_an_invisible_backup_is_not_forgotten_at_once(broken, monkeypatch):
+    backup = _repair_now(broken, monkeypatch)
+    hidden = backup.with_name("elsewhere")
+    backup.rename(hidden)
+    assert completeness.settle_repairs() == (0, 0)
+    assert completeness.pending_repairs(), "kept while the file is out of sight"
+    hidden.rename(backup)
+
+
+def test_storage_errors_are_not_broken_files():
+    assert filehealth._reason({"error": "[Errno 5] Input/output error"}) is None
+    assert filehealth._reason({"error": "Invalid data found"}) == "unreadable"
+
+
+def test_body_less_writes_need_the_json_header(client):
+    assert client.post("/api/library/auto-repair").status_code == 415
+    assert client.post("/api/library/queue-all-missing").status_code == 415
+    res = client.post(
+        "/api/library/auto-repair", json={"enabled": True}, headers={"Origin": "null"}
+    )
+    assert res.status_code == 403
+
+
+def test_refresh_keeps_what_the_report_knew_when_the_site_fails(monkeypatch):
+    rows = [{"folder": "A", "where": "", "series_url": "u", "missing": 2, "have": 3}]
+    _report(monkeypatch, rows)
+    monkeypatch.setattr(completeness, "_save_report", lambda report: None)
+    root = completeness.Path("/")
+    monkeypatch.setattr(completeness.paths, "download_roots", lambda: [("L", 1, root)])
+    monkeypatch.setattr(
+        completeness, "_title_folders", lambda roots=None: [(root / "A", "", 1)]
+    )
+    monkeypatch.setattr(
+        completeness,
+        "_check_folder",
+        lambda *a, **k: {"folder": "A", "where": "", "have": 4, "status": "error"},
+    )
+    completeness._refresh_row("A", "")
+    row = completeness._state["report"]["results"][0]
+    assert row["series_url"] == "u" and row["have"] == 4 and row["missing"] == 2
+
+
 # ------------------------------------------------- audit: parking details
 
 
@@ -435,6 +543,8 @@ def test_a_parked_item_does_not_block_autosync_for_the_series(process):
     qid = _queue()
     process(qid, lambda url: TIMEOUT)
     assert not db.is_series_queued_or_running("https://s.to/serie/x")
+    busy = db.active_episode_urls("https://s.to/serie/x", "German Dub", None)
+    assert len(busy) == len(EPS), "but its episodes are never queued a second time"
     counts = db.queue_counts()
     assert counts["finished"] == 0 and counts["all"] == 1
 

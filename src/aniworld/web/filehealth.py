@@ -37,6 +37,20 @@ SAME_LENGTH_SHARE = 0.85
 _PART_RE = re.compile(r"(?i)\b(part|teil|cd|pt)[ ._-]?\d|\b(ger|eng|jap|dub|sub)\b")
 # Probe results that say nothing about the file itself
 _UNKNOWN = ("ffprobe missing", "probe timed out")
+# Homelab: the storage failing to deliver the file says nothing about the file
+_IO_MARKS = (
+    "input/output error",
+    "permission denied",
+    "stale file handle",
+    "transport endpoint",
+    "no such file",
+    "resource temporarily unavailable",
+)
+
+
+def is_io_error(error):
+    low = str(error or "").lower()
+    return any(mark in low for mark in _IO_MARKS)
 
 
 def enabled():
@@ -134,7 +148,7 @@ def _label(key):
 
 
 def _reason(result):
-    if result.get("error") in _UNKNOWN:
+    if result.get("error") in _UNKNOWN or is_io_error(result.get("error")):
         return None  # nothing known about the file: never call it broken
     if result.get("error"):
         return "unreadable"

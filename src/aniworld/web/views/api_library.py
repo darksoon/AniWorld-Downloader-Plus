@@ -282,6 +282,8 @@ def library_file_repair():
 def library_auto_repair():
     """Homelab: switch the automatic re-download of broken files on or off."""
     _guard()
+    if not _sent_as_json():
+        return jsonify({"error": "Content-Type must be application/json"}), 415
     data = _json_body()
     completeness.set_auto_repair(bool(data.get("enabled")))
     return jsonify({"ok": True, "auto_repair": completeness.auto_repair_enabled()})
@@ -296,6 +298,8 @@ def library_missing_overview():
 def library_queue_all_missing():
     """Homelab: queue the missing episodes of every title in the report."""
     _guard()
+    if not _sent_as_json():
+        return jsonify({"error": "Content-Type must be application/json"}), 415
     if completeness.is_running():
         return jsonify({"error": "A check is running, try again when it is done"}), 409
     try:

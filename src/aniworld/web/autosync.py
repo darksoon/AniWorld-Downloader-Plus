@@ -431,7 +431,9 @@ def _handle(candidate, provider_name, dry=False):
 
     # Per copy, not per series: the same show queued for another language or
     # another library is a different download and must not block this one.
-    if db.is_copy_queued_or_running(series_url, language, candidate["custom_path_id"]):
+    if candidate.get("only_episodes") is None and db.is_copy_queued_or_running(
+        series_url, language, candidate["custom_path_id"]
+    ):
         return {
             **report,
             "status": "skipped",
@@ -477,6 +479,11 @@ def _handle(candidate, provider_name, dry=False):
             for url in missing
             if url not in feed_episodes or language in feed_episodes[url]
         ]
+
+    # Homelab: a parked or queued episode of this copy is never queued twice
+    busy = db.active_episode_urls(series_url, language, candidate["custom_path_id"])
+    if busy:
+        missing = [url for url in missing if normalize_url(url) not in busy]
 
     if ambiguous:
         report["reason"] = (
