@@ -4,34 +4,61 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sign in - AniWorld Downloader</title>
+  <title>Sign in - AniWorld-Downloader Plus</title>
   {% set meta_title = 'Sign in' %}
   {% include "head_meta.html" %}
+  <script>
+    (function () {
+      try { document.documentElement.setAttribute("data-theme", localStorage.getItem("aw-theme") || "dark"); } catch (e) { }
+    })();
+  </script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='mf/variables.css') }}?v={{ app_version }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ app_version }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='mf/v3-shell.css') }}?v={{ app_version }}" />
+  <script>
+    window.UI_LANGUAGE = {{ ui_language | tojson }};
+  </script>
+  <script src="{{ url_for('static', filename='i18n.js') }}?v={{ app_version }}"></script>
+  <script src="{{ url_for('static', filename='i18n/shell.de.js') }}?v={{ app_version }}"></script>
 </head>
 
-<body class="auth-body">
-  <div class="auth-card">
-    <h1>AniWorld Downloader</h1>
-    {% if error %}<div class="auth-error">{{ error }}</div>{% endif %}
+<body class="auth-body auth-v3">
+  <main class="auth-card">
+    <img class="auth-logo" src="{{ url_for('static', filename='mf/logo.svg') }}?v={{ app_version }}" alt="" width="72" height="72" />
+    <h1 class="auth-title">AniWorld-Downloader <span class="auth-plus">Plus</span></h1>
+    <p class="auth-hint" data-i18n="auth.sign_in_hint">Sign in to manage your downloads and your library.</p>
+    {% if error %}<div class="auth-error" role="alert">{{ error }}</div>{% endif %}
 
     {% if not force_sso %}
     <form method="post" class="auth-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-      <input type="text" name="username" placeholder="Username" autocomplete="username" autofocus required />
-      <input type="password" name="password" placeholder="Password" autocomplete="current-password" required />
-      <button type="submit" class="btn btn-primary btn-block">Sign in</button>
+      <label class="auth-field">
+        <span class="auth-label" data-i18n="auth.username">Username</span>
+        <input type="text" name="username" autocomplete="username" autofocus required />
+      </label>
+      <label class="auth-field">
+        <span class="auth-label" data-i18n="auth.password">Password</span>
+        <input type="password" name="password" autocomplete="current-password" required />
+      </label>
+      <button type="submit" class="btn btn-primary btn-block auth-submit"><span data-i18n="auth.sign_in">Sign in</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></button>
     </form>
     {% endif %}
 
     {% if oidc_enabled %}
-    {% if not force_sso %}<div class="auth-divider">or</div>{% endif %}
-    <a href="{{ url_for('auth.oidc_login') }}" class="btn btn-secondary btn-block">
+    {% if not force_sso %}<div class="auth-divider"><span data-i18n="auth.or">or</span></div>{% endif %}
+    <a href="{{ url_for('auth.oidc_login') }}" class="btn btn-secondary btn-block auth-sso" data-sso-name="{{ oidc_display_name }}">
       Continue with {{ oidc_display_name }}
     </a>
+    <script>
+      (function () {
+        var link = document.querySelector("[data-sso-name]");
+        if (link) link.textContent = t("auth.continue_with", "Continue with {name}", { name: link.dataset.ssoName });
+      })();
+    </script>
     {% endif %}
-  </div>
+  </main>
 </body>
 
 </html>

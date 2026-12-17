@@ -144,6 +144,12 @@
       }
     });
 
+    // the shortcut hint names the key this keyboard has
+    var kbd = document.querySelector(".app-search-kbd");
+    if (kbd && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "")) {
+      kbd.textContent = "\u2318 K";
+    }
+
     var opener = document.getElementById("appSearchOpen");
     if (opener) opener.addEventListener("click", function () { setSearchOpen(true); });
     var closer = document.getElementById("appSearchClose");
@@ -157,6 +163,67 @@
         focusSearch();
       }
     });
+  }
+
+  /* ===== Storage widget at the foot of the sidebar =====
+     Used / total of the disk the downloads go to, from /api/storage. Stays
+     hidden while that is unknown (no answer yet, disk unreadable). */
+  var STORAGE_INTERVAL = 5 * 60 * 1000;
+
+  function storageSize(bytes) {
+    var gb = bytes / Math.pow(1024, 3);
+    var value = gb >= 1000 ? gb / 1024 : gb;
+    var unit = gb >= 1000 ? "TB" : "GB";
+    var digits = value >= 100 ? 0 : 1;
+    try {
+      return value.toLocaleString(window.UI_LANGUAGE || undefined, {
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits
+      }) + " " + unit;
+    } catch (e) {
+      return value.toFixed(digits) + " " + unit;
+    }
+  }
+
+  function initStorage() {
+    var box = document.getElementById("sidebarStorage");
+    if (!box || typeof window.apiFetch !== "function") return;
+    var amount = document.getElementById("sidebarStorageAmount");
+    var bar = document.getElementById("sidebarStorageBar");
+    var fill = document.getElementById("sidebarStorageFill");
+    var pct = document.getElementById("sidebarStoragePct");
+
+    async function refresh() {
+      var info = null;
+      try {
+        var data = await window.apiFetch("/api/storage", { timeoutMs: 8000 });
+        info = data && data.storage;
+      } catch (e) {
+        info = null;
+      }
+      if (!info || !(info.total_bytes > 0)) {
+        box.hidden = true;
+        return;
+      }
+      var percent = Math.max(0, Math.min(100, Number(info.percent) || 0));
+      var rounded = Math.round(percent);
+      var text = t("shell.storage.amount", "{used} / {total}", {
+        used: storageSize(info.used_bytes),
+        total: storageSize(info.total_bytes)
+      });
+      amount.textContent = text;
+      pct.textContent = rounded + " %";
+      fill.style.width = percent + "%";
+      bar.setAttribute("aria-valuenow", String(rounded));
+      bar.setAttribute("aria-valuetext", text + ", " + rounded + " %");
+      box.dataset.level = percent >= 95 ? "bad" : percent >= 90 ? "warn" : "ok";
+      box.title = t("shell.storage.free", "{free} free", { free: storageSize(info.free_bytes) });
+      box.hidden = false;
+    }
+
+    refresh();
+    if (typeof window.mfPoll === "function") window.mfPoll(refresh, STORAGE_INTERVAL);
+    else setInterval(refresh, STORAGE_INTERVAL);
   }
 
   /* Every copy of the queue count follows the sidebar badge, which is the
@@ -210,6 +277,7 @@
     initQueueMirrors();
     initSearch();
     runHomeQuery();
+    initStorage();
 
     // Kategorien ein-/ausklappen (Zustand bleibt gespeichert), danach einblenden
     document.querySelectorAll(".sidebar-category").forEach(function (heading, index) {
