@@ -96,6 +96,23 @@
     <div class="hist-more"><button type="button" class="btn btn-ghost" id="histMore" hidden data-i18n="history.more">Show more</button></div>
   </section>
 </div>
+
+{# Homelab: the "…" menu of a recent-download row, filled per row by history.js #}
+<div class="hv2-menu" id="histMenu" role="menu" hidden></div>
+<div class="hv2-menu-backdrop" id="histMenuBackdrop" hidden></div>
+
+<div class="overlay" id="histErrorOverlay" data-close-on-backdrop>
+  <div class="modal modal-narrow hv2-error-modal" role="dialog" aria-modal="true" aria-labelledby="histErrorTitle">
+    <button type="button" class="modal-close" data-close-modal aria-label="Close" id="histErrorX">&times;</button>
+    <h2 class="modal-title" id="histErrorTitle" data-i18n="history.v2.error_title">Download error</h2>
+    <p class="hv2-error-what" id="histErrorWhat"></p>
+    <pre class="hv2-error-text" id="histErrorText"></pre>
+    <div class="hv2-error-actions">
+      <button type="button" class="btn btn-secondary" id="histErrorCopy"><i class="fa-regular fa-copy" aria-hidden="true"></i> <span data-i18n="history.v2.copy_error">Copy error</span></button>
+      <button type="button" class="btn btn-primary" data-close-modal data-i18n="history.v2.close">Close</button>
+    </div>
+  </div>
+</div>
 {% endblock %}
 
 {% block scripts %}

@@ -29,15 +29,25 @@ def history_list():
         status=args.get("status", "").strip(),
         series_url=args.get("series_url", "").strip(),
     )
-    _add_posters(data["items"])
+    try:
+        history.fill_formats(data["items"])
+    except Exception:  # pragma: no cover - a probe must never break the list
+        pass
+    for row in data["items"]:
+        row["format"] = history.format_label(row.get("codec"), row.get("height"))
+    _add_places(data["items"])
+    _add_queue_settings(data["items"])
     return jsonify(data)
 
 
-def _add_posters(items):
-    """Homelab: the library poster URL of each row's title folder, if any."""
+def _add_places(items):
+    """Homelab: poster URL and library title folder (folder, where) per row."""
     from .. import paths
     from ..settings_store import library_enabled
 
+    for row in items:
+        row["poster_url"] = None
+        row["library"] = None
     if not items or not library_enabled():
         return
     try:
@@ -47,26 +57,60 @@ def _add_posters(items):
         return
     by_series = None
     for row in items:
-        query = history.poster_query(
+        place = history.library_place(
             row.get("path"), roots, separated, paths.ALL_LANG_FOLDERS
         )
-        if not query and row.get("series_url"):
+        if not place and row.get("series_url"):
             if by_series is None:
-                by_series = _report_posters(roots, separated)
-            query = by_series.get(str(row["series_url"]).rstrip("/"))
-        row["poster_url"] = f"/api/library/poster?{query}" if query else None
+                by_series = _report_places(roots, separated)
+            place = history.pick_place(
+                by_series.get(str(row["series_url"]).rstrip("/")),
+                row.get("language") or "",
+            )
+        if place:
+            row["poster_url"] = f"/api/library/poster?{place['query']}"
+            row["library"] = {"folder": place["folder"], "where": place["where"]}
 
 
-def _report_posters(roots, separated):
+def _report_places(roots, separated):
     from .. import completeness, paths
 
     try:
         report = completeness.state().get("report") or {}
     except Exception:  # pragma: no cover - best effort
         return {}
-    return history.series_poster_queries(
+    return history.series_places(
         report.get("results"), roots, separated, paths.ALL_LANG_FOLDERS
     )
+
+
+def _add_queue_settings(items):
+    """Homelab: provider and target path of the queue item a row came from.
+
+    "Download again" outside the library queues the episode the way it was
+    queued the first time. None when that queue item is gone.
+    """
+    from .. import db
+
+    ids = sorted({row["queue_id"] for row in items if row.get("queue_id")})
+    found = {}
+    if ids:
+        try:
+            with db.session() as conn:
+                marks = ",".join("?" * len(ids))
+                for r in conn.execute(
+                    "SELECT id, provider, custom_path_id FROM download_queue"
+                    f" WHERE id IN ({marks})",
+                    ids,
+                ):
+                    found[r["id"]] = {
+                        "provider": r["provider"],
+                        "custom_path_id": r["custom_path_id"],
+                    }
+        except Exception:  # pragma: no cover - best effort
+            found = {}
+    for row in items:
+        row["queued_with"] = found.get(row.get("queue_id"))
 
 
 def history_range():
