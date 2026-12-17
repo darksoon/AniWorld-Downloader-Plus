@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block title %}Series - AniWorld Downloader{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='mf/v2-series.css') }}?v={{ app_version }}" />
+<script src="{{ url_for('static', filename='i18n/series.de.js') }}?v={{ app_version }}"></script>
+{% endblock %}
+
+{% block content %}
+{# Homelab: one title of the completeness report, opened by folder + where #}
+<div class="container sv-page" id="seriesPage"
+  data-library-url="{{ url_for('pages.library') }}">
+  <nav class="sv-crumbs" aria-label="Breadcrumb">
+    <a href="{{ url_for('pages.library') }}" class="sv-crumb-back">
+      <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+      <span data-i18n="nav.library">Library</span>
+    </a>
+    <i class="fa-solid fa-chevron-right sv-crumb-sep" aria-hidden="true"></i>
+    <span class="sv-crumb-current" id="svCrumbTitle" aria-current="page"></span>
+  </nav>
+  <div id="seriesBody">
+    <div class="empty-state" data-i18n="common.loading">Loading...</div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='series.js') }}?v={{ app_version }}"></script>
+{% endblock %}
