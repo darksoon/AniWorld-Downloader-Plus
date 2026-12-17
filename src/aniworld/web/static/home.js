@@ -1105,7 +1105,8 @@
     if (!rows.length) {
       libRow.innerHTML = "";
       showLibNote(
-        esc(t("home.lib.all_complete", "Every checked title is complete, nothing new online."))
+        '<img class="v3home-libnote-art" src="/static/art/all-complete.webp" alt="" loading="lazy" />' +
+          esc(t("home.lib.all_complete", "Every checked title is complete, nothing new online."))
       );
       return;
     }

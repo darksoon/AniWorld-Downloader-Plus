@@ -706,7 +706,7 @@
       const art =
         state.status || state.q
           ? ""
-          : '<img class="empty-art" src="/static/mf/icons/empty-queue.svg" alt="" />';
+          : '<img class="empty-art is-painted" src="/static/art/empty-queue.webp" alt="" />';
       renderNotice(`<div class="empty-state">${art}<p>${message}</p></div>`);
       return;
     }

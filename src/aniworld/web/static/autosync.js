@@ -534,7 +534,7 @@
     const row = currentRow();
     if (!row) {
       panelSig = null;
-      panel.innerHTML = `<div class="empty-state">${esc(t("autosync.v3.pick", "Pick a series to see what the next run would queue."))}</div>`;
+      panel.innerHTML = `<div class="empty-state"><img class="empty-art is-painted" src="/static/art/autosync-cloud.webp" alt="" /><p>${esc(t("autosync.v3.pick", "Pick a series to see what the next run would queue."))}</p></div>`;
       return;
     }
     const running = Boolean(status && status.running);

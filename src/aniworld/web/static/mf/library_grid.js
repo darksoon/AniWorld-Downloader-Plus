@@ -242,7 +242,7 @@
     renderFilters();
     const rows = visibleTitles();
     if (!titles.length) {
-      grid.innerHTML = `<div class="empty-state">${esc(t("library.no_titles", "This folder is empty."))}</div>`;
+      grid.innerHTML = `<div class="empty-state"><img class="empty-art is-painted" src="/static/art/empty-library.webp" alt="" /><p>${esc(t("library.no_titles", "This folder is empty."))}</p></div>`;
       return;
     }
     if (!rows.length) {
