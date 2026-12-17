@@ -200,8 +200,10 @@ def list_queue():
         limit=limit,
         offset=offset,
     )
+    links = _library_links()
     for item in items:
         item["error_summary"] = _error_summary(item.get("errors"))
+        item["library"] = _library_link(links, item.get("series_url"))
     return jsonify(
         {
             "items": items,
@@ -213,6 +215,62 @@ def list_queue():
             "ffmpeg_progress": get_ffmpeg_progress(),
         }
     )
+
+
+_library_cache = {"key": None, "links": {}}
+
+
+def _library_links():
+    """Series URL -> (folder, where) from the last library check.
+
+    Only URLs that the check matched to exactly one library folder are kept, so
+    the queue never links to the wrong title. Read-only; the URLs are only
+    normalized again when a row of the report changed.
+    """
+    from ...providers import normalize_url
+    from .. import completeness
+
+    with completeness._state_lock:
+        if completeness._state["report"] is None and not completeness._state["running"]:
+            completeness._state["report"] = completeness._load_report()
+        rows = tuple(
+            (row.get("series_url"), row.get("folder"), row.get("where") or "")
+            for row in ((completeness._state.get("report") or {}).get("results") or [])
+            if isinstance(row, dict)
+        )
+    if rows == _library_cache["key"]:
+        return _library_cache["links"]
+
+    seen = {}
+    for url, folder, where in rows:
+        if not url or not folder:
+            continue
+        try:
+            key = normalize_url(url)
+        except Exception as exc:
+            logger.debug("queue: library link skipped for %s: %s", url, exc)
+            continue
+        seen.setdefault(key, set()).add((folder, where))
+    links = {
+        key: next(iter(places)) for key, places in seen.items() if len(places) == 1
+    }
+    _library_cache.update(key=rows, links=links)
+    return links
+
+
+def _library_link(links, series_url):
+    """{"folder", "where"} of a queue row's title in the library, or None."""
+    if not series_url or not links:
+        return None
+    from ...providers import normalize_url
+
+    try:
+        place = links.get(normalize_url(series_url))
+    except Exception:
+        return None
+    if not place:
+        return None
+    return {"folder": place[0], "where": place[1]}
 
 
 def _error_summary(raw):

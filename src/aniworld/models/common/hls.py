@@ -354,6 +354,8 @@ class _ProgressTracker:
         self._common = _common()
         self._last_bytes = 0
         self._last_tick = time.monotonic()
+        # each playlist (video, then audio) is its own file with its own clock
+        self._started = self._last_tick
         self._bandwidth = ""
 
     def advance(self, chunk_size):
@@ -382,6 +384,9 @@ class _ProgressTracker:
                 speed="",
                 bandwidth=self._bandwidth,
                 active=True,
+                bytes_done=self.bytes_written,
+                bytes_total=None,
+                started=self._started,
             )
 
         self._common._print_cli_progress(percent, counter, self._bandwidth, self.label)

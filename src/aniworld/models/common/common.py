@@ -498,19 +498,150 @@ _ffmpeg_progress = {
     "speed": "",
     "bandwidth": "",
     "active": False,
+    # Raw numbers behind the size and time-left estimates on the queue card.
+    # "bytes_total" is only set when the size is known for sure (HTTP
+    # Content-Length); otherwise it is estimated from bytes_done and percent.
+    "bytes_done": None,
+    "bytes_total": None,
+    "media_pos": None,
+    "media_total": None,
+    "speed_x": None,
+    "started": None,
 }
+
+# Estimates swing wildly in the first moments of a file, so they stay hidden
+# until this much of it is done and this many seconds have passed.
+_ESTIMATE_MIN_FRACTION = 0.02
+_ESTIMATE_MIN_SECONDS = 5.0
+
+
+def estimate_total_bytes(bytes_done, fraction):
+    """Projected size of the file being written, or None while unknowable.
+
+    ``fraction`` is how much of the file is done (0..1), measured by media time
+    for ffmpeg and by segments for HLS, so the result is an estimate.
+    """
+    if not bytes_done or bytes_done <= 0 or fraction is None:
+        return None
+    if fraction >= 1:
+        return int(bytes_done)
+    if fraction < _ESTIMATE_MIN_FRACTION:
+        return None
+    return int(bytes_done / fraction)
+
+
+def estimate_remaining_seconds(
+    fraction,
+    elapsed,
+    *,
+    bytes_done=None,
+    bytes_total=None,
+    media_pos=None,
+    media_total=None,
+    speed_x=None,
+):
+    """Seconds left for the file being written, or None while unknowable.
+
+    Uses, in this order: the exact size and the average byte rate so far (direct
+    HTTP), the media time still to go divided by ffmpeg's speed multiplier, or
+    the time spent so far scaled by the fraction still to do.
+    """
+    if elapsed is None or elapsed < _ESTIMATE_MIN_SECONDS:
+        return None
+    if bytes_total and bytes_done and bytes_done > 0:
+        if bytes_done >= bytes_total:
+            return 0
+        rate = bytes_done / elapsed
+        return round((bytes_total - bytes_done) / rate)
+    if fraction is not None and fraction >= 1:
+        return 0
+    if (
+        media_total
+        and media_total > 0
+        and media_pos is not None
+        and speed_x
+        and speed_x > 0
+        and media_pos / media_total >= _ESTIMATE_MIN_FRACTION
+    ):
+        return round(max(media_total - media_pos, 0) / speed_x)
+    if fraction is not None and fraction >= _ESTIMATE_MIN_FRACTION:
+        return round(elapsed * (1 - fraction) / fraction)
+    return None
+
+
+def _parse_speed_multiplier(speed_str):
+    """ffmpeg's "speed=1.8x" as 1.8; None for "N/A" or anything odd."""
+    try:
+        value = float(str(speed_str).strip().rstrip("xX"))
+    except (TypeError, ValueError):
+        return None
+    return value if value > 0 else None
+
+
+def _progress_estimates(raw, now):
+    """The fields the queue card reads, derived from the raw progress."""
+    active = bool(raw.get("active"))
+    started = raw.get("started")
+    elapsed = (now - started) if active and started is not None else None
+    fraction = (raw.get("percent") or 0) / 100
+    bytes_done = raw.get("bytes_done") if active else None
+    exact_total = raw.get("bytes_total") if active else None
+    if exact_total:
+        total, exact = int(exact_total), True
+    else:
+        total, exact = estimate_total_bytes(bytes_done, fraction), False
+    eta = None
+    if active:
+        eta = estimate_remaining_seconds(
+            fraction,
+            elapsed,
+            bytes_done=bytes_done,
+            bytes_total=exact_total,
+            media_pos=raw.get("media_pos"),
+            media_total=raw.get("media_total"),
+            speed_x=raw.get("speed_x"),
+        )
+    return {
+        "bytes_done": int(bytes_done) if bytes_done else None,
+        "bytes_total": total,
+        "bytes_total_exact": exact and total is not None,
+        "eta_seconds": eta,
+        "elapsed_seconds": int(elapsed) if elapsed is not None else None,
+    }
 
 
 def get_ffmpeg_progress():
-    """Return a snapshot of the current ffmpeg download progress."""
+    """Return a snapshot of the current ffmpeg download progress.
+
+    Besides the raw values it carries ``bytes_done``, ``bytes_total`` (exact
+    when ``bytes_total_exact``, else projected) and ``eta_seconds`` for the
+    file being written; each is None while it cannot be told honestly.
+    """
     with _ffmpeg_progress_lock:
-        return dict(_ffmpeg_progress)
+        raw = dict(_ffmpeg_progress)
+    snapshot = {
+        key: value
+        for key, value in raw.items()
+        if key not in ("started", "bytes_done", "bytes_total")
+    }
+    snapshot.update(_progress_estimates(raw, time.monotonic()))
+    return snapshot
 
 
 def _reset_ffmpeg_progress(active):
     with _ffmpeg_progress_lock:
         _ffmpeg_progress.update(
-            percent=0.0, time="", speed="", bandwidth="", active=active
+            percent=0.0,
+            time="",
+            speed="",
+            bandwidth="",
+            active=active,
+            bytes_done=None,
+            bytes_total=None,
+            media_pos=None,
+            media_total=None,
+            speed_x=None,
+            started=time.monotonic() if active else None,
         )
 
 
@@ -589,7 +720,7 @@ def _run_ffmpeg_with_progress(node, overwrite_output=True, label=""):
     _RE_TIME = re.compile(r"time=(\S+)")
     _RE_SPEED = re.compile(r"speed=\s*(\S+)")
     _RE_BITRATE = re.compile(r"bitrate=\s*(\S+)")
-    _RE_SIZE = re.compile(r"size=\s*(\d+(?:\.\d+)?)\s*([kKmM])(?:i)?B", re.IGNORECASE)
+    _RE_SIZE = re.compile(r"size=\s*(\d+(?:\.\d+)?)\s*([kKmMgG])(?:i)?B", re.IGNORECASE)
     _RE_DURATION = re.compile(r"Duration:\s*(\d+:\d+:\d+\.\d+)")
 
     # Use shorter stats_period for smoother progress (1s in non-debug, 10s in debug)
@@ -689,7 +820,7 @@ def _run_ffmpeg_with_progress(node, overwrite_output=True, label=""):
                 if m:
                     size_val = float(m.group(1))
                     size_unit = m.group(2).lower()
-                    size_kb = size_val * (1024 if size_unit == "m" else 1)
+                    size_kb = size_val * {"m": 1024, "g": 1024 * 1024}.get(size_unit, 1)
                     now = time.monotonic()
                     if last_size_kb is not None and last_size_ts is not None:
                         cur_bw_str = _format_bandwidth(
@@ -700,9 +831,11 @@ def _run_ffmpeg_with_progress(node, overwrite_output=True, label=""):
 
                 # Compute percentage
                 percent = 0.0
-                if total_duration > 0 and cur_time_str:
-                    elapsed = _parse_ffmpeg_time(cur_time_str)
-                    percent = min((elapsed / total_duration) * 100, 100.0)
+                media_pos = None
+                if cur_time_str:
+                    media_pos = _parse_ffmpeg_time(cur_time_str)
+                if total_duration > 0 and media_pos is not None:
+                    percent = min((media_pos / total_duration) * 100, 100.0)
 
                 # Update global progress for web UI
                 with _ffmpeg_progress_lock:
@@ -713,7 +846,12 @@ def _run_ffmpeg_with_progress(node, overwrite_output=True, label=""):
                         speed=cur_speed_str,
                         bandwidth=cur_bw_str or prev_bw,
                         active=True,
+                        media_pos=media_pos,
+                        media_total=total_duration or None,
+                        speed_x=_parse_speed_multiplier(cur_speed_str),
                     )
+                    if last_size_kb is not None:
+                        _ffmpeg_progress["bytes_done"] = int(last_size_kb * 1024)
 
                 if debug_mode:
                     logger.info(f"[FFmpeg Progress] {line_str}")
@@ -879,34 +1017,46 @@ def _download_direct_http(episode_path, stream_url, file_name):
                 if _force_cancel_requested():
                     raise DownloadCancelled("Download cancelled")
 
-                if total:
-                    pct = downloaded / total * 100
-                    mb = downloaded / 1024 / 1024
-                    total_mb = total / 1024 / 1024
+                now = time.monotonic()
+                dt = now - last_ts
+                bw_str = ""
+                if dt > 0.5:
+                    bw_str = _format_bandwidth(downloaded - last_bytes, dt)
+                    last_ts = now
+                    last_bytes = downloaded
 
-                    now = time.monotonic()
-                    dt = now - last_ts
-                    bw_str = ""
-                    if dt > 0.5:
-                        bw_str = _format_bandwidth(downloaded - last_bytes, dt)
-                        last_ts = now
-                        last_bytes = downloaded
-
+                # Without a Content-Length there is no percentage, but the
+                # bytes written so far are still worth showing.
+                if not total:
                     with _ffmpeg_progress_lock:
                         prev_bw = _ffmpeg_progress.get("bandwidth", "")
                         _ffmpeg_progress.update(
-                            percent=round(pct, 1),
-                            time=f"{mb:.1f}/{total_mb:.1f} MB",
-                            speed="",
                             bandwidth=bw_str or prev_bw,
+                            bytes_done=downloaded,
                             active=True,
                         )
+                    continue
 
-                    if sys.stderr.isatty():
-                        sys.stderr.write(
-                            f"\r{ep_label} - [{int(pct):3d}%] {mb:.1f}/{total_mb:.1f} MB  "
-                        )
-                        sys.stderr.flush()
+                pct = downloaded / total * 100
+                mb = downloaded / 1024 / 1024
+                total_mb = total / 1024 / 1024
+                with _ffmpeg_progress_lock:
+                    prev_bw = _ffmpeg_progress.get("bandwidth", "")
+                    _ffmpeg_progress.update(
+                        percent=round(pct, 1),
+                        time=f"{mb:.1f}/{total_mb:.1f} MB",
+                        speed="",
+                        bandwidth=bw_str or prev_bw,
+                        active=True,
+                        bytes_done=downloaded,
+                        bytes_total=total,
+                    )
+
+                if sys.stderr.isatty():
+                    sys.stderr.write(
+                        f"\r{ep_label} - [{int(pct):3d}%] {mb:.1f}/{total_mb:.1f} MB  "
+                    )
+                    sys.stderr.flush()
 
         if sys.stderr.isatty():
             sys.stderr.write("\r" + " " * 80 + "\r")

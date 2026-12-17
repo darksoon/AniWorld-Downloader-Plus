@@ -23,5 +23,21 @@ window.addTranslations("de", {
   "queue.v2.failed_one": "1 Folge fehlgeschlagen",
   "queue.v2.failed_n": "{n} Folgen fehlgeschlagen",
   "queue.v2.ok_of": "{ok} von {total} geladen",
-  "queue.v2.failed": "Download fehlgeschlagen"
+  "queue.v2.failed": "Download fehlgeschlagen",
+  "queue.v2.left_s": "{s} s",
+  "queue.v2.left_ms": "{m} min {s} s",
+  "queue.v2.left_m": "{m} min",
+  "queue.v2.left_hm": "{h} h {m} min",
+  "queue.v2.eta": "noch ~{time}",
+  "queue.v2.eta_episode": "noch ~{time} für diese Folge",
+  "queue.v2.more": "Weitere Aktionen",
+  "queue.v2.more_for": "Weitere Aktionen für {title}",
+  "queue.v2.retry_all": "Ganzen Download wiederholen",
+  "queue.v2.show_errors": "Fehlerdetails anzeigen",
+  "queue.v2.open_series": "Serienseite öffnen",
+  "queue.v2.open_site": "Serienseite auf der Website öffnen",
+  "queue.v2.copy_link": "Serienlink kopieren",
+  "queue.v2.copied": "Link kopiert",
+  "queue.v2.size_hint": "Größe der Datei, die gerade geschrieben wird",
+  "queue.v2.copy_failed": "Link konnte nicht kopiert werden"
 });
