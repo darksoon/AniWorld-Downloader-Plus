@@ -95,13 +95,33 @@
 
 {# Only reachable from a queue row, so it lives with the queue rather than on
 every page in base.html. #}
+<link rel="stylesheet" href="{{ url_for('static', filename='mf/v3-captcha.css') }}?v={{ app_version }}" />
+<script src="{{ url_for('static', filename='i18n/captcha.de.js') }}?v={{ app_version }}"></script>
 <div class="overlay" id="captchaOverlay" data-close-on-backdrop>
-  <div class="modal modal-narrow">
+  <div class="modal cap-modal" role="dialog" aria-modal="true" aria-labelledby="captchaTitle">
     <button class="modal-close" data-close-modal aria-label="Close">&times;</button>
-    <h2 class="modal-title" data-i18n="captcha.title">Solve captcha</h2>
-    <p class="captcha-hint" data-i18n="captcha.hint">Click the image to interact with the browser.</p>
-    <div class="captcha-screen-wrap">
+    <div class="cap-head">
+      <span class="cap-shield" aria-hidden="true"><i class="fa-solid fa-shield-halved"></i></span>
+      <h2 class="modal-title cap-title" id="captchaTitle" data-i18n="captcha.needed">Captcha needed</h2>
+    </div>
+    <p class="captcha-hint cap-hint" data-i18n="captcha.v3.hint">
+      The site wants a short check before the download can go on. Click into the picture below to solve it in the
+      real browser.
+    </p>
+    <div class="captcha-screen-wrap cap-frame">
       <img id="captchaScreenshot" class="captcha-screen" alt="Captcha browser" draggable="false" />
+    </div>
+    <div class="cap-foot">
+      <span class="cap-clock" id="captchaClock" hidden>
+        <i class="fa-regular fa-clock" aria-hidden="true"></i>
+        <span id="captchaClockText"></span>
+      </span>
+      <div class="cap-actions">
+        <button type="button" class="btn btn-ghost" id="captchaSkip"
+          title="Close the viewer. If nobody solves it in time, the episode is parked and the queue goes on."
+          data-i18n-title="captcha.v3.skip_hint" data-i18n="captcha.v3.skip">Skip for now (park)</button>
+        <button type="button" class="btn btn-primary" id="captchaDone" data-i18n="captcha.v3.done">Done</button>
+      </div>
     </div>
   </div>
 </div>

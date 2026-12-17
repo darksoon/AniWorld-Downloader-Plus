@@ -401,7 +401,14 @@ def captcha_status(queue_id):
     session = _captcha_session(queue_id)
     if not session:
         return jsonify({"active": False})
-    return jsonify({"active": True, "done": session.done})
+    body = {"active": True, "done": session.done}
+    # Homelab: when the browser opened for this item, for the "open for" clock
+    from ...playwright.captcha import captcha_holder
+
+    holder = captcha_holder() or {}
+    if holder.get("queue_id") == queue_id and holder.get("since"):
+        body["since"] = holder["since"]
+    return jsonify(body)
 
 
 def captcha_click(queue_id):
