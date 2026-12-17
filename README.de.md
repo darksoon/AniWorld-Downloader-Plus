@@ -1,0 +1,59 @@
+<p align="center">
+  <img src=".github/assets/plus/hero.png" alt="AniWorld-Downloader Plus – Keep every season complete." width="100%">
+</p>
+
+# AniWorld-Downloader Plus (Deutsch)
+
+Du hast Anime und Serien auf deinem Server, und irgendwo hört eine Staffel bei
+Folge 9 auf, eine Datei hat keinen Ton, und die deutsche Synchro ist längst da,
+aber nie geladen worden. **Plus findet das und schließt die Lücken.**
+
+Plus ist ein selbst gehosteter Download-Manager für Anime, Serien und Filme von
+AniWorld, SerienStream und weiteren Seiten. Er gleicht jeden Titelordner auf der
+Platte mit den Folgenlisten online ab, zeigt, was fehlt, prüft die Dateien auf
+Schäden und arbeitet die Lücken in einer übersichtlichen Warteschlange ab.
+
+Plus ist ein Fork von [AniWorld-Downloader](https://github.com/phoenixthrush/AniWorld-Downloader)
+und übernimmt dessen Downloader, Seiten-Unterstützung und CLI. Alles Weitere
+kommt obendrauf. Was auch ins Original passt, geht dort als Pull Request hin.
+
+## Was Plus dazu bringt
+
+- **Vollständigkeits-Check:** jede Serie gegen AniWorld bzw. SerienStream, Folge
+  für Folge. Folgen, deren Synchro noch fehlt, zählen als „kommt noch“, nicht als
+  Lücke. Specials getrennt, einzelne Folgen dauerhaft ignorierbar, Zuordnung von
+  Hand, Doppelfolgen (`S01E01E02`) werden erkannt.
+- **Seite pro Titel:** Ring für die Vollständigkeit, Folgenleiste pro Staffel,
+  fehlende Folgen zum Anhaken und Laden, Dateizustand.
+- **Datei-Prüfung:** unlesbare, stumme, abgeschnittene und doppelte Dateien.
+  Kaputte Dateien werden neu geladen; die alte wird erst gelöscht, wenn die neue
+  sauber und mindestens so lang ist.
+- **Warteschlange:** gruppiert nach „lädt“, „wartet“, „braucht dich“, „fertig“.
+  Fehler mit Ursache und nächstem Schritt, Captcha-Folgen werden geparkt statt
+  abgebrochen, Pause, Zeitfenster („nur nachts“), automatische Pause bei
+  Drosselung, keine doppelten Aufträge, Platzprüfung vor jeder Folge.
+- **Verlauf und Statistik:** jede Folge mit Hoster, Sprache, Größe und Tempo,
+  Tage-Diagramm, Erfolgsquote pro Hoster.
+- **Optional Telegram:** Push, wenn ein Download auf ein Captcha wartet, mit
+  Direktlink zum Lösen.
+- **Am Handy:** eigene Navigationsleiste unten, nichts scrollt seitlich.
+- Oberfläche auf Deutsch und Englisch.
+
+## Schnellstart
+
+Mit **Python 3.11 oder neuer**:
+
+```bash
+python -m pip install -U "git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"
+aniworld -w
+```
+
+Dann [localhost:8080](http://localhost:8080) öffnen. Plus installiert sich als
+Paket `aniworld` und ersetzt damit das Original; Einstellungen in `~/.aniworld`
+bleiben erhalten. Docker, CLI und alle Einstellungen: siehe das
+[englische README](README.md).
+
+## Lizenz
+
+GPL-3.0-or-later. Enthält Code aus AniWorld-Downloader (MIT) und UI-Teile nach
+MediaForge (GPL-3.0-or-later), Details in [`NOTICE.md`](NOTICE.md).

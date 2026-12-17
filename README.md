@@ -1,12 +1,48 @@
+<p align="center">
+  <img src=".github/assets/plus/hero.png" alt="AniWorld-Downloader Plus – Keep every season complete." width="100%">
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-7c3aed"></a>
+  <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-a78bfa">
+  <img alt="Self-hosted" src="https://img.shields.io/badge/self--hosted-web%20UI-22c55e">
+  <a href="README.de.md"><img alt="Deutsch" src="https://img.shields.io/badge/README-Deutsch-9191b0"></a>
+</p>
+
 # AniWorld-Downloader Plus
 
-A download manager for anime, series and movies from AniWorld, SerienStream and
-other supported sites, with a web UI built around **keeping a library complete**.
+You have a shelf of anime and series on your server, and somewhere in there a
+season stops at episode 9, a file has no sound and a dub came out months ago
+that you never fetched. **Plus finds all of that and fixes it.**
 
-It started as a fork of [AniWorld-Downloader](https://github.com/phoenixthrush/AniWorld-Downloader)
-and keeps its downloader, site support and CLI. On top of that it adds the
-library tools below and a reworked web UI. Features that fit the original
-project are offered there as pull requests as well.
+It is a self-hosted download manager for anime, series and movies from AniWorld,
+SerienStream and other supported sites. It compares every title folder on your
+disk with the episode lists online, shows what is missing, checks your files
+for damage and keeps a calm, readable queue while it fills the gaps.
+
+Plus is a fork of [AniWorld-Downloader](https://github.com/phoenixthrush/AniWorld-Downloader)
+and keeps its downloader, site support and CLI. Everything below was added on
+top. Fixes that fit the original are offered there as pull requests too.
+
+## A look inside
+
+<table>
+  <tr>
+    <td width="50%"><img src=".github/assets/plus/library.png" alt="Library with status on every poster"><br><b>Library.</b> Every poster says where the title stands: complete, episodes missing, dub pending or broken files.</td>
+    <td width="50%"><img src=".github/assets/plus/series.png" alt="Series page with episode strip and file health"><br><b>One title, at a glance.</b> Season strip, what is missing, what waits for the German dub, which file is damaged — and one click to fetch it.</td>
+  </tr>
+  <tr>
+    <td><img src=".github/assets/plus/queue.png" alt="Download queue grouped by what needs doing"><br><b>Queue.</b> Grouped by what needs you: downloading, waiting, needs attention, done. Pause it or let it run only at night.</td>
+    <td><img src=".github/assets/plus/history.png" alt="History and statistics"><br><b>History.</b> What came in, from which host, how fast — and how much space HEVC saved you.</td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src=".github/assets/plus/mobile-library.png" alt="Library on a phone" width="24%">
+  <img src=".github/assets/plus/mobile-series.png" alt="Series page on a phone" width="24%">
+  <img src=".github/assets/plus/mobile-queue.png" alt="Queue on a phone" width="24%">
+</p>
+<p align="center"><sub>Built for the phone too: bottom navigation, nothing scrolls sideways. Screenshots show a demo library.</sub></p>
 
 ## What Plus adds
 
@@ -17,6 +53,8 @@ project are offered there as pull requests as well.
   is listed as waiting, not as missing.
 - Films and specials are counted apart, single episodes can be ignored for good.
 - Match a folder to a series by hand when the search guesses wrong.
+- A page per title: completeness ring, season strip, missing episodes and file
+  health in one place.
 - Double episodes (`S01E01E02`, `S01E01-E02`) count for every episode they hold.
 - Download the missing episodes of one title, of a picked set, or of everything
   at once (with a preview first), or copy the matching CLI command.
@@ -37,12 +75,16 @@ project are offered there as pull requests as well.
   episode.
 
 **History and statistics**
-- Every episode with host, language, size and duration; weekly totals and a
-  success rate per host.
+- Every episode with host, language, size, speed and duration.
+- Week, month, 30 days or all time: episodes per day, data, success rate per
+  host and the space saved by an external HEVC job.
 
 **Optional notifications**
 - Telegram push when a download waits on a captcha (with a direct link to solve
   it), configured through `ANIWORLD_TELEGRAM_ENV_FILE`.
+
+Settings changed in the web UI are saved to `~/.aniworld/.env` right away and survive a restart
+(`ANIWORLD_SETTINGS_SAVE=0` turns that off).
 
 ## Quick start
 
