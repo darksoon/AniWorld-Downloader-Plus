@@ -110,6 +110,44 @@ class Context:
         return EXIT_USAGE
 
 
+class Poller:
+    """Repeated reads (--watch, --wait) that survive a short outage.
+
+    A ServerUnreachable is retried with a growing pause and one line on
+    stderr; after `attempts` failures in a row it is raised as usual.
+    """
+
+    def __init__(self, out, attempts=5, first_delay=1.0, max_delay=30.0, sleep=None):
+        import time
+
+        self.out = out
+        self.attempts = attempts
+        self.first_delay = first_delay
+        self.max_delay = max_delay
+        self.sleep = sleep or time.sleep
+        self.failures = 0
+
+    def call(self, fetch):
+        while True:
+            try:
+                result = fetch()
+            except ServerUnreachable as exc:
+                self.failures += 1
+                if self.failures > self.attempts:
+                    raise
+                delay = min(self.max_delay, self.first_delay * 2 ** (self.failures - 1))
+                self.out.warn(
+                    f"Connection lost ({exc.reason or 'no answer'}), retrying in "
+                    f"{delay:g} s ({self.failures}/{self.attempts}) …"
+                )
+                self.sleep(delay)
+                continue
+            if self.failures:
+                self.failures = 0
+                self.out.info("Connection is back.")
+            return result
+
+
 class _Parser(argparse.ArgumentParser):
     """Exit 2 with a short message on usage errors, like argparse, but
     without printing the whole usage block for nested commands."""

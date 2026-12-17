@@ -238,15 +238,21 @@ def cmd_status(ctx):
 
 def _wait(ctx, timeout=None):
     """Poll the status until the run is over; returns the final state."""
+    from . import Poller
+
     out = ctx.out
     started = time.monotonic()
+    poller = Poller(out)
+
+    def poll():
+        return poller.call(lambda: fetch_state(ctx))
 
     def over_time():
         return timeout and time.monotonic() - started > timeout
 
     if not out.animate:
         while True:
-            state = fetch_state(ctx)
+            state = poll()
             if not state.get("running"):
                 return state
             if over_time():
@@ -264,7 +270,7 @@ def _wait(ctx, timeout=None):
         line.append(f"  {int(time.monotonic() - started)} s", style="faint")
         return line
 
-    state = fetch_state(ctx)
+    state = poll()
     with Live(
         frame(state), console=out.console, transient=True, auto_refresh=False
     ) as live:
@@ -272,7 +278,7 @@ def _wait(ctx, timeout=None):
             if over_time():
                 raise Abort("Still running, gave up waiting.", EXIT_PROBLEM)
             time.sleep(1)
-            state = fetch_state(ctx)
+            state = poll()
             live.update(frame(state), refresh=True)
     return state
 
