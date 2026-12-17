@@ -62,7 +62,7 @@ def main(argv) -> int:
         sys.stdout.flush()
     except BrokenPipeError:
         # The reader of a pipe left early (| head): not an error.
-        _silence_stdout()
+        _silence_stdout(sys.stdout)
     except (OSError, ValueError):
         pass
     return code

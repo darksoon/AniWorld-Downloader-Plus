@@ -355,7 +355,7 @@ class Output:
             width = 120
         if not self.unicode:
             file = _AsciiWriter(file)
-        return Console(
+        console = Console(
             file=file,
             theme=Theme(THEME),
             width=width,
@@ -368,6 +368,9 @@ class Output:
             record=self.record,
             legacy_windows=False,
         )
+        # rich exits 1 on a closed pipe; let the command decide (| head is fine)
+        console.on_broken_pipe = _raise_broken_pipe
+        return console
 
     @property
     def console(self):
@@ -636,6 +639,10 @@ class Output:
         if not answer:
             return default
         return answer in ("y", "yes", "j", "ja")
+
+
+def _raise_broken_pipe():
+    raise BrokenPipeError
 
 
 def _stdin_is_tty():

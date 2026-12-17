@@ -285,9 +285,11 @@ def urllib_transport(method, url, headers, body, timeout):
             raise ServerUnreachable(
                 origin, "TLS handshake failed, is it plain http://?"
             ) from exc
+        if isinstance(exc.reason, TimeoutError):
+            raise ServerUnreachable(origin, _timed_out(url)) from exc
         raise ServerUnreachable(origin, _reason(exc.reason)) from exc
     except TimeoutError as exc:
-        raise ServerUnreachable(origin, "timed out") from exc
+        raise ServerUnreachable(origin, _timed_out(url)) from exc
     except http.client.HTTPException as exc:
         raise ServerUnreachable(
             origin, f"not an HTTP answer ({type(exc).__name__})"
@@ -296,6 +298,12 @@ def urllib_transport(method, url, headers, body, timeout):
         raise ServerUnreachable(origin, _reason(exc)) from exc
     except ValueError as exc:
         raise ServerUnreachable(origin, _reason(exc)) from exc
+
+
+def _timed_out(url) -> str:
+    if urlsplit(url).scheme == "https":
+        return "timed out (if the server speaks plain HTTP, use http://)"
+    return "timed out"
 
 
 def _reason(reason) -> str:

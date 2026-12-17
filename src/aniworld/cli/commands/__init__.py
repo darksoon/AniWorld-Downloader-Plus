@@ -173,7 +173,7 @@ def _common_options(suppress: bool):
         "--plain",
         action="store_true",
         default=flag_default,
-        help="no colours or unicode (automatic when piped)",
+        help="no colours, ASCII only (colours are off when piped)",
     )
     group.add_argument(
         "--no-color",
@@ -308,7 +308,7 @@ def _call(handler, ctx, out) -> int:
         return 130
     except BrokenPipeError:
         # "aniworld config show | head -1": the reader is gone, that is fine.
-        _silence_stdout()
+        _silence_stdout(out.file)
         return EXIT_OK
     except ServerUnreachable as exc:
         server = redact(exc.server)
@@ -343,8 +343,10 @@ def _call(handler, ctx, out) -> int:
     return EXIT_OK if code is None else code
 
 
-def _silence_stdout():
+def _silence_stdout(stream=None):
     """Point stdout at devnull so the exit flush cannot raise again."""
+    if stream is not None and stream is not sys.stdout:
+        return
     try:
         devnull = os.open(os.devnull, os.O_WRONLY)
         os.dup2(devnull, sys.stdout.fileno())
