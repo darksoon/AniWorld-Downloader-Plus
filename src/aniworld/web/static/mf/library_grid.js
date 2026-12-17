@@ -62,7 +62,8 @@
 
   function reportRow(folder) {
     const loc = current();
-    return loc ? report.get(`${loc.label}|${folder}`) : null;
+    // the report names a language folder location "Label / folder"
+    return loc ? report.get(`${loc.where || loc.label}|${folder}`) : null;
   }
 
   // Zustand eines Titels für Filter und Markierung

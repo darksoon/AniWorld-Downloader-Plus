@@ -606,3 +606,12 @@ def test_api_deletes_exactly_the_named_file(client, episode_file):
     )
     assert response.get_json() == {"ok": True, "deleted": 1}
     assert good.is_file()
+
+
+def test_locations_name_themselves_like_the_completeness_report(monkeypatch, downloads):
+    """The grid joins report rows on this; with separation it is "Label / folder"."""
+    assert library.list_locations()["locations"][0]["where"] == "Default"
+    monkeypatch.setenv("ANIWORLD_LANG_SEPARATION", "1")
+    (downloads / "german-dub").mkdir()
+    [location] = library.list_locations()["locations"]
+    assert location["where"] == "Default / german-dub"

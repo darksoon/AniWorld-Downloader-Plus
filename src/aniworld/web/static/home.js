@@ -1001,7 +1001,7 @@
   // The poster endpoint wants the location's path id, the report row only
   // names the location by its label
   function libPoster(row) {
-    const loc = (libLocations || []).find((entry) => entry.label === row.where);
+    const loc = (libLocations || []).find((entry) => (entry.where || entry.label) === row.where);
     const params = new URLSearchParams();
     if (loc && loc.custom_path_id) params.set("path_id", loc.custom_path_id);
     if (loc && loc.lang_folder) params.set("lang_folder", loc.lang_folder);

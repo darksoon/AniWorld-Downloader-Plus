@@ -58,6 +58,8 @@ def list_locations():
             locations.append(
                 {
                     "label": label,
+                    # how the completeness report names this location
+                    "where": label,
                     "custom_path_id": path_id,
                     "lang_folder": None,
                     "path": str(root),
@@ -73,6 +75,7 @@ def list_locations():
             locations.append(
                 {
                     "label": label,
+                    "where": f"{label} / {folder}",
                     "custom_path_id": path_id,
                     "lang_folder": folder,
                     "path": str(base),
