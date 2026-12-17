@@ -22,11 +22,6 @@ def register(bp):
     bp.add_url_rule("/settings/env", view_func=export_env)
     bp.add_url_rule("/settings/path-preview", view_func=path_preview)
     bp.add_url_rule("/settings/disk-space", view_func=disk_space)
-    # Admin only like the rest of the settings. Added here, before the app
-    # wraps its endpoints, so the list in views/__init__.py stays as it is.
-    from . import ADMIN_ENDPOINTS
-
-    ADMIN_ENDPOINTS.add("api.disk_space")
     bp.add_url_rule("/custom-css", view_func=get_custom_css)
     bp.add_url_rule("/custom-css", view_func=update_custom_css, methods=["PUT"])
     bp.add_url_rule("/custom-shader", view_func=get_custom_shader)

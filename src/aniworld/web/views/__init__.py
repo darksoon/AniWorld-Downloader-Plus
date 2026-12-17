@@ -27,6 +27,7 @@ ADMIN_ENDPOINTS = {
     "api.preview_schedule",
     "api.export_env",
     "api.path_preview",
+    "api.disk_space",
     "api.get_custom_css",
     "api.update_custom_css",
     "api.get_custom_shader",
