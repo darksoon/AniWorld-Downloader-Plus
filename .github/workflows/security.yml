@@ -1,0 +1,43 @@
+name: Security
+
+# Known vulnerabilities in the Python dependencies (pip-audit) and risky
+# patterns in our own code (bandit). Runs on changes and once a week, so a
+# new advisory shows up even when nothing was pushed.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pip-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip pip-audit
+          pip install .
+      - name: Audit installed dependencies
+        run: pip-audit --progress-spinner off --desc
+
+  bandit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Bandit (high severity, medium confidence and up)
+        run: |
+          python -m pip install bandit
+          bandit -r src -lll -ii -q
