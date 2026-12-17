@@ -8,7 +8,7 @@ from flask import Flask, jsonify, redirect, request, url_for
 from flask_wtf.csrf import CSRFProtect
 
 from ..logger import get_logger
-from . import apikeys, autosync, db, settings_store, theming, worker
+from . import apikeys, autosync, db, hostcheck, settings_store, theming, worker
 from .version import get_version
 from .views import ADMIN_ENDPOINTS, register_blueprints
 
@@ -145,6 +145,8 @@ def create_app(auth_enabled=False, sso_enabled=False, force_sso=False):
 
     version = get_version()
     base_url = _apply_base_url(app)
+    # Outermost, so it sees the Host header before the base URL rewrites it
+    app.wsgi_app = hostcheck.wrap(app.wsgi_app)
 
     db.init_db()
 
