@@ -3,6 +3,7 @@ import curses.ascii
 import json
 import os
 import sys
+from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 from typing import ClassVar
@@ -10,8 +11,17 @@ from typing import ClassVar
 import npyscreen
 
 from .config import INVERSE_LANG_KEY_MAP, LANG_LABELS, VERSION, logger
+from .constants import EXIT_FAILURE
+from .errors import CliError
 from .models.common.paths import resolve_download_path
 from .providers import normalize_url, resolve_provider
+
+
+class MenuError(CliError):
+    """The series cannot be shown in the menu (e.g. it has no episodes)."""
+
+    def __init__(self, message, hint=None):
+        super().__init__(message, EXIT_FAILURE, hint)
 
 
 def _extract_menu_languages(provider_name: str, provider_data: dict) -> list[str]:
@@ -89,6 +99,84 @@ def _selected_episode_urls(
     return [episode_urls[index] for index in (selected_indices or [])]
 
 
+def _provider_data_dict(episode) -> dict:
+    data = episode.provider_data
+    return data._data if hasattr(data, "_data") else data
+
+
+@dataclass
+class MenuData:
+    """Everything the menu shows, loaded before curses takes the terminal."""
+
+    provider_name: str
+    series_title: str = ""
+    episode_urls: list = field(default_factory=list)
+    episode_labels: list = field(default_factory=list)
+    languages: list = field(default_factory=list)
+    providers: list = field(default_factory=list)
+
+
+def load_menu_data(url: str, provider_meta=None) -> MenuData:
+    """Read seasons, episodes, languages and hosters of a series.
+
+    Languages and hosters are collected from the first episode of every
+    season, not only the very first episode, so a dub that starts in season 2
+    can still be chosen. A series without episodes raises MenuError instead of
+    an IndexError inside curses.
+    """
+    provider_meta = provider_meta or resolve_provider(url)
+    series = provider_meta.series_cls(url)
+    data = MenuData(
+        provider_name=provider_meta.name,
+        series_title=getattr(series, "title", None)
+        or getattr(series, "title_cleaned", ""),
+    )
+
+    seasons = list(getattr(series, "seasons", None) or [])
+    first_episodes = []
+    for season in seasons:
+        episodes = list(getattr(season, "episodes", None) or [])
+        if episodes:
+            first_episodes.append(episodes[0])
+        for episode in episodes:
+            data.episode_urls.append(episode.url)
+            data.episode_labels.append(
+                _format_menu_episode_label(data.series_title, season, episode)
+            )
+
+    if not data.episode_urls:
+        raise MenuError(
+            f"No episodes found for {url}",
+            hint="The site may have changed or the title has no released episodes.",
+        )
+
+    for episode in first_episodes:
+        try:
+            provider_data = _provider_data_dict(episode)
+        except Exception as exc:
+            logger.debug("No hoster data for %s: %s", episode.url, exc)
+            continue
+        for label in _extract_menu_languages(data.provider_name, provider_data):
+            if label not in data.languages:
+                data.languages.append(label)
+        for name in _extract_menu_providers(provider_data):
+            if name not in data.providers:
+                data.providers.append(name)
+    data.providers.sort()
+
+    if not data.languages:
+        # Fallback to something sensible so the UI stays usable.
+        # The episode model will validate on use.
+        data.languages = [os.getenv("ANIWORLD_LANGUAGE", "German Dub")]
+    if not data.providers:
+        data.providers = [os.getenv("ANIWORLD_PROVIDER", "VOE")]
+    return data
+
+
+def _preselected_index(values, wanted):
+    return [values.index(wanted)] if wanted in values else [0]
+
+
 # ============================================================
 # Patch: Fix for Python 3.14+ buffer overflow in npyscreen
 # ============================================================
@@ -141,10 +229,18 @@ class CustomTheme(npyscreen.ThemeManager):
 # Base Form with Quit Handlers
 # ============================================================
 class QuitForm(npyscreen.Form):
+    """Form where q and Ctrl-C cancel instead of confirming the selection."""
+
+    cancelled = False
+
     def set_up_handlers(self):
         super().set_up_handlers()
-        self.add_handlers({curses.ascii.ETX: self.exit_editing})
-        self.add_handlers({ord("q"): self.exit_editing})
+        self.add_handlers({curses.ascii.ETX: self.cancel_editing})
+        self.add_handlers({ord("q"): self.cancel_editing})
+
+    def cancel_editing(self, *_args):
+        self.cancelled = True
+        self.exit_editing()
 
 
 # ============================================================
@@ -159,9 +255,19 @@ class Action(Enum):
 # ============================================================
 # TODO: auto rescale on terminal size change
 class MenuApp(npyscreen.NPSApp):
-    def __init__(self, url: str = ""):
+    def __init__(
+        self,
+        url: str = "",
+        data: MenuData | None = None,
+        default_action: str | None = None,
+        aniskip: bool = False,
+    ):
         super().__init__()
         self.url = normalize_url(url)
+        self.data = data
+        self.default_action = default_action
+        self.aniskip_default = aniskip
+        self.result = None
         self._episodes_widget = None
 
     def _calculate_layout(self, languages_count, providers_count):
@@ -186,65 +292,30 @@ class MenuApp(npyscreen.NPSApp):
 
     def main(self):
         npyscreen.setTheme(CustomTheme)
-        F = QuitForm(name=f"AniWorld-Downloader v.{VERSION}")
-
-        # ============================================================
-        # Get Values for series
-        # ============================================================
-
-        # Load series
-        provider_meta = resolve_provider(self.url)
-        series = provider_meta.series_cls(self.url)
-
-        languages = []
-        providers = []
-        episode_urls = []
-        episode_labels = []
-
-        # Only use the first season and first episode for language/provider info
-        first_season = series.seasons[0]
-        first_episode = first_season.episodes[0]
-        series_title = getattr(series, "title", None) or getattr(
-            series, "title_cleaned", ""
+        F = QuitForm(
+            name=f"AniWorld-Downloader v.{VERSION}  (q / Ctrl-C: cancel, OK: start)"
         )
 
-        # All episode URLs
-        for season in series.seasons:
-            for episode in season.episodes:
-                episode_urls.append(episode.url)
-                episode_labels.append(
-                    _format_menu_episode_label(series_title, season, episode)
-                )
-
-        # Extract language/provider options from provider_data
-        provider_data_dict = (
-            first_episode.provider_data._data
-            if hasattr(first_episode.provider_data, "_data")
-            else first_episode.provider_data
-        )
-
-        languages = _extract_menu_languages(provider_meta.name, provider_data_dict)
-        providers = _extract_menu_providers(provider_data_dict)
-
-        if not languages:
-            # Fallback to something sensible so the UI stays usable.
-            # The episode model will validate on use.
-            languages = [os.getenv("ANIWORLD_LANGUAGE", "German Dub")]
-
-        if not providers:
-            providers = [os.getenv("ANIWORLD_PROVIDER", "VOE")]
+        data = self.data or load_menu_data(self.url)
+        languages = data.languages
+        providers = data.providers
+        episode_urls = data.episode_urls
+        episode_labels = data.episode_labels
 
         # Track vertical position
         y = 2  # leave space for form title
 
         # --- Action ---
+        action_values = (
+            [Action.DOWNLOAD.value]
+            if os.getenv("ANIWORLD_MENU_DOWNLOAD_ONLY") == "1"
+            else [Action.DOWNLOAD.value, Action.WATCH.value, Action.SYNCPLAY.value]
+        )
         action = F.add(
             npyscreen.TitleSelectOne,
             name="Action",
-            values=[Action.DOWNLOAD.value]
-            if os.getenv("ANIWORLD_MENU_DOWNLOAD_ONLY") == "1"
-            else [Action.DOWNLOAD.value, Action.WATCH.value, Action.SYNCPLAY.value],
-            value=[0],
+            values=action_values,
+            value=_preselected_index(action_values, self.default_action),
             max_height=3,
             rely=y,
             scroll_exit=True,
@@ -264,6 +335,7 @@ class MenuApp(npyscreen.NPSApp):
             npyscreen.TitleMultiSelect,
             name="Aniskip",
             values=["Enabled"],
+            value=[0] if self.aniskip_default else [],
             max_height=2,
             rely=y + 4,
             scroll_exit=True,
@@ -295,11 +367,7 @@ class MenuApp(npyscreen.NPSApp):
             npyscreen.TitleSelectOne,
             name="Language",
             values=languages,
-            value=(
-                os.getenv("ANIWORLD_LANGUAGE") in languages
-                and [languages.index(os.getenv("ANIWORLD_LANGUAGE"))]
-                or [0]
-            ),
+            value=_preselected_index(languages, os.getenv("ANIWORLD_LANGUAGE")),
             max_height=max(2, len(languages)),
             rely=y + 6,
             scroll_exit=True,
@@ -310,11 +378,7 @@ class MenuApp(npyscreen.NPSApp):
             npyscreen.TitleSelectOne,
             name="Provider",
             values=providers,
-            value=(
-                os.getenv("ANIWORLD_PROVIDER") in providers
-                and [providers.index(os.getenv("ANIWORLD_PROVIDER"))]
-                or [0]
-            ),
+            value=_preselected_index(providers, os.getenv("ANIWORLD_PROVIDER")),
             max_height=max(2, len(providers)),
             rely=y + 6 + max(2, len(languages)) + 1,
             scroll_exit=True,
@@ -371,6 +435,10 @@ class MenuApp(npyscreen.NPSApp):
         # --- Edit the form ---
         F.edit()
 
+        if getattr(F, "cancelled", False) is True:
+            self.result = None
+            return
+
         # --- After editing, get all selected values ---
         selected_action = (
             action.get_selected_objects()[0] if action.get_selected_objects() else None
@@ -405,20 +473,43 @@ class MenuApp(npyscreen.NPSApp):
 # ============================================================
 # Entry Point
 # ============================================================
-def app(url):
+def _ensure_usable_locale():
+    """npyscreen calls setlocale(LC_ALL, ""), which fails when LANG names a
+    locale that is not installed (common in containers). Fall back to C.UTF-8
+    instead of crashing with "unsupported locale setting"."""
+    import locale
+
     try:
-        app_instance = MenuApp(url)
+        locale.setlocale(locale.LC_ALL, "")
+    except locale.Error:
+        os.environ["LC_ALL"] = "C.UTF-8"
+        logger.debug("Locale %r unavailable, using C.UTF-8", os.getenv("LANG"))
+
+
+def app(url, default_action=None, aniskip=None):
+    """Show the menu for a series; returns the selection, or None if cancelled.
+
+    The series is loaded before curses starts, so network errors and series
+    without episodes are reported as normal messages (MenuError).
+    """
+    if aniskip is None:
+        aniskip = os.getenv("ANIWORLD_ANISKIP") == "1"
+    data = load_menu_data(normalize_url(url))
+    _ensure_usable_locale()
+    try:
+        app_instance = MenuApp(
+            url, data=data, default_action=default_action, aniskip=aniskip
+        )
         app_instance.run()
-
-        # Prepare a copy of result for logging, convert Path to string
-        log_result = dict(app_instance.result)
-        if isinstance(log_result.get("path"), Path):
-            log_result["path"] = str(log_result["path"])
-
-        logger.debug("Menu Selection Output\n" + json.dumps(log_result, indent=4))
-
-        # Return the result to the caller
-        return app_instance.result
-
     except KeyboardInterrupt:
         return None
+
+    if app_instance.result is None:
+        return None
+
+    # Prepare a copy of result for logging, convert Path to string
+    log_result = dict(app_instance.result)
+    if isinstance(log_result.get("path"), Path):
+        log_result["path"] = str(log_result["path"])
+    logger.debug("Menu Selection Output\n" + json.dumps(log_result, indent=4))
+    return app_instance.result

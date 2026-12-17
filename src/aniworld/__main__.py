@@ -42,11 +42,57 @@
 
 import sys
 
-from .entry import aniworld
+from .cli import find_command
+
+_HELP_FLAGS = ("-h", "--help")
 
 
-def main():
+def _classic():
+    from .entry import aniworld
+
     return aniworld()
+
+
+def _classic_help():
+    """Classic usage plus the new commands, for --help and `aniworld help`."""
+    from .ascii.logo import color_enabled, print_banner
+    from .cli.helptext import print_overview
+
+    if color_enabled():
+        from .cli.versioninfo import local_version
+
+        print_banner(local_version() or None)
+        print()
+    sys.argv[1:] = ["--help"]
+    try:
+        code = _classic()
+    except SystemExit as exc:
+        code = exc.code
+    if code not in (0, None):
+        return code
+    print_overview()
+    return 0
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+
+    # `aniworld help` and `aniworld help queue`
+    if argv[:1] == ["help"]:
+        if len(argv) > 1 and find_command(argv[1:2]) == 0:
+            argv = [argv[1], "--help"]
+        else:
+            return _classic_help()
+
+    index = find_command(argv)
+    if index is not None:
+        from .cli import main as cli_main
+
+        return cli_main(argv)
+
+    if argv and all(word in _HELP_FLAGS for word in argv):
+        return _classic_help()
+    return _classic()
 
 
 if __name__ == "__main__":

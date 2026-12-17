@@ -1,6 +1,9 @@
 import os
 import re
 import shutil
+import tempfile
+import threading
+from contextlib import contextmanager
 from io import StringIO
 from pathlib import Path
 
@@ -10,6 +13,134 @@ from dotenv import dotenv_values, load_dotenv
 ENV_LINE_RE = re.compile(r"^[ \t]*(?:export[ \t]+)?([^#\n=]+?)=(.*)$")
 ENV_TEMPLATE_PATH = Path(__file__).resolve().with_name(".env.example")
 CA_BUNDLE_ENV_VARS = ("REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "SSL_CERT_FILE")
+# Old setting names that merge_env migrates and then drops.
+LEGACY_ENV_KEYS = {"MANGAFIRE_FORMAT": "ANIWORLD_MANGAFIRE_FORMAT"}
+UNKNOWN_KEYS_HEADER = "# Settings not in the template, kept as they were"
+
+_thread_locks = {}
+_thread_locks_guard = threading.Lock()
+
+
+def _thread_lock(path: Path):
+    key = os.path.normcase(os.path.abspath(path))
+    with _thread_locks_guard:
+        return _thread_locks.setdefault(key, threading.RLock())
+
+
+@contextmanager
+def env_file_lock(env_path: Path):
+    """Serialise read-modify-write cycles on one .env file.
+
+    Threads of this process wait on a lock per file, other processes (the web
+    UI, a CLI run started next to it) on an OS lock of the sidecar file
+    ``.env.lock``. On systems without fcntl/msvcrt only the thread lock is
+    used.
+    """
+    env_path = Path(env_path)
+    lock_path = env_path.with_name(env_path.name + ".lock")
+    with _thread_lock(env_path):
+        handle = None
+        try:
+            env_path.parent.mkdir(parents=True, exist_ok=True)
+            handle = open(lock_path, "a+b")  # noqa: SIM115 (closed below)
+        except OSError:
+            handle = None
+        if handle is None:
+            yield
+            return
+        try:
+            _os_lock(handle)
+            try:
+                yield
+            finally:
+                _os_unlock(handle)
+        finally:
+            handle.close()
+
+
+def _os_lock(handle):
+    try:
+        import fcntl
+    except ImportError:
+        fcntl = None
+    if fcntl is not None:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        return
+    try:
+        import msvcrt
+    except ImportError:
+        return
+    handle.seek(0)
+    while True:
+        try:
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+            return
+        except OSError:
+            # LK_LOCK gives up after ~10 seconds; keep waiting.
+            continue
+
+
+def _os_unlock(handle):
+    try:
+        import fcntl
+    except ImportError:
+        fcntl = None
+    if fcntl is not None:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        return
+    try:
+        import msvcrt
+    except ImportError:
+        return
+    handle.seek(0)
+    try:
+        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+    except OSError:
+        pass
+
+
+def _write_env_text(env_path: Path, text: str) -> bool:
+    """Atomically replace the file with ``text``; skip when nothing changes.
+
+    Returns True when the file was written. The new file is private (0600):
+    it holds tokens and passwords.
+    """
+    data = text.encode("utf-8")
+    if env_path.is_symlink():
+        # Replace the file the link points to, not the link itself.
+        env_path = env_path.resolve()
+    try:
+        if env_path.read_bytes() == data:
+            return False
+    except OSError:
+        pass
+    try:
+        owner = env_path.stat()
+    except OSError:
+        owner = None
+    env_path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{env_path.name}.", suffix=".tmp", dir=env_path.parent
+    )
+    try:
+        with os.fdopen(fd, "wb") as tmp:
+            tmp.write(data)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        try:
+            os.chmod(tmp_name, 0o600)
+            if owner is not None and hasattr(os, "chown"):
+                os.chown(tmp_name, owner.st_uid, owner.st_gid)
+        except OSError:
+            pass
+        os.replace(tmp_name, env_path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+    return True
 
 
 def _read_env_file(path: Path) -> str:
@@ -66,31 +197,47 @@ def initialize_app_env(example_path: Path, default_dir: Path) -> Path:
 
 
 def merge_env(example_path: Path, env_path: Path):
+    """Bring the .env up to date with the template and load it.
+
+    Template order and comments win; the user's values are kept, and keys the
+    template does not know are kept at the end. The file is only rewritten
+    when that changes its content.
+    """
     example_path = Path(example_path).expanduser()
     env_path = Path(env_path).expanduser()
-    env_path.parent.mkdir(parents=True, exist_ok=True)
     if not example_path.exists():
         if env_path.exists():
             load_dotenv(stream=StringIO(_read_env_file(env_path)))
         return
 
-    example_lines = example_path.read_text(encoding="utf-8").splitlines()
-
-    # Load existing values from old env
-    existing_values = {}
-    if env_path.exists():
-        for line in _read_env_file(env_path).splitlines():
-            m = ENV_LINE_RE.match(line)
-            if m:
-                existing_values[m.group(1).strip()] = m.group(2).strip()
-
-    # Preserve existing MangaFire preferences when upgrading the setting name.
-    if "MANGAFIRE_FORMAT" in existing_values:
-        existing_values.setdefault(
-            "ANIWORLD_MANGAFIRE_FORMAT", existing_values["MANGAFIRE_FORMAT"]
+    with env_file_lock(env_path):
+        current = _read_env_file(env_path) if env_path.exists() else None
+        merged = _merged_env_text(
+            example_path.read_text(encoding="utf-8"), current or ""
         )
+        _write_env_text(env_path, merged)
+
+    # Load the merged env file
+    load_dotenv(stream=StringIO(merged))
+
+
+def _merged_env_text(example_text: str, current_text: str) -> str:
+    example_lines = example_text.splitlines()
+
+    # Load existing values from old env, in file order (last one wins)
+    existing_values = {}
+    for line in current_text.splitlines():
+        m = ENV_LINE_RE.match(line)
+        if m:
+            existing_values[m.group(1).strip()] = m.group(2).strip()
+
+    # Preserve existing preferences when upgrading a setting name.
+    for old_key, new_key in LEGACY_ENV_KEYS.items():
+        if old_key in existing_values:
+            existing_values.setdefault(new_key, existing_values[old_key])
 
     merged_lines = []
+    template_keys = set()
     for line in example_lines:
         m = ENV_LINE_RE.match(line)
         if not m:
@@ -99,6 +246,7 @@ def merge_env(example_path: Path, env_path: Path):
             continue
 
         key = m.group(1).strip()
+        template_keys.add(key)
         default_value = m.group(2)
 
         # replace value if user has one
@@ -107,17 +255,20 @@ def merge_env(example_path: Path, env_path: Path):
         else:
             merged_lines.append(f"{key}={default_value}")
 
-    # These client settings are outside the AniWorld template but must survive
-    # merging, so they can be loaded before certificate defaults are applied.
-    for key in CA_BUNDLE_ENV_VARS:
-        if key in existing_values:
+    # Keys outside the template (CA bundle paths, settings of newer or older
+    # versions, the user's own additions) must survive the merge.
+    unknown = [
+        key
+        for key in existing_values
+        if key not in template_keys and key not in LEGACY_ENV_KEYS
+    ]
+    if unknown:
+        merged_lines.append("")
+        merged_lines.append(UNKNOWN_KEYS_HEADER)
+        for key in unknown:
             merged_lines.append(f"{key}={existing_values[key]}")
 
-    env_path.parent.mkdir(parents=True, exist_ok=True)
-    env_path.write_text("\n".join(merged_lines) + "\n", encoding="utf-8")
-
-    # Load the merged env file
-    load_dotenv(env_path)
+    return "\n".join(merged_lines) + "\n"
 
 
 def quote_env_value(value: str) -> str:
@@ -138,26 +289,26 @@ def persist_env_values(env_path: Path, updates: dict):
 
     Only the given keys are touched: existing lines (comments, other keys,
     formatting) are kept as-is, matching keys are rewritten in place, and any
-    missing keys are appended at the end. Used to persist settings that must
-    survive a restart (e.g. the Discord bot config) while every other web-UI
-    setting stays session-only.
+    missing keys are appended at the end. The update runs under the same file
+    lock as merge_env and replaces the file atomically, so a web UI save and
+    a CLI start at the same moment cannot lose each other's changes.
     """
     env_path = Path(env_path).expanduser()
-    env_path.parent.mkdir(parents=True, exist_ok=True)
-    lines = _read_env_file(env_path).splitlines() if env_path.exists() else []
+    with env_file_lock(env_path):
+        lines = _read_env_file(env_path).splitlines() if env_path.exists() else []
 
-    remaining = dict(updates)
-    out = []
-    for line in lines:
-        m = ENV_LINE_RE.match(line)
-        key = m.group(1).strip() if m else None
-        if key in updates:
-            out.append(f"{key}={updates[key]}")
-            remaining.pop(key, None)
-        else:
-            out.append(line)
+        remaining = dict(updates)
+        out = []
+        for line in lines:
+            m = ENV_LINE_RE.match(line)
+            key = m.group(1).strip() if m else None
+            if key in updates:
+                out.append(f"{key}={updates[key]}")
+                remaining.pop(key, None)
+            else:
+                out.append(line)
 
-    for key, value in remaining.items():
-        out.append(f"{key}={value}")
+        for key, value in remaining.items():
+            out.append(f"{key}={value}")
 
-    env_path.write_text("\n".join(out) + "\n", encoding="utf-8")
+        return _write_env_text(env_path, "\n".join(out) + "\n")

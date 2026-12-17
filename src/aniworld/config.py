@@ -3,69 +3,29 @@ import os
 import random
 import re
 from enum import Enum
-from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from urllib.error import URLError
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
 
 import certifi
 from niquests import Session
-from packaging.version import parse as parse_version
 
+# Re-exported: these used to be defined here and are imported from config.
+from .appinfo import PROJECT_REPO, VERSION  # noqa: F401
+from .constants import ACTION_METHODS, LANG_LABELS, SUPPORTED_PROVIDERS  # noqa: F401
 from .env import (
     CA_BUNDLE_ENV_VARS,
     ENV_TEMPLATE_PATH,
     initialize_app_env,
     resolve_env_directory,
 )
-from .logger import get_logger
-
-VERSION = None
-# Where releases of this build are published (the update check asks there)
-PROJECT_REPO = "darksoon/AniWorld-Downloader-Plus"
-
-try:
-    VERSION = version("aniworld")
-except PackageNotFoundError:
-    VERSION = None
-
-
-def get_latest_version():
-    """Fetch the newest released version of this build from GitHub."""
-    try:
-        logger.debug("Checking latest release on GitHub...")
-        request = Request(
-            f"https://api.github.com/repos/{PROJECT_REPO}/releases/latest",
-            headers={"User-Agent": DEFAULT_USER_AGENT},
-        )
-        with urlopen(request, timeout=5) as response:
-            payload = json.load(response)
-        latest_version = str(payload["tag_name"]).lstrip("v").lstrip(".")
-        logger.debug(f"Latest release is {latest_version}")
-        return latest_version or None
-    except (URLError, TimeoutError, OSError, ValueError, KeyError) as exc:
-        logger.debug(f"Could not fetch the latest release: {exc}")
-        return None
-
-
-def is_newest_version() -> bool:
-    """Checks if the installed version is the newest released one."""
-    if not VERSION:
-        return False
-
-    latest_version = get_latest_version()
-    if not latest_version:
-        return False
-
-    return parse_version(VERSION) >= parse_version(latest_version)
-
+from .logger import get_logger, set_log_directory
 
 # Resolve the app directory and load its .env file whenever config is imported.
 ANIWORLD_CONFIG_DIR = initialize_app_env(
     ENV_TEMPLATE_PATH,
     Path.home() / ".aniworld",
 )
+set_log_directory(ANIWORLD_CONFIG_DIR)
 
 for key in CA_BUNDLE_ENV_VARS:
     value = os.environ.get(key)
@@ -103,12 +63,6 @@ VIDEO_CODEC_MAP = {
     "h264_qsv": "h264_qsv",
     "hevc_qsv": "hevc_qsv",
     "av1_qsv": "av1_qsv",
-}
-
-ACTION_METHODS = {
-    "Download": "download",
-    "Watch": "watch",
-    "Syncplay": "syncplay",
 }
 
 
@@ -169,14 +123,6 @@ def new_http_session(headers):
     return session
 
 
-# TODO:
-# This is so fucking annoying because using GLOBAL_SESSION anywhere in the
-# codebase ends up importing basically every module, so even a simple fetch
-# takes 20–30 seconds just to start...
-#
-# I already made a lazy-loading wrapper that defers all the __init__.py imports
-# in another branch, but for now I just have to sit through the import time
-# every run, even though the actual fetch only takes about a second
 GLOBAL_SESSION = new_http_session(
     {
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -192,27 +138,11 @@ GLOBAL_SESSION = new_http_session(
 )
 
 logger.debug("Config initialized successfully")
-logger.debug(
-    "If this shit seems to hang, just wait. It's currently loading all modules, which can take up to ~30 seconds, but only once per startup. This is being worked on and won't take nearly as long in the future."
-)
+
 
 # -----------------------------
 # Provider Stuff
 # -----------------------------
-SUPPORTED_PROVIDERS = (
-    "VOE",
-    "MegaKino",
-    "Vidmoly",
-    "Vidoza",
-    "Doodstream",
-    "Filemoon",
-    "Gupload",
-    "MoflixClick",
-    "Vidara",
-    "Vixeo",
-)
-
-
 def parse_provider_order(value, allowed_providers=None):
     allowed = tuple(dict.fromkeys(allowed_providers or SUPPORTED_PROVIDERS))
     if not allowed:
@@ -307,32 +237,8 @@ PROVIDER_HEADERS_D = {
     "Vixeo": {"Referer": "https://vixstream.app/"},
 }
 
-PROVIDER_HEADERS_W = {
-    "Vidmoly": {"Referer": "https://vidmoly.biz"},
-    # Doodstream signs the direct link against the requesting client, so the
-    # download must reuse the same User-Agent the extractor sent.
-    "Doodstream": {
-        "User-Agent": DEFAULT_USER_AGENT,
-        "Referer": "https://dood.li/",
-    },
-    "VOE": {
-        "User-Agent": DEFAULT_USER_AGENT,
-        "Accept": "*/*",
-        "Accept-Language": "en-US,en;q=0.5",
-        "Accept-Encoding": "gzip, deflate",
-        "Connection": "keep-alive",
-        "Referer": "https://voe.sx/",
-        "Origin": "https://voe.sx",
-    },
-    "Filemoon": {"User-Agent": DEFAULT_USER_AGENT, "Referer": "https://filemoon.to"},
-    "Gupload": {"Referer": "https://gupload.xyz/", "Accept-Encoding": "identity"},
-    "MoflixClick": {
-        "Referer": "https://moflix-stream.click/",
-        "Accept-Encoding": "identity",
-    },
-    "Vidara": {"Referer": "https://vidara.to/"},
-    "Vixeo": {"Referer": "https://vixstream.app/"},
-}
+# Downloads and playback send the same headers.
+PROVIDER_HEADERS_W = PROVIDER_HEADERS_D
 
 
 # -----------------------------
@@ -383,13 +289,6 @@ LANG_KEY_MAP = {
     "2": (Audio.JAPANESE, Subtitles.ENGLISH),  # English Sub
     "3": (Audio.JAPANESE, Subtitles.GERMAN),  # German Sub
     "4": (Audio.ENGLISH, Subtitles.NONE),  # English Dub
-}
-
-LANG_LABELS = {
-    "1": "German Dub",
-    "2": "English Sub",
-    "3": "German Sub",
-    "4": "English Dub",
 }
 
 LANG_CODE_MAP = {
