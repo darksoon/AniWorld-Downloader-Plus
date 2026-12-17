@@ -8,6 +8,7 @@ from .. import completeness, history, notify_prefs
 def register(bp):
     bp.add_url_rule("/history", view_func=history_list)
     bp.add_url_rule("/history/stats", view_func=history_stats)
+    bp.add_url_rule("/history/range", view_func=history_range)
     bp.add_url_rule("/history/episode", view_func=history_episode)
     bp.add_url_rule(
         "/library/notify", view_func=library_notify_toggle, methods=["POST"]
@@ -21,15 +22,55 @@ def history_list():
         offset = int(args.get("offset", 0))
     except ValueError:
         return jsonify({"error": "limit/offset must be numbers"}), 400
-    return jsonify(
-        history.recent(
-            limit=limit,
-            offset=offset,
-            search=args.get("search", "").strip()[:100],
-            status=args.get("status", "").strip(),
-            series_url=args.get("series_url", "").strip(),
-        )
+    data = history.recent(
+        limit=limit,
+        offset=offset,
+        search=args.get("search", "").strip()[:100],
+        status=args.get("status", "").strip(),
+        series_url=args.get("series_url", "").strip(),
     )
+    _add_posters(data["items"])
+    return jsonify(data)
+
+
+def _add_posters(items):
+    """Homelab: the library poster URL of each row's title folder, if any."""
+    from .. import paths
+    from ..settings_store import library_enabled
+
+    if not items or not library_enabled():
+        return
+    try:
+        roots = paths.download_roots()
+        separated = paths.lang_separation_enabled()
+    except Exception:  # pragma: no cover - a poster must never break the list
+        return
+    by_series = None
+    for row in items:
+        query = history.poster_query(
+            row.get("path"), roots, separated, paths.ALL_LANG_FOLDERS
+        )
+        if not query and row.get("series_url"):
+            if by_series is None:
+                by_series = _report_posters(roots, separated)
+            query = by_series.get(str(row["series_url"]).rstrip("/"))
+        row["poster_url"] = f"/api/library/poster?{query}" if query else None
+
+
+def _report_posters(roots, separated):
+    from .. import completeness, paths
+
+    try:
+        report = completeness.state().get("report") or {}
+    except Exception:  # pragma: no cover - best effort
+        return {}
+    return history.series_poster_queries(
+        report.get("results"), roots, separated, paths.ALL_LANG_FOLDERS
+    )
+
+
+def history_range():
+    return jsonify(history.range_stats(request.args.get("range", "week").strip()))
 
 
 def history_stats():

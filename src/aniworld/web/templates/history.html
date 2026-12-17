@@ -2,33 +2,87 @@
 
 {% block title %}History - AniWorld Downloader{% endblock %}
 
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='mf/v2-history.css') }}?v={{ app_version }}" />
+<script src="{{ url_for('static', filename='i18n/history.de.js') }}?v={{ app_version }}"></script>
+{% endblock %}
+
 {% block content %}
 {# Homelab: download history and statistics #}
-<div class="container container-narrow">
-  <div class="page-head">
-    <h1 data-i18n="history.title">History</h1>
-  </div>
-
-  <section class="card">
-    <h2 data-i18n="history.stats_title">Statistics</h2>
-    <div class="sync-stats" id="histTotals">
-      <div><div class="ip-label" data-i18n="history.week">This week</div><div class="sync-value" id="statWeek">-</div></div>
-      <div><div class="ip-label" data-i18n="history.total">Total</div><div class="sync-value" id="statTotal">-</div></div>
-      <div><div class="ip-label" data-i18n="history.failed_30">Failed (30 days)</div><div class="sync-value" id="statFailed">-</div></div>
-      <div><div class="ip-label" data-i18n="history.hevc_saved">Saved by HEVC</div><div class="sync-value" id="statHevc">-</div></div>
+<div class="container hv2">
+  <header class="hv2-head">
+    <div class="hv2-head-text">
+      <h1 data-i18n="history.v2.title">History &amp; Statistics</h1>
+      <p class="hv2-sub" data-i18n="history.v2.subtitle">Your downloads, hoster reliability and volume at a glance.</p>
     </div>
-    <h3 class="hist-sub" data-i18n="history.weekly">Per week</h3>
-    <div class="hist-bars" id="histWeekly"></div>
-    <h3 class="hist-sub" data-i18n="history.hosters">Hosters (30 days)</h3>
-    <div id="histHosters"></div>
+    <div class="hv2-tabs" role="tablist" aria-label="Time range" id="histRanges">
+      <button type="button" role="tab" class="hv2-tab" data-range="week" aria-selected="true" data-i18n="history.v2.range.week">This week</button>
+      <button type="button" role="tab" class="hv2-tab" data-range="month" aria-selected="false" tabindex="-1" data-i18n="history.v2.range.month">This month</button>
+      <button type="button" role="tab" class="hv2-tab" data-range="30d" aria-selected="false" tabindex="-1" data-i18n="history.v2.range.30d">Last 30 days</button>
+      <button type="button" role="tab" class="hv2-tab" data-range="all" aria-selected="false" tabindex="-1" data-i18n="history.v2.range.all">All time</button>
+    </div>
+  </header>
+
+  <section class="hv2-kpis" aria-live="polite">
+    <div class="hv2-kpi">
+      <span class="hv2-kpi-icon" aria-hidden="true"><i class="fa-solid fa-tv"></i></span>
+      <div class="hv2-kpi-body">
+        <span class="hv2-kpi-label" id="kpiRangeLabel" data-i18n="history.v2.range.week">This week</span>
+        <strong class="hv2-kpi-value" id="kpiEpisodes">-</strong>
+      </div>
+    </div>
+    <div class="hv2-kpi">
+      <span class="hv2-kpi-icon" aria-hidden="true"><i class="fa-solid fa-download"></i></span>
+      <div class="hv2-kpi-body">
+        <strong class="hv2-kpi-value" id="kpiBytes">-</strong>
+        <span class="hv2-kpi-label" data-i18n="history.v2.downloaded">downloaded</span>
+      </div>
+    </div>
+    <div class="hv2-kpi">
+      <span class="hv2-kpi-icon" aria-hidden="true"><i class="fa-regular fa-circle-check"></i></span>
+      <div class="hv2-kpi-body">
+        <span class="hv2-kpi-label" data-i18n="history.v2.success_rate">Success rate</span>
+        <strong class="hv2-kpi-value" id="kpiRate">-</strong>
+        <span class="hv2-kpi-note" id="kpiRateNote"></span>
+      </div>
+    </div>
+    <div class="hv2-kpi" id="kpiHevcTile" hidden>
+      <span class="hv2-kpi-icon" aria-hidden="true"><i class="fa-solid fa-layer-group"></i></span>
+      <div class="hv2-kpi-body">
+        <span class="hv2-kpi-label" data-i18n="history.hevc_saved">Saved by HEVC</span>
+        <strong class="hv2-kpi-value" id="kpiHevc">-</strong>
+        <span class="hv2-kpi-note" id="kpiHevcNote"></span>
+      </div>
+    </div>
   </section>
 
-  <section class="card">
-    <div class="hist-head">
-      <h2 data-i18n="history.list_title">Downloads</h2>
-      <div class="queue-tools">
+  <div class="hv2-grid">
+    <section class="hv2-card" aria-labelledby="histChartTitle">
+      <header class="hv2-card-head">
+        <h2 id="histChartTitle"><span id="histChartName">Downloads per day</span> <span class="hv2-muted" id="histChartRange"></span></h2>
+        <span class="hv2-total" id="histChartTotal"></span>
+      </header>
+      <figure class="hv2-chart-wrap">
+        <div class="hv2-chart" id="histChart" aria-hidden="true"></div>
+        <figcaption class="hv2-sr" id="histChartAlt"></figcaption>
+      </figure>
+    </section>
+
+    <section class="hv2-card" aria-labelledby="histHosterTitle">
+      <header class="hv2-card-head">
+        <h2 id="histHosterTitle"><span data-i18n="history.v2.hoster_title">Hoster statistics</span> <span class="hv2-muted" id="histHosterRange"></span></h2>
+      </header>
+      <div id="histHosters"></div>
+    </section>
+  </div>
+
+  <section class="hv2-card" aria-labelledby="histListTitle">
+    <header class="hv2-card-head hv2-list-head">
+      <h2 id="histListTitle"><span data-i18n="history.v2.recent">Recent downloads</span> <span class="hv2-muted" id="histCount"></span></h2>
+      <div class="queue-tools hv2-tools">
         <input type="search" id="histSearch" class="queue-search" autocomplete="off"
-          data-i18n-placeholder="history.search" placeholder="Title, episode or hoster" />
+          data-i18n-placeholder="history.search" placeholder="Title, episode or hoster"
+          aria-label="Search" />
         <select id="histStatus" class="queue-sort" aria-label="Status">
           <option value="" data-i18n="history.filter.all">All</option>
           <option value="ok" data-i18n="history.status.ok">Loaded</option>
@@ -37,8 +91,8 @@
           <option value="present" data-i18n="history.status.present">Already there</option>
         </select>
       </div>
-    </div>
-    <div id="histList" class="hist-list"></div>
+    </header>
+    <div id="histList" class="hv2-list"></div>
     <div class="hist-more"><button type="button" class="btn btn-ghost" id="histMore" hidden data-i18n="history.more">Show more</button></div>
   </section>
 </div>

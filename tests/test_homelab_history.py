@@ -151,3 +151,151 @@ def test_this_week_counts_only_current_week(tmp_path):
 
     data = history.stats()
     assert "this_week" in data and data["this_week"]["episodes"] >= 0
+
+
+def _backdate(days):
+    """Move the newest history row ``days`` back (noon local time)."""
+    from aniworld.web import db
+
+    with db.session() as conn:
+        conn.execute(
+            "UPDATE homelab_download_history SET finished_at ="
+            " datetime(date('now', 'localtime', ?) || ' 12:00:00', 'utc')"
+            " WHERE id = (SELECT MAX(id) FROM homelab_download_history)",
+            (f"-{days} days",),
+        )
+
+
+def test_range_stats(tmp_path):
+    from datetime import date, timedelta
+
+    f = tmp_path / "ep.mkv"
+    f.write_bytes(b"x" * 4000)
+    history.record(
+        queue_id=1,
+        item=ITEM,
+        episode_url=EP,
+        status="ok",
+        hoster="VOE",
+        path=f,
+        seconds=2,
+    )
+    history.record(queue_id=1, item=ITEM, episode_url=EP, status="retry", hoster="VOE")
+    history.record(
+        queue_id=1, item=ITEM, episode_url=EP, status="present", hoster="VOE"
+    )
+    history.record(
+        queue_id=1,
+        item=ITEM,
+        episode_url=EP,
+        status="ok",
+        hoster="Filemoon",
+        path=f,
+        seconds=4,
+    )
+    _backdate(40)
+
+    week = history.range_stats("week")
+    assert week["unit"] == "day" and len(week["buckets"]) == 7
+    assert date.fromisoformat(week["start"]).weekday() == 0
+    t = week["totals"]
+    assert (t["episodes"], t["bytes"], t["retry"], t["present"]) == (1, 4000, 1, 1)
+    assert t["rate"] == 50
+    assert sum(b["episodes"] for b in week["buckets"]) == 1
+    today = week["today"]
+    assert next(b for b in week["buckets"] if b["date"] == today)["episodes"] == 1
+    assert all(b["future"] == (b["date"] > today) for b in week["buckets"])
+    voe = {h["hoster"]: h for h in week["hosters"]}["VOE"]
+    assert (voe["ok"], voe["retry"], voe["rate"], voe["bytes_per_s"]) == (
+        1,
+        1,
+        50,
+        2000,
+    )
+
+    last30 = history.range_stats("30d")
+    assert len(last30["buckets"]) == 30
+    assert last30["totals"]["episodes"] == 1
+
+    everything = history.range_stats("all")
+    assert everything["unit"] == "week"
+    assert everything["totals"]["episodes"] == 2
+    assert sum(b["episodes"] for b in everything["buckets"]) == 2
+    assert all(
+        date.fromisoformat(b["date"]).weekday() == 0 for b in everything["buckets"]
+    )
+    assert date.fromisoformat(everything["end"]) > date.today() - timedelta(days=7)
+    fm = {h["hoster"]: h for h in everything["hosters"]}["Filemoon"]
+    assert fm["bytes_per_s"] == 1000 and fm["rate"] == 100
+
+    assert history.range_stats("bogus")["range"] == "week"
+
+
+def test_range_stats_empty():
+    data = history.range_stats("all")
+    assert data["totals"]["episodes"] == 0 and data["totals"]["rate"] is None
+    assert len(data["buckets"]) == 1
+
+
+def test_poster_query():
+    from pathlib import Path
+
+    roots = [("Default", None, Path("/lib")), ("Anime", 3, Path("/lib/anime"))]
+    assert history.poster_query("/lib/Frieren/S01/e1.mkv", roots, False) == (
+        "folder=Frieren"
+    )
+    assert history.poster_query("/lib/anime/Dan da Dan/e1.mkv", roots, False) == (
+        "path_id=3&folder=Dan+da+Dan"
+    )
+    assert history.poster_query("/lib/e1.mkv", roots, False) is None
+    assert history.poster_query("/elsewhere/X/e1.mkv", roots, False) is None
+    assert history.poster_query(None, roots, False) is None
+    langs = ("German Dub", "German Sub")
+    assert (
+        history.poster_query("/lib/German Dub/Frieren/e1.mkv", roots[:1], True, langs)
+        == "lang_folder=German+Dub&folder=Frieren"
+    )
+    assert history.poster_query("/lib/Frieren/e1.mkv", roots[:1], True, langs) is None
+
+
+def test_history_range_api_and_posters(client, tmp_path):
+    from aniworld.web import paths
+
+    folder = paths.default_download_path() / "Naruto"
+    history.record(
+        queue_id=3,
+        item=ITEM,
+        episode_url=EP,
+        status="ok",
+        hoster="VOE",
+        path=folder / "e1.mkv",
+        seconds=1,
+    )
+    data = client.get("/api/history/range?range=month").get_json()
+    assert data["range"] == "month" and data["totals"]["episodes"] == 1
+    item = client.get("/api/history").get_json()["items"][0]
+    assert item["poster_url"].endswith("folder=Naruto")
+
+
+def test_series_poster_queries():
+    from pathlib import Path
+
+    roots = [("Default", None, Path("/lib")), ("Anime", 3, Path("/a"))]
+    rows = [
+        {"folder": "Frieren", "where": "Default", "series_url": SERIES + "/"},
+        {"folder": "Dandadan", "where": "Anime", "series_url": "https://x/dan"},
+        {"folder": "Lost", "where": "Gone", "series_url": "https://x/lost"},
+        {"folder": "NoUrl", "where": "Default"},
+    ]
+    found = history.series_poster_queries(rows, roots, False)
+    assert found == {
+        SERIES: "folder=Frieren",
+        "https://x/dan": "path_id=3&folder=Dandadan",
+    }
+    split = history.series_poster_queries(
+        [{"folder": "F", "where": "Default / German Dub", "series_url": SERIES}],
+        roots,
+        True,
+        ("German Dub",),
+    )
+    assert split == {SERIES: "lang_folder=German+Dub&folder=F"}
