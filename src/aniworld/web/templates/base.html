@@ -30,6 +30,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='mf/shell.css') }}?v={{ app_version }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='mf/mf_components.css') }}?v={{ app_version }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='mf/bridge.css') }}?v={{ app_version }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='mf/v2-shell.css') }}?v={{ app_version }}" />
   {# ?nocss=1 is the way back in when a theme hides the settings page #}
   {% if custom_css_version and request.args.get('nocss') != '1' %}
   <link rel="stylesheet" data-custom-css href="{{ url_for('pages.custom_css') }}?v={{ custom_css_version }}" />
@@ -38,6 +39,7 @@
     window.UI_LANGUAGE = {{ ui_language | tojson }};
   </script>
   <script src="{{ url_for('static', filename='i18n.js') }}?v={{ app_version }}"></script>
+  <script src="{{ url_for('static', filename='i18n/shell.de.js') }}?v={{ app_version }}"></script>
   {% block head %}{% endblock %}
 </head>
 
@@ -52,6 +54,55 @@
   {% endif %}
 
   {% set nav_admin = not auth_enabled or (current_user and current_user.role == 'admin') %}
+  {# One set of line icons for the sidebar, the top bar and the phone tab bar #}
+  {% macro icon(name) -%}
+  {%- if name == 'home' -%}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+  {%- elif name == 'library' -%}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5h6a4 4 0 0 1 4 4V21a3 3 0 0 0-3-3H2z"/><path d="M22 4.5h-6a4 4 0 0 0-4 4V21a3 3 0 0 1 3-3h7z"/></svg>
+  {%- elif name == 'queue' -%}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+  {%- elif name == 'history' -%}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+  {%- elif name == 'autosync' -%}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+  {%- elif name == 'settings' -%}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+  {%- elif name == 'search' -%}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+  {%- endif -%}
+  {%- endmacro %}
+
+  {# App bar: brand, search into the home page search, queue shortcut. On a
+  phone the same bar carries the menu button and folds the search behind an
+  icon. Keeps the class mobile-topbar, other scripts look it up by that. #}
+  <header class="mobile-topbar app-topbar" id="appTopbar">
+    <button class="hamburger" id="hamburgerBtn" type="button" onclick="toggleSidebar()" aria-label="Menu" data-i18n-aria="shell.menu" aria-controls="sidebar">
+      <span></span><span></span><span></span>
+    </button>
+    <a href="{{ url_for('pages.index') }}" class="app-brand mobile-brand" aria-label="AniWorld-Downloader Plus">
+      <img class="app-brand-logo" src="{{ url_for('static', filename='mf/logo.svg') }}?v={{ app_version }}" alt="" width="32" height="32" />
+      <span class="app-brand-text">AniWorld-Downloader <span class="app-brand-plus">Plus</span></span>
+    </a>
+    <form class="app-search" id="appSearch" role="search" action="{{ url_for('pages.index') }}" method="get" autocomplete="off">
+      <span class="app-search-icon">{{ icon('search') }}</span>
+      <input type="search" name="q" id="appSearchInput" class="app-search-input" enterkeyhint="search"
+        placeholder="Search anime and series..." data-i18n-placeholder="shell.search_placeholder"
+        aria-label="Search anime and series" />
+      <kbd class="app-search-kbd" aria-hidden="true">Ctrl K</kbd>
+      <button type="button" class="app-search-close" id="appSearchClose" aria-label="Close search" data-i18n-aria="shell.search_close">&times;</button>
+    </form>
+    <div class="app-topbar-actions">
+      <button type="button" class="app-icon-btn app-search-open" id="appSearchOpen" aria-label="Search" data-i18n-aria="shell.search" aria-controls="appSearch" aria-expanded="false">{{ icon('search') }}</button>
+      <a href="{{ url_for('pages.queue') }}" class="app-queue-btn mobile-queue-btn" id="appQueueBtn">
+        {{ icon('queue') }}
+        <span class="app-queue-label" data-i18n="nav.queue">Queue</span>
+        <span class="app-queue-count" data-queue-mirror="paren" hidden></span>
+        <span class="queue-badge mobile-queue-badge" id="mobileQueueBadge" data-queue-mirror="badge" hidden>0</span>
+      </a>
+    </div>
+  </header>
+
   <aside class="sidebar" id="sidebar">
     <button class="sidebar-toggle-btn" type="button" onclick="toggleSidebarMini()" aria-label="Seitenleiste ein-/ausklappen">
       <svg class="arrow-left-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
@@ -59,30 +110,30 @@
     </button>
     <div class="sidebar-header">
       <a href="{{ url_for('pages.index') }}" class="sidebar-brand">
-        <svg class="sidebar-brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
-        <span class="sidebar-brand-text">AniWorld{% if app_version %}<small>v{{ app_version }}</small>{% endif %}</span>
+        <img class="sidebar-brand-logo" src="{{ url_for('static', filename='mf/logo.svg') }}?v={{ app_version }}" alt="" width="28" height="28" />
+        <span class="sidebar-brand-text">AniWorld-Downloader <span class="app-brand-plus">Plus</span></span>
       </a>
     </div>
     <nav class="sidebar-nav" id="mainNav">
       <button type="button" class="sidebar-category" aria-expanded="true" data-i18n="nav.cat.discover">Discover</button>
       <div class="sidebar-category-group"><div class="sidebar-category-inner">
         <a href="{{ url_for('pages.index') }}" class="sidebar-link" data-page="index">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          {{ icon('home') }}
           <span data-i18n="nav.home">Home</span>
         </a>
         {% if library_enabled %}
         <a href="{{ url_for('pages.library') }}" class="sidebar-link" data-page="library">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          {{ icon('library') }}
           <span data-i18n="nav.library">Library</span>
         </a>
         {% endif %}
         <a href="{{ url_for('pages.queue') }}" class="sidebar-link" data-page="queue">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          {{ icon('queue') }}
           <span data-i18n="nav.queue">Queue</span>
           <span class="queue-badge" id="queueBadge" hidden>0</span>
         </a>
         <a href="{{ url_for('pages.history') }}" class="sidebar-link" data-page="history">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
+          {{ icon('history') }}
           <span data-i18n="nav.history">History</span>
         </a>
       </div></div>
@@ -91,12 +142,12 @@
       <div class="sidebar-category-group"><div class="sidebar-category-inner">
         {% if autosync_enabled %}
         <a href="{{ url_for('pages.autosync') }}" class="sidebar-link" data-page="autosync">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          {{ icon('autosync') }}
           <span data-i18n="nav.autosync">Auto-Sync</span>
         </a>
         {% endif %}
         <a href="{{ url_for('pages.settings') }}" class="sidebar-link" data-page="settings">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          {{ icon('settings') }}
           <span data-i18n="nav.settings">Settings</span>
         </a>
       </div></div>
@@ -121,20 +172,23 @@
           <svg class="theme-icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
         </button>
       </div>
+      {% if app_version %}<span class="sidebar-version">v{{ app_version }}</span>{% endif %}
     </div>
   </aside>
-
-  <header class="mobile-topbar">
-    <button class="hamburger" id="hamburgerBtn" type="button" onclick="toggleSidebar()" aria-label="Menü">
-      <span></span><span></span><span></span>
-    </button>
-    <a href="{{ url_for('pages.index') }}" class="mobile-brand">AniWorld</a>
-    <a href="{{ url_for('pages.queue') }}" class="mobile-queue-btn" aria-label="Queue">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
-      <span class="queue-badge mobile-queue-badge" id="mobileQueueBadge" hidden>0</span>
-    </a>
-  </header>
   <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="closeSidebar()"></div>
+
+  {# Phones: the main places one thumb away. Same conditions as the sidebar. #}
+  <nav class="app-tabbar" id="appTabbar" aria-label="Main" data-i18n-aria="shell.tabbar">
+    <a href="{{ url_for('pages.index') }}" class="app-tab" data-page="index">{{ icon('home') }}<span data-i18n="nav.home">Home</span></a>
+    {% if library_enabled %}
+    <a href="{{ url_for('pages.library') }}" class="app-tab" data-page="library">{{ icon('library') }}<span data-i18n="nav.library">Library</span></a>
+    {% endif %}
+    <a href="{{ url_for('pages.queue') }}" class="app-tab" data-page="queue">{{ icon('queue') }}<span data-i18n="nav.queue">Queue</span><span class="queue-badge app-tab-badge" data-queue-mirror="badge" hidden>0</span></a>
+    <a href="{{ url_for('pages.history') }}" class="app-tab" data-page="history">{{ icon('history') }}<span data-i18n="nav.history">History</span></a>
+    {% if nav_admin %}
+    <a href="{{ url_for('pages.settings') }}" class="app-tab" data-page="settings">{{ icon('settings') }}<span data-i18n="nav.settings">Settings</span></a>
+    {% endif %}
+  </nav>
 
   <div class="main-content">
     <main class="page">{% block content %}{% endblock %}</main>

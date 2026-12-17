@@ -96,19 +96,47 @@
       : t("queue.took", "took {time}", { time });
   }
 
-  function metaLine(item) {
-    const counter = t("queue.episode_of", "Episode {current} of {total}", {
-      current: Math.min((item.current_episode || 0) + 1, item.total_episodes),
-      total: item.total_episodes
-    });
-    return [
-      item.language,
-      item.provider,
-      ACTIVE.includes(item.status) ? counter : null,
-      durationLabel(item)
-    ]
-      .filter(Boolean)
-      .join(" | ");
+  function sep() {
+    return ' <span class="q-sep" aria-hidden="true">&bull;</span> ';
+  }
+
+  function hostChip(item) {
+    if (!item.provider) return "";
+    return `<span class="q-host">${esc(t("queue.v2.host", "Host:"))} <span class="q-host-chip">${esc(item.provider)}</span></span>`;
+  }
+
+  function episodesLabel(item) {
+    const n = item.total_episodes || 0;
+    return n === 1
+      ? t("queue.v2.episode_one", "1 episode")
+      : t("queue.v2.episodes", "{n} episodes", { n });
+  }
+
+  /* The grey line under a title. Escaped piece by piece, the host is a chip. */
+  function metaHtml(item) {
+    const parts = [];
+    if (item.language) parts.push(esc(item.language));
+    if (ACTIVE.includes(item.status)) {
+      parts.push(
+        esc(
+          item.status === "running"
+            ? t("queue.episode_of", "Episode {current} of {total}", {
+                current: Math.min((item.current_episode || 0) + 1, item.total_episodes),
+                total: item.total_episodes
+              })
+            : episodesLabel(item)
+        )
+      );
+    } else {
+      parts.push(esc(episodesLabel(item)));
+    }
+    const host = hostChip(item);
+    if (host) parts.push(host);
+    if (item.status !== "running") {
+      const took = durationLabel(item);
+      if (took && !ACTIVE.includes(item.status)) parts.push(esc(took));
+    }
+    return parts.map((part) => `<span class="q-part">${part}</span>`).join(sep());
   }
 
   /* ===== Rows ===== */
@@ -200,128 +228,267 @@
     return state.sort === "smart" && !state.status && !state.q;
   }
 
-  function renderActions(item) {
-    const buttons = [];
+  /* Homelab icons (drawn for this build), inline so they take the text colour */
+  const svg = (body, extra) =>
+    `<svg class="mf-ico${extra ? ` ${extra}` : ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  const ICON = {
+    parked: svg(
+      '<path d="M4 4h5.2a2.8 2.8 0 1 1 5.6 0H20v5.2a2.8 2.8 0 1 0 0 5.6V20h-5.2a2.8 2.8 0 1 1-5.6 0H4v-5.2a2.8 2.8 0 1 0 0-5.6V4Z"/>'
+    ),
+    download: svg('<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'),
+    clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+    check: svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
+    ban: svg('<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>'),
+    warning: svg('<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/>'),
+    retry: svg('<path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/>'),
+    up: svg('<path d="m6 15 6-6 6 6"/>'),
+    down: svg('<path d="m6 9 6 6 6-6"/>'),
+    close: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+    chevron: svg('<path d="m6 9 6 6 6-6"/>', "q-chevron"),
+    film: svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>'),
+    external: svg('<path d="M14 4h6v6"/><path d="M10 14 20 4"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/>')
+  };
+
+  function iconButton(action, id, label, icon, extra, attrs) {
+    return `<button type="button" class="icon-btn q-icon-btn${extra ? ` ${extra}` : ""}" data-action="${action}"${attrs || ""} data-id="${id}" title="${esc(label)}" aria-label="${esc(label)}">${icon}</button>`;
+  }
+
+  /* The one thing a row asks for, as a filled button. Same actions as before. */
+  function primaryAction(item) {
     if (isParked(item)) {
       const hint = t("queue.unpark_hint", "Starts it now and opens the captcha");
-      buttons.push(
-        `<button class="btn btn-ghost" data-action="unpark" data-id="${item.id}" title="${esc(hint)}">${ICON.parked} ${esc(t("queue.unpark", "Solve now"))}</button>`
-      );
+      return `<button type="button" class="btn btn-primary q-primary" data-action="unpark" data-id="${item.id}" title="${esc(hint)}">${ICON.external}<span>${esc(t("queue.v2.solve", "Solve"))}</span></button>`;
     }
-    if (item.status === "queued" && !isParked(item) && reorderable()) {
-      buttons.push(
-        `<button class="icon-btn" data-action="move" data-direction="up" data-id="${item.id}" title="Up">&uarr;</button>`,
-        `<button class="icon-btn" data-action="move" data-direction="down" data-id="${item.id}" title="Down">&darr;</button>`
-      );
+    if (item.status === "running" && item.captcha_url) {
+      return `<button type="button" class="btn btn-primary q-primary" data-action="captcha" data-id="${item.id}">${ICON.external}<span>${esc(t("queue.solve_captcha", "Solve captcha"))}</span></button>`;
     }
+    if (ACTIVE.includes(item.status)) return "";
+    if (errorCount(item) && (isPartial(item) || item.status === "failed")) {
+      const label = t("queue.resume_failed", "Download the {n} failed episodes again").replace(
+        "{n}",
+        errorCount(item)
+      );
+      return `<button type="button" class="btn btn-secondary q-primary q-primary-outline" data-action="resume" data-id="${item.id}" title="${esc(label)}">${ICON.retry}<span>${esc(t("queue.v2.retry_missing", "Retry missing"))}</span></button>`;
+    }
+    if ((item.status === "failed" && !errorCount(item)) || item.status === "cancelled") {
+      const cls = item.status === "failed" ? "btn btn-secondary q-primary q-primary-outline" : "btn btn-ghost q-primary";
+      return `<button type="button" class="${cls}" data-action="retry" data-id="${item.id}">${ICON.retry}<span>${esc(t("common.retry", "Retry"))}</span></button>`;
+    }
+    return "";
+  }
+
+  /* The small buttons at the end of a row: move, cancel, remove */
+  function renderActions(item) {
+    const buttons = [];
     if (ACTIVE.includes(item.status)) {
       const stopping = isStopping(item);
       const label = stopping
         ? t("queue.force_cancel", "Force cancel")
         : t("common.cancel", "Cancel");
       buttons.push(
-        `<button class="icon-btn${stopping ? " icon-btn-danger" : ""}"
-          data-action="${stopping ? "force" : "cancel"}" data-id="${item.id}"
-          title="${label}" aria-label="${label}">&times;</button>`
+        iconButton(stopping ? "force" : "cancel", item.id, label, ICON.close, stopping ? "icon-btn-danger" : "")
       );
     } else {
-      if (errorCount(item) && (isPartial(item) || item.status === "failed")) {
-        const label = t("queue.resume_failed", "Download the {n} failed episodes again").replace(
-          "{n}",
-          errorCount(item)
-        );
-        buttons.push(
-          `<button class="btn btn-ghost" data-action="resume" data-id="${item.id}" title="${esc(label)}">&#8635; ${esc(t("queue.resume_short", "Retry failed"))}</button>`
-        );
-      }
-      if ((item.status === "failed" && !errorCount(item)) || item.status === "cancelled") {
-        buttons.push(
-          `<button class="icon-btn" data-action="retry" data-id="${item.id}" title="${t("common.retry", "Retry")}">&#8635;</button>`
-        );
-      }
-      buttons.push(
-        `<button class="icon-btn" data-action="remove" data-id="${item.id}" title="${t("common.remove", "Remove")}">&times;</button>`
-      );
+      buttons.push(iconButton("remove", item.id, t("common.remove", "Remove"), ICON.close));
     }
     return buttons.join("");
   }
 
-  function renderItem(item, ffmpeg) {
-    const percent = progressPercent(item, ffmpeg);
-    const meta = metaLine(item);
+  function moveButtons(item) {
+    if (item.status !== "queued" || isParked(item) || !reorderable()) return "";
+    const up = iconButton("move", item.id, t("queue.v2.move_up", "Move up"), ICON.up, "", ' data-direction="up"');
+    const down = iconButton("move", item.id, t("queue.v2.move_down", "Move down"), ICON.down, "", ' data-direction="down"');
+    return `<div class="q-move">${up}${down}</div>`;
+  }
 
-    const captchaBtn =
-      item.status === "running" && item.captcha_url
-        ? `<button class="btn btn-ghost" data-action="captcha" data-id="${item.id}">${t("queue.solve_captcha", "Solve captcha")}</button>`
-        : "";
+  function ordinal(n) {
+    const tens = n % 100;
+    if (tens >= 11 && tens <= 13) return `${n}th`;
+    return n + ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th");
+  }
 
+  /* Place in the line: "next", "2nd", ... Only in the queue's own order. */
+  function positionPill(item) {
+    if (item._rank == null) return "";
+    const text =
+      item._rank === 0
+        ? t("queue.v2.pos_next", "In queue (next)")
+        : t("queue.v2.pos_nth", "In queue ({ord})", { ord: ordinal(item._rank + 1), n: item._rank + 1 });
+    return `<span class="q-pos">${ICON.clock}<span>${esc(text)}</span></span>`;
+  }
+
+  function statusPill(item) {
     const stopping = isStopping(item);
     const pill = stopping
       ? "status-cancelled"
       : isParked(item)
         ? "status-parked"
         : isPartial(item)
-        ? "status-failed"
-        : `status-${item.status}`;
+          ? "status-failed"
+          : `status-${item.status}`;
     const label = stopping
       ? t("queue.status.stopping", "Stopping after this episode")
       : isParked(item)
         ? t("queue.status.parked", "Waiting for captcha")
         : isPartial(item)
-        ? t("queue.status.partial", "{ok} of {total}, {failed} failed")
-            .replace("{ok}", Math.max(0, (item.total_episodes || 0) - errorCount(item)))
-            .replace("{total}", item.total_episodes || 0)
-            .replace("{failed}", errorCount(item))
-        : item.status === "running" && pauseState && pauseState.blocked
-          ? t("queue.status.paused", "Paused")
-          : statusLabel(item.status);
+          ? t("queue.status.partial", "{ok} of {total}, {failed} failed")
+              .replace("{ok}", Math.max(0, (item.total_episodes || 0) - errorCount(item)))
+              .replace("{total}", item.total_episodes || 0)
+              .replace("{failed}", errorCount(item))
+          : item.status === "running" && pauseState && pauseState.blocked
+            ? t("queue.status.paused", "Paused")
+            : statusLabel(item.status);
+    return `<span class="status-pill ${pill}">${esc(label)}</span>`;
+  }
 
-    const hero = item.status === "running";
-    const poster = hero
-      ? `<img class="queue-hero-poster" alt="" data-series="${esc(item.series_url || "")}" hidden />`
-      : "";
-    return `
-      <div class="queue-item${hero ? " queue-hero" : ""}" data-item="${item.id}">
-        ${poster}
+  function thumb(item, big) {
+    return `<div class="q-thumb${big ? " q-thumb-hero" : ""}">${ICON.film}<img class="queue-hero-poster" alt="" data-series="${esc(item.series_url || "")}" hidden /></div>`;
+  }
+
+  /* What a row in "Needs attention" says about itself, in one line */
+  function attentionText(item) {
+    if (isParked(item)) {
+      return [
+        t("queue.status.parked", "Waiting for captcha"),
+        t("queue.parked_note", "Nobody solved the captcha in time. These episodes wait here while other downloads go on.")
+      ];
+    }
+    const failed = errorCount(item);
+    if (isPartial(item) || (item.status === "failed" && failed)) {
+      const lead =
+        failed === 1
+          ? t("queue.v2.failed_one", "1 episode failed")
+          : t("queue.v2.failed_n", "{n} episodes failed", { n: failed });
+      const ok = Math.max(0, (item.total_episodes || 0) - failed);
+      return [lead, t("queue.v2.ok_of", "{ok} of {total} downloaded", { ok, total: item.total_episodes || 0 })];
+    }
+    return [t("queue.v2.failed", "Download failed"), item.language || ""];
+  }
+
+  function kindOf(item) {
+    if (item.status === "running") return "hero";
+    if (isParked(item) || item.status === "failed" || isPartial(item)) return "attn";
+    if (item.status === "queued") return "wait";
+    return "done";
+  }
+
+  function renderItem(item, ffmpeg) {
+    const kind = kindOf(item);
+    const errors = renderErrors(item);
+
+    if (kind === "hero") {
+      const percent = progressPercent(item, ffmpeg);
+      const primary = primaryAction(item);
+      return `
+      <div class="queue-item queue-hero q-row" data-item="${item.id}" data-kind="hero">
+        ${thumb(item, true)}
         <div class="queue-item-body">
-        <div class="queue-item-head">
-          <div>
-            <div class="queue-item-title">${esc(item.title)}</div>
-            <div class="queue-item-meta">${esc(meta)}</div>
+          <div class="queue-item-head">
+            <div class="q-head-text">
+              <div class="queue-item-title">${esc(item.title)}</div>
+              <div class="queue-item-meta">${metaHtml(item)}</div>
+            </div>
+            <div class="queue-item-actions">${statusPill(item)}${renderActions(item)}</div>
           </div>
-          <div class="queue-item-actions">
-            <span class="status-pill ${pill}">${esc(label)}</span>
-            ${renderActions(item)}
+          <div class="q-progress">
+            <div class="progress-track"><div class="progress-fill" data-percent="${percent}" style="width:${percent}%"></div></div>
+            <span class="q-percent" data-progress-percent>${percent}%</span>
           </div>
+          <div class="progress-stats q-stats">
+            <span class="q-stat">${ICON.download}<span data-progress-speed>${esc(speedLabel(item, ffmpeg))}</span></span>
+            <span class="q-stat" data-progress-time-wrap${durationLabel(item) ? "" : " hidden"}>${ICON.clock}<span data-progress-time>${esc(durationLabel(item) || "")}</span></span>
+          </div>
+          ${primary ? `<div class="action-row">${primary}</div>` : ""}
+          ${errors}
         </div>
-        <div class="progress-track"><div class="progress-fill" data-percent="${percent}" style="width:${percent}%"></div></div>
-        <div class="progress-stats"${item.status === "running" ? "" : " hidden"}>
-          <span data-progress-percent>${percent}%</span>
-          <span data-progress-speed>${esc(speedLabel(item, ffmpeg))}</span>
+      </div>`;
+    }
+
+    if (kind === "attn") {
+      const [lead, rest] = attentionText(item);
+      const parked = isParked(item);
+      return `
+      <div class="queue-item q-row q-attn" data-item="${item.id}" data-kind="attn">
+        ${moveButtons(item)}
+        <div class="q-badge ${parked ? "q-badge-captcha" : "q-badge-error"}">${parked ? ICON.parked : ICON.warning}</div>
+        <div class="q-main">
+          <div class="queue-item-title">${esc(item.title)}</div>
+          <div class="q-attn-text"><span class="q-attn-lead">${esc(lead)}</span>${rest ? ` <span class="q-attn-rest">&ndash; ${esc(rest)}</span>` : ""}</div>
+          <div class="queue-item-meta">${metaHtml(item)}</div>
         </div>
-        ${captchaBtn ? `<div class="action-row">${captchaBtn}</div>` : ""}
-        ${isParked(item) ? `<p class="queue-parked-note">${esc(t("queue.parked_note", "Nobody solved the captcha in time. These episodes wait here while other downloads go on."))}</p>` : ""}
-        ${renderErrors(item)}
+        <div class="queue-item-actions">${primaryAction(item)}${renderActions(item)}</div>
+        ${errors ? `<div class="q-extra">${errors}</div>` : ""}
+      </div>`;
+    }
+
+    if (kind === "wait") {
+      return `
+      <div class="queue-item q-row q-wait" data-item="${item.id}" data-kind="wait">
+        ${moveButtons(item)}
+        ${thumb(item, false)}
+        <div class="q-main">
+          <div class="queue-item-title">${esc(item.title)}</div>
+          <div class="queue-item-meta">${metaHtml(item)}</div>
         </div>
+        <div class="queue-item-actions">${positionPill(item) || statusPill(item)}${renderActions(item)}</div>
+        ${errors ? `<div class="q-extra">${errors}</div>` : ""}
+      </div>`;
+    }
+
+    const cancelled = item.status === "cancelled";
+    return `
+      <div class="queue-item q-row q-done" data-item="${item.id}" data-kind="done">
+        <div class="q-badge ${cancelled ? "q-badge-muted" : "q-badge-ok"}">${cancelled ? ICON.ban : ICON.check}</div>
+        <div class="q-main">
+          <div class="queue-item-title">${esc(item.title)}</div>
+          <div class="queue-item-meta">${metaHtml(item)}</div>
+        </div>
+        <div class="queue-item-actions">${primaryAction(item)}<span class="status-pill status-${esc(item.status)}">${cancelled ? "" : ICON.check}${esc(statusLabel(item.status))}</span>${renderActions(item)}</div>
+        ${errors ? `<div class="q-extra">${errors}</div>` : ""}
       </div>`;
   }
 
-  /* Poster für die große Karte: einmal pro Serie geholt (Server cacht ohnehin). */
+  /* Posters, one request per series and only a few at a time (the server
+     caches them anyway). Finished rows go without, they are the long tail. */
   const posters = new Map();
-  async function fillPoster(node) {
-    const img = node.querySelector(".queue-hero-poster");
-    if (!img || !img.dataset.series) return;
-    const url = img.dataset.series;
+  const posterWaiting = [];
+  let postersBusy = 0;
+  const POSTER_PARALLEL = 3;
+
+  function nextPoster() {
+    while (postersBusy < POSTER_PARALLEL && posterWaiting.length) {
+      const job = posterWaiting.shift();
+      postersBusy += 1;
+      apiFetch(`/api/series?url=${encodeURIComponent(job.url)}`, { timeoutMs: 15000 })
+        .then((data) => data.poster_url || "")
+        .catch(() => "")
+        .then((src) => {
+          postersBusy -= 1;
+          job.resolve(src);
+          nextPoster();
+        });
+    }
+  }
+
+  function posterFor(url) {
     if (!posters.has(url)) {
       posters.set(
         url,
-        apiFetch(`/api/series?url=${encodeURIComponent(url)}`, { timeoutMs: 15000 })
-          .then((data) => data.poster_url || "")
-          .catch(() => "")
+        new Promise((resolve) => {
+          posterWaiting.push({ url, resolve });
+          nextPoster();
+        })
       );
     }
-    const src = await posters.get(url);
+    return posters.get(url);
+  }
+
+  async function fillPoster(node) {
+    const img = node.querySelector(".queue-hero-poster");
+    if (!img || !img.dataset.series) return;
+    const src = await posterFor(img.dataset.series);
     if (src && img.isConnected) {
+      img.onload = () => img.closest(".q-thumb")?.classList.add("has-poster");
       img.src = src;
       img.hidden = false;
     }
@@ -329,10 +496,10 @@
 
   /* Gruppen in der normalen Ansicht: was läuft, was wartet, was Hilfe braucht. */
   const GROUPS = {
-    running: ["queue.group.running", "Downloading now"],
-    queued: ["queue.group.queued", "Waiting"],
-    failed: ["queue.group.failed", "Needs attention"],
-    done: ["queue.group.done", "Finished"]
+    running: ["queue.v2.group.running", "Downloading"],
+    queued: ["queue.v2.group.queued", "Waiting"],
+    failed: ["queue.v2.group.failed", "Needs attention"],
+    done: ["queue.v2.group.done", "Done"]
   };
 
   function errorCount(item) {
@@ -343,12 +510,6 @@
       return 0;
     }
   }
-
-  /* Homelab icons (drawn for this build), inline so they take the text colour */
-  const ICON = {
-    parked:
-      '<svg class="mf-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h5.2a2.8 2.8 0 1 1 5.6 0H20v5.2a2.8 2.8 0 1 0 0 5.6V20h-5.2a2.8 2.8 0 1 1-5.6 0H4v-5.2a2.8 2.8 0 1 0 0-5.6V4Z"/></svg>'
-  };
 
   /* Homelab: episodes whose captcha nobody solved wait here, the queue goes on */
   function isParked(item) {
@@ -368,9 +529,49 @@
     return isPartial(item) ? "failed" : "done";
   }
 
+  /* Whole-queue numbers per group, from the counts the server sends along */
+  function groupCount(key, counts) {
+    if (!counts) return null;
+    if (key === "done") return (counts.completed || 0) + (counts.cancelled || 0);
+    return counts[key] || 0;
+  }
+
+  /* Folded groups stay folded across visits */
+  const COLLAPSE_KEY = "aw-queue-collapsed";
+  const collapsed = new Set();
+  try {
+    JSON.parse(localStorage.getItem(COLLAPSE_KEY) || "[]").forEach((key) => collapsed.add(key));
+  } catch (e) {}
+
+  function saveCollapsed() {
+    try {
+      localStorage.setItem(COLLAPSE_KEY, JSON.stringify(Array.from(collapsed)));
+    } catch (e) {}
+  }
+
   function groupHeader(key) {
     const [k, fallback] = GROUPS[key];
-    return `<div class="queue-group-head" data-item="g-${key}">${esc(t(k, fallback))}</div>`;
+    const open = !collapsed.has(key);
+    return `<button type="button" class="queue-group-head" data-item="g-${key}" data-group="${key}" aria-expanded="${open}">${ICON.chevron}<span class="q-group-label">${esc(t(k, fallback))}</span><span class="q-group-count"></span></button>`;
+  }
+
+  function paintGroupHeader(head, key, counts) {
+    const count = groupCount(key, counts);
+    const node = head.querySelector(".q-group-count");
+    if (node && count != null) node.textContent = `(${count})`;
+    head.setAttribute("aria-expanded", collapsed.has(key) ? "false" : "true");
+  }
+
+  /* Rows under a folded header are hidden; they are siblings in one list */
+  function applyCollapse() {
+    let fold = false;
+    Array.from(list.children).forEach((child) => {
+      if (child.classList.contains("queue-group-head")) {
+        fold = collapsed.has(child.dataset.group);
+        return;
+      }
+      child.classList.toggle("is-collapsed", fold);
+    });
   }
 
   /* ===== Painting =====
@@ -391,6 +592,9 @@
       item.errors,
       item.captcha_url || "",
       item.total_episodes,
+      item.provider,
+      item.language,
+      item._rank,
       reorderable()
     ]);
   }
@@ -411,6 +615,12 @@
     if (!percentNode) return;
     percentNode.textContent = `${percent}%`;
     node.querySelector("[data-progress-speed]").textContent = speedLabel(item, ffmpeg);
+    const time = durationLabel(item);
+    const wrap = node.querySelector("[data-progress-time-wrap]");
+    if (wrap) {
+      wrap.hidden = !time;
+      wrap.querySelector("[data-progress-time]").textContent = time || "";
+    }
   }
 
   function paint(node, item, ffmpeg) {
@@ -420,8 +630,13 @@
       return list.querySelector(`[data-item="${item.id}"]`);
     }
     const percent = progressPercent(item, ffmpeg);
-    node.querySelector(".queue-item-meta").textContent = metaLine(item);
-    setProgress(node, percent);
+    const meta = metaHtml(item);
+    const metaNode = node.querySelector(".queue-item-meta");
+    if (metaNode && metaNode.dataset.meta !== meta) {
+      metaNode.innerHTML = meta;
+      metaNode.dataset.meta = meta;
+    }
+    if (node.querySelector(".progress-fill")) setProgress(node, percent);
     setStats(node, item, ffmpeg, percent);
     return node;
   }
@@ -430,7 +645,7 @@
     list.innerHTML = markup;
   }
 
-  function render(items, ffmpeg) {
+  function render(items, ffmpeg, counts) {
     if (!items.length) {
       const message =
         state.status || state.q
@@ -448,6 +663,16 @@
 
     const wanted = new Set();
     const grouped = state.sort === "smart" && !state.status && !state.q;
+    // place in line of every waiting row: the smart order puts the running
+    // rows first, then the waiting ones, across pages
+    const running = (counts && counts.running) || 0;
+    items.forEach((item, i) => {
+      item._rank =
+        grouped && item.status === "queued" && !isParked(item)
+          ? state.page * PAGE_SIZE + i - running
+          : null;
+      if (item._rank != null && item._rank < 0) item._rank = null;
+    });
     let index = 0;
     let lastGroup = null;
     items.forEach((item) => {
@@ -460,6 +685,7 @@
           list.insertAdjacentHTML("beforeend", groupHeader(lastGroup));
           head = list.lastElementChild;
         }
+        paintGroupHeader(head, lastGroup, counts);
         if (list.children[index] !== head) list.insertBefore(head, list.children[index] || null);
         index += 1;
       }
@@ -484,6 +710,7 @@
     Array.from(list.children).forEach((child) => {
       if (!wanted.has(child.dataset.item)) child.remove();
     });
+    applyCollapse();
   }
 
   /* ===== Controls ===== */
@@ -544,7 +771,7 @@
       }
 
       pauseState = data.pause || null;
-      render(data.items || [], data.ffmpeg_progress || {});
+      render(data.items || [], data.ffmpeg_progress || {}, data.counts);
       paintControls(data.counts);
       paintPause();
       openCaptchaFromLink(data.items || []);
@@ -623,6 +850,16 @@
   };
 
   list.addEventListener("click", async (event) => {
+    const head = event.target.closest(".queue-group-head");
+    if (head) {
+      const key = head.dataset.group;
+      if (collapsed.has(key)) collapsed.delete(key);
+      else collapsed.add(key);
+      saveCollapsed();
+      head.setAttribute("aria-expanded", collapsed.has(key) ? "false" : "true");
+      applyCollapse();
+      return;
+    }
     const button = event.target.closest("[data-action]");
     if (!button) return;
     const id = button.dataset.id;
@@ -720,10 +957,13 @@
     }
   });
 
-  /* ===== Homelab: pause button, time window, throttle back-off ===== */
+  /* ===== Homelab: pause switch, time window, throttle back-off ===== */
   const pauseBox = document.getElementById("queuePause");
   const pauseText = document.getElementById("pauseText");
-  const pauseToggleBtn = document.getElementById("pauseToggleBtn");
+  const pauseSwitch = document.getElementById("pauseToggleBtn");
+  const windowBtn = document.getElementById("windowToggleBtn");
+  const windowPanel = document.getElementById("pauseWindow");
+  const windowLabel = document.getElementById("windowLabel");
   const windowFrom = document.getElementById("windowFrom");
   const windowTo = document.getElementById("windowTo");
   let windowTouched = false;
@@ -737,18 +977,16 @@
       : `${date.toLocaleDateString([], { weekday: "short" })} ${time}`;
   }
 
+  /* The switch is on whenever downloads are held back, whatever the reason.
+     Turning it off is the old "Download now" (lifts every pause for now),
+     turning it on is the old "Pause". The line below says why it is on. */
   function paintPause() {
     if (!pauseBox || !pauseState) return;
     pauseBox.hidden = false;
     const blocked = pauseState.blocked;
     let text = "";
     if (!blocked) {
-      text = pauseState.window
-        ? t("queue.pause.window_open", "Downloads run, window {window}").replace(
-            "{window}",
-            pauseState.window.replace("-", "–")
-          )
-        : t("queue.pause.running", "Downloads run");
+      text = "";
     } else if (blocked.reason === "manual") {
       text = t("queue.pause.manual", "Paused by you");
     } else if (blocked.reason === "throttle") {
@@ -763,11 +1001,18 @@
       );
     }
     pauseText.textContent = text;
+    pauseText.hidden = !text;
+    pauseText.classList.toggle("is-paused", Boolean(blocked));
     pauseBox.classList.toggle("is-paused", Boolean(blocked));
-    pauseToggleBtn.textContent = blocked
-      ? t("queue.pause.resume", "Download now")
-      : t("queue.pause.pause", "Pause");
-    pauseToggleBtn.dataset.mode = blocked ? "run" : "pause";
+    pauseSwitch.checked = Boolean(blocked);
+    pauseSwitch.title = blocked
+      ? t("queue.v2.switch_resume", "Switch off to download now")
+      : t("queue.v2.switch_pause", "Switch on to pause the queue");
+    windowLabel.textContent = pauseState.window
+      ? t("queue.v2.window_on", "Downloads {window}", {
+          window: pauseState.window.replace("-", "–")
+        })
+      : t("queue.v2.window_always", "Downloads around the clock");
     if (!windowTouched) {
       const [from, to] = (pauseState.window || "-").split("-");
       windowFrom.value = from || "";
@@ -781,28 +1026,49 @@
       windowTouched = false;
       paintPause();
       refresh();
+      return true;
     } catch (error) {
       showToast(error.message);
+      paintPause(); // the switch goes back to what is true
+      return false;
     }
   }
 
+  function setWindowOpen(open) {
+    windowPanel.hidden = !open;
+    windowBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) windowFrom.focus();
+  }
+
   if (pauseBox) {
-    pauseToggleBtn.addEventListener("click", () =>
-      sendPause(pauseToggleBtn.dataset.mode === "run" ? { run_now: true } : { paused: true })
+    pauseSwitch.addEventListener("change", () =>
+      sendPause(pauseSwitch.checked ? { paused: true } : { run_now: true })
     );
     [windowFrom, windowTo].forEach((input) =>
       input.addEventListener("input", () => {
         windowTouched = true;
       })
     );
-    document.getElementById("windowSaveBtn").addEventListener("click", () => {
+    windowBtn.addEventListener("click", () => setWindowOpen(windowPanel.hidden));
+    document.addEventListener("click", (event) => {
+      if (!windowPanel.hidden && !event.target.closest(".queue-window-wrap")) setWindowOpen(false);
+    });
+    windowPanel.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        setWindowOpen(false);
+        windowBtn.focus();
+      }
+    });
+    document.getElementById("windowSaveBtn").addEventListener("click", async () => {
       if (!windowFrom.value || !windowTo.value || windowFrom.value === windowTo.value) {
         showToast(t("queue.window.invalid", "Pick two different times"));
         return;
       }
-      sendPause({ window: `${windowFrom.value}-${windowTo.value}` });
+      if (await sendPause({ window: `${windowFrom.value}-${windowTo.value}` })) setWindowOpen(false);
     });
-    document.getElementById("windowOffBtn").addEventListener("click", () => sendPause({ window: "" }));
+    document.getElementById("windowOffBtn").addEventListener("click", async () => {
+      if (await sendPause({ window: "" })) setWindowOpen(false);
+    });
   }
 
   /* After "Solve now" the viewer opens as soon as the captcha is there */

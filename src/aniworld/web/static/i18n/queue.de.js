@@ -1,0 +1,27 @@
+/* German texts of the queue page (v2 layout). */
+window.addTranslations("de", {
+  "queue.v2.title": "Warteschlange",
+  "queue.v2.subtitle": "Downloads verfolgen und beheben, was hängen geblieben ist.",
+  "queue.v2.pause_downloads": "Downloads pausieren",
+  "queue.v2.switch_pause": "Einschalten, um die Warteschlange anzuhalten",
+  "queue.v2.switch_resume": "Ausschalten, um sofort zu laden",
+  "queue.v2.window_on": "Downloads {window}",
+  "queue.v2.window_always": "Downloads rund um die Uhr",
+  "queue.v2.group.running": "Lädt gerade",
+  "queue.v2.group.queued": "Wartet",
+  "queue.v2.group.failed": "Braucht Aufmerksamkeit",
+  "queue.v2.group.done": "Erledigt",
+  "queue.v2.host": "Hoster:",
+  "queue.v2.episode_one": "1 Folge",
+  "queue.v2.episodes": "{n} Folgen",
+  "queue.v2.pos_next": "Als Nächstes",
+  "queue.v2.pos_nth": "Platz {n}",
+  "queue.v2.solve": "Lösen",
+  "queue.v2.retry_missing": "Fehlende nachladen",
+  "queue.v2.move_up": "Nach oben",
+  "queue.v2.move_down": "Nach unten",
+  "queue.v2.failed_one": "1 Folge fehlgeschlagen",
+  "queue.v2.failed_n": "{n} Folgen fehlgeschlagen",
+  "queue.v2.ok_of": "{ok} von {total} geladen",
+  "queue.v2.failed": "Download fehlgeschlagen"
+});

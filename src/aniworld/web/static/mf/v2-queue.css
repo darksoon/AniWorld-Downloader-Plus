@@ -1,0 +1,769 @@
+/* Queue page v2 (AniWorld-Downloader Plus): grouped sections that fold,
+   a large card for the running download, compact rows for the rest, pause
+   switch and time window in the page head. Only loaded on /queue. */
+
+.queue-v2.container-narrow {
+  max-width: 1120px;
+}
+
+/* ===== Page head ===== */
+.queue-head {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  margin-bottom: 6px;
+}
+
+.queue-head h1 {
+  font-size: 2rem;
+  line-height: 1.15;
+}
+
+.queue-head-sub {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+}
+
+.queue-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.queue-head-actions[hidden] {
+  display: none;
+}
+
+/* Pause switch: a real checkbox, drawn as a switch */
+.queue-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+
+.queue-switch:hover {
+  border-color: var(--border-focus);
+}
+
+.queue-switch-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--text-secondary);
+}
+
+.queue-switch-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.queue-switch-track {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.queue-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+  transition: transform var(--transition), background var(--transition);
+}
+
+.queue-switch-input:checked + .queue-switch-track {
+  background: var(--v2-accent);
+  border-color: var(--v2-accent);
+}
+
+.queue-switch-input:checked + .queue-switch-track .queue-switch-thumb {
+  transform: translateX(20px);
+  background: #fff;
+}
+
+.queue-switch-input:focus-visible + .queue-switch-track {
+  outline: 2px solid var(--v2-accent-light, #a78bfa);
+  outline-offset: 2px;
+}
+
+/* Time window pill and its editor */
+.queue-window-wrap {
+  position: relative;
+}
+
+.queue-window-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--v2-accent);
+  border-radius: var(--radius-md);
+  background: var(--v2-accent-soft);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.queue-window-btn:hover {
+  background: var(--v2-accent);
+  color: #fff;
+}
+
+.queue-window-btn:focus-visible {
+  outline: 2px solid var(--v2-accent-light, #a78bfa);
+  outline-offset: 2px;
+}
+
+.queue-window-btn svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.queue-window-chevron {
+  transition: transform var(--transition);
+}
+
+.queue-window-btn[aria-expanded="true"] .queue-window-chevron {
+  transform: rotate(180deg);
+}
+
+.queue-v2 .queue-window {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  width: 320px;
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  padding: 14px 16px;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-lg);
+}
+
+.queue-v2 .queue-window[hidden] {
+  display: none;
+}
+
+.queue-window-title {
+  margin: 0 0 4px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.queue-v2 .queue-window-row {
+  margin-top: 10px;
+}
+
+.queue-v2 .queue-window-row label {
+  flex: 1 1 0;
+}
+
+.queue-v2 .queue-window-row input[type="time"] {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--input-bg);
+  color: var(--text-primary);
+}
+
+/* Why the switch is on: by hand, throttling, outside the window */
+.queue-pause-text {
+  margin: 4px 0 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.queue-pause-text.is-paused {
+  color: var(--warning);
+}
+
+.queue-pause-text[hidden] {
+  display: none;
+}
+
+/* ===== Filters, search, sort ===== */
+.queue-v2 .queue-controls {
+  margin: 18px 0 4px;
+}
+
+.queue-v2 .queue-tools {
+  flex-wrap: wrap;
+}
+
+/* ===== Section heads ===== */
+.queue-v2 .queue-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 18px 0 0;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 1.12rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.queue-v2 .queue-group-head:first-child {
+  margin-top: 4px;
+}
+
+.queue-v2 .queue-group-head:focus-visible {
+  outline: 2px solid var(--v2-accent-light, #a78bfa);
+  outline-offset: 2px;
+}
+
+.queue-group-head .q-chevron {
+  width: 20px;
+  height: 20px;
+  color: var(--v2-accent-light, var(--v2-accent));
+  transition: transform var(--transition);
+}
+
+.queue-group-head[aria-expanded="false"] .q-chevron {
+  transform: rotate(-90deg);
+}
+
+.q-group-count {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.queue-v2 .queue-item.is-collapsed {
+  display: none;
+}
+
+/* ===== Rows ===== */
+.queue-v2 .queue-list {
+  gap: 8px;
+}
+
+.queue-v2 .queue-item {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.queue-v2 .queue-item-title {
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.queue-v2 .queue-item-meta {
+  margin-top: 3px;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.q-part {
+  white-space: nowrap;
+}
+
+.q-sep {
+  margin: 0 3px;
+  color: var(--text-muted);
+}
+
+.q-host {
+  white-space: nowrap;
+}
+
+.q-host-chip {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.5;
+  text-transform: uppercase;
+}
+
+.q-main {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.queue-v2 .queue-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.q-extra {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.q-extra .queue-causes {
+  margin-top: 0;
+}
+
+/* Poster thumbnails, with an icon until a poster shows up */
+.q-thumb {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--bg-hover);
+  color: var(--text-muted);
+}
+
+.q-thumb > .mf-ico {
+  width: 18px;
+  height: 18px;
+}
+
+.queue-v2 .q-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  object-fit: cover;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.q-thumb-hero {
+  width: 108px;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+}
+
+.q-thumb-hero > .mf-ico {
+  width: 30px;
+  height: 30px;
+}
+
+/* Round marks in front of "needs attention" and "done" rows */
+.q-badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+}
+
+.q-badge .mf-ico {
+  width: 22px;
+  height: 22px;
+  vertical-align: 0;
+}
+
+.q-badge-captcha {
+  background: var(--v2-accent-soft);
+  color: var(--v2-accent-light, var(--v2-accent));
+}
+
+.q-badge-error {
+  background: var(--error-bg);
+  color: var(--error);
+}
+
+.q-badge-ok {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.q-badge-muted {
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+}
+
+.q-attn-text {
+  margin-top: 3px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.q-attn-lead {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.q-badge-error + .q-main .q-attn-lead {
+  color: var(--error);
+}
+
+/* "In queue (next)" */
+.q-pos {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--v2-accent-soft);
+  color: var(--v2-accent-light, var(--v2-accent));
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.queue-v2 .queue-item .status-pill {
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.queue-v2 .status-pill .mf-ico {
+  width: 14px;
+  height: 14px;
+  vertical-align: 0;
+}
+
+/* Buttons in rows */
+.q-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  font-size: 0.88rem;
+  white-space: nowrap;
+}
+
+.q-primary .mf-ico {
+  width: 16px;
+  height: 16px;
+  vertical-align: 0;
+}
+
+.btn.q-primary-outline {
+  background: transparent;
+  border: 1px solid var(--v2-accent);
+  color: var(--text-primary);
+}
+
+.btn.q-primary-outline:hover:not(:disabled) {
+  background: var(--v2-accent-soft);
+}
+
+.q-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: var(--text-secondary);
+}
+
+.q-icon-btn .mf-ico {
+  width: 18px;
+  height: 18px;
+  vertical-align: 0;
+}
+
+.queue-v2 .icon-btn:focus-visible,
+.queue-v2 .btn:focus-visible,
+.queue-v2 .chip:focus-visible {
+  outline: 2px solid var(--v2-accent-light, #a78bfa);
+  outline-offset: 2px;
+}
+
+.q-move {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  margin: -4px 0 -4px -6px;
+}
+
+.q-move .q-icon-btn {
+  width: 28px;
+  height: 22px;
+}
+
+.q-move .q-icon-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+/* ===== The running download ===== */
+.queue-v2 .queue-hero {
+  align-items: stretch;
+  flex-wrap: nowrap;
+  gap: 18px;
+  padding: 16px;
+  border-color: rgba(124, 58, 237, 0.45);
+  background: linear-gradient(135deg, var(--v2-accent-soft), var(--bg-card) 55%);
+  box-shadow: 0 8px 28px rgba(124, 58, 237, 0.18);
+}
+
+.queue-v2 .queue-hero .queue-item-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+
+.queue-v2 .queue-hero .queue-item-title {
+  font-size: 1.25rem;
+}
+
+.queue-v2 .queue-hero .queue-item-meta {
+  font-size: 0.88rem;
+}
+
+.queue-v2 .queue-hero .queue-item-head {
+  gap: 12px;
+}
+
+.q-progress {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.q-progress .progress-track {
+  flex: 1 1 auto;
+  height: 10px;
+  margin: 0;
+  border-radius: 999px;
+}
+
+.q-progress .progress-fill {
+  border-radius: 999px;
+}
+
+.q-percent {
+  flex: none;
+  min-width: 48px;
+  text-align: right;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.queue-v2 .q-stats {
+  justify-content: flex-start;
+  gap: 0;
+  margin-top: 10px;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.q-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.q-stat + .q-stat {
+  margin-left: 16px;
+  padding-left: 16px;
+  border-left: 1px solid var(--border);
+}
+
+.q-stat[hidden] {
+  display: none;
+}
+
+.q-stat .mf-ico {
+  width: 17px;
+  height: 17px;
+  vertical-align: 0;
+}
+
+.queue-v2 .queue-hero .action-row {
+  margin-top: 12px;
+}
+
+/* Violet accents on this page (style.css paints --accent blue) */
+.queue-v2 .chip.is-active {
+  background: var(--v2-accent-soft);
+  border-color: var(--v2-accent);
+}
+
+.queue-v2 .progress-fill {
+  background: linear-gradient(90deg, #7c3aed, #a78bfa);
+}
+
+.queue-v2 .btn-primary {
+  background: linear-gradient(135deg, #7c3aed, #6d28d9);
+  color: #fff;
+  box-shadow: 0 4px 14px var(--v2-accent-glow);
+}
+
+.queue-v2 .queue-search:focus,
+.queue-v2 .queue-sort:focus,
+.queue-v2 .queue-window-row input:focus {
+  border-color: var(--v2-accent);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--v2-accent-soft);
+}
+
+/* ===== Phones ===== */
+@media (max-width: 640px) {
+  .queue-v2.container {
+    padding-top: 0;
+  }
+
+  .queue-head h1 {
+    font-size: 1.6rem;
+  }
+
+  .queue-switch .queue-switch-track {
+    margin-left: auto;
+  }
+
+  /* filter chips scroll sideways instead of taking two lines */
+  .queue-v2 .filter-chips {
+    flex-wrap: nowrap;
+    flex: 1 1 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .queue-v2 .filter-chips .chip {
+    flex: none;
+  }
+
+  .queue-v2 .queue-controls {
+    margin-top: 12px;
+  }
+
+  .queue-head-actions {
+    width: 100%;
+  }
+
+  .queue-switch,
+  .queue-window-wrap {
+    flex: 1 1 auto;
+  }
+
+  .queue-window-btn {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .queue-window-chevron {
+    margin-left: auto;
+  }
+
+  .queue-v2 .queue-window {
+    left: 0;
+    right: auto;
+    width: min(320px, calc(100vw - 32px));
+  }
+
+  .queue-v2 .queue-tools,
+  .queue-v2 .queue-search {
+    width: 100%;
+  }
+
+  .queue-v2 .queue-search {
+    flex: 1 1 140px;
+  }
+
+  .queue-v2 .queue-item {
+    padding: 10px 12px;
+    gap: 8px 12px;
+  }
+
+  /* row buttons go to their own line, under the text */
+  .queue-v2 .q-row:not(.queue-hero) .queue-item-actions {
+    flex: 1 1 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+
+  .q-main {
+    flex-basis: 160px;
+  }
+
+  .q-badge {
+    width: 38px;
+    height: 38px;
+  }
+
+  .queue-v2 .queue-hero {
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .q-thumb-hero {
+    width: 64px;
+    align-self: flex-start;
+  }
+
+  .queue-v2 .queue-hero .queue-item-title {
+    font-size: 1.05rem;
+  }
+
+  .queue-v2 .queue-hero .queue-item-head {
+    flex-wrap: wrap;
+  }
+
+  .queue-v2 .q-stats {
+    flex-wrap: wrap;
+    gap: 4px 0;
+  }
+}
+
+.q-head-text {
+  flex: 1 1 200px;
+  min-width: 0;
+}
