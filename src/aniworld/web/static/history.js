@@ -3,9 +3,16 @@
   "use strict";
   const el = (id) => document.getElementById(id);
   const PAGE = 50;
+  const RANGES = ["week", "month", "30d", "all"];
+  const RANGE_KEY = "aw-history-range";
+  const lang = document.documentElement.lang || undefined;
   let offset = 0;
   let items = [];
   let searchTimer = null;
+  let range = "week";
+  let rangeData = null;
+  let rangeToken = 0;
+  let listToken = 0;
 
   const STATUS_CLASS = {
     ok: "status-completed",
@@ -13,18 +20,58 @@
     retry: "status-queued",
     failed: "status-failed"
   };
+  const STATUS_ICON = {
+    ok: "fa-check",
+    present: "fa-folder-closed",
+    retry: "fa-rotate-right",
+    failed: "fa-xmark"
+  };
+
+  function rangeName(name) {
+    return t("history.v2.range." + name, {
+      week: "This week",
+      month: "This month",
+      "30d": "Last 30 days",
+      all: "All time"
+    }[name]);
+  }
 
   function statusLabel(status) {
-    return t("history.status." + status, status);
+    const english = { ok: "Loaded", retry: "Retried", failed: "Failed", present: "Already there" };
+    return t("history.status." + status, english[status] || status);
+  }
+
+  function episodesText(n) {
+    return n === 1
+      ? t("history.v2.one_episode", "1 episode")
+      : t("history.n_episodes", "{n} episodes", { n: n });
+  }
+
+  function parseUtc(iso) {
+    if (!iso) return null;
+    const d = new Date(iso.replace(" ", "T") + "Z");
+    return isNaN(d) ? null : d;
+  }
+
+  function localDay(isoDate) {
+    return new Date(isoDate + "T00:00:00");
+  }
+
+  function sameDay(a, b) {
+    return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
   }
 
   function when(iso) {
-    if (!iso) return "";
-    const d = new Date(iso.replace(" ", "T") + "Z");
-    if (isNaN(d)) return iso;
-    return d.toLocaleString(document.documentElement.lang || undefined, {
-      day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
-    });
+    const d = parseUtc(iso);
+    if (!d) return iso || "";
+    const time = d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
+    const today = new Date();
+    const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+    if (sameDay(d, today)) return t("history.v2.today_at", "Today, {time}", { time: time });
+    if (sameDay(d, yesterday)) return t("history.v2.yesterday_at", "Yesterday, {time}", { time: time });
+    const opts = { day: "2-digit", month: "2-digit" };
+    if (d.getFullYear() !== today.getFullYear()) opts.year = "numeric";
+    return d.toLocaleDateString(lang, opts) + ", " + time;
   }
 
   function duration(seconds) {
@@ -33,103 +80,321 @@
     return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} min` : `${s} s`;
   }
 
-  function renderStats(data) {
-    const weekly = data.weekly || [];
-    const week = data.this_week || { episodes: 0, bytes: 0 };
-    el("statWeek").textContent = week.episodes
-      ? t("history.n_episodes", "{n} episodes", { n: week.episodes }) + " · " + formatSize(week.bytes)
-      : "0";
-    const total = data.total || {};
-    el("statTotal").textContent =
-      t("history.n_episodes", "{n} episodes", { n: total.episodes || 0 }) + " · " + formatSize(total.bytes || 0);
-    el("statFailed").textContent = String(total.failed_30d || 0);
-    const hevc = data.hevc;
-    el("statHevc").textContent = hevc
-      ? `${(hevc.saved_mb / 1024).toFixed(1)} GB · ${t("history.n_files", "{n} files", { n: hevc.files })}`
-      : "-";
+  function speed(bytesPerSecond) {
+    return bytesPerSecond ? formatSize(bytesPerSecond) + "/s" : "";
+  }
 
-    const max = Math.max(1, ...weekly.map((w) => w.bytes || 0));
-    el("histWeekly").innerHTML = weekly.length
-      ? weekly
-        .map((w) => {
-          const pct = Math.max(2, Math.round((100 * (w.bytes || 0)) / max));
-          const day = new Date(w.first_day + "T00:00:00").toLocaleDateString(
-            document.documentElement.lang || undefined, { day: "2-digit", month: "2-digit" });
-          return `<div class="hist-bar-row">
-            <span class="hist-bar-label">${esc(day)}</span>
-            <span class="hist-bar"><span style="width:${pct}%"></span></span>
-            <span class="hist-bar-value">${w.episodes} · ${formatSize(w.bytes)}</span>
-          </div>`;
-        })
-        .join("")
-      : `<div class="empty-state">${t("history.empty_stats", "No downloads recorded yet.")}</div>`;
+  // S01E05 -> "S1 · E05", anything else (Film 2) stays as it is
+  function episodeText(label) {
+    const m = /^S(\d+)E(\d+)$/.exec(label || "");
+    return m ? `S${Number(m[1])} · E${m[2]}` : label || "";
+  }
 
+  function rateClass(rate) {
+    if (rate == null) return "hv2-rate-none";
+    if (rate >= 90) return "hv2-rate-good";
+    if (rate >= 70) return "hv2-rate-mid";
+    return "hv2-rate-bad";
+  }
+
+  function empty(message) {
+    return `<div class="empty-state">${esc(message)}</div>`;
+  }
+
+  /* ===== Range tabs ===== */
+
+  function tabs() {
+    return Array.from(document.querySelectorAll("#histRanges [data-range]"));
+  }
+
+  function selectRange(name, focus) {
+    if (!RANGES.includes(name)) name = "week";
+    range = name;
+    try {
+      localStorage.setItem(RANGE_KEY, name);
+    } catch (e) { /* private mode */ }
+    tabs().forEach((tab) => {
+      const on = tab.dataset.range === name;
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+      tab.tabIndex = on ? 0 : -1;
+      tab.classList.toggle("is-active", on);
+      if (on && focus) tab.focus();
+    });
+    loadRange();
+  }
+
+  el("histRanges").addEventListener("click", (event) => {
+    const tab = event.target.closest("[data-range]");
+    if (tab) selectRange(tab.dataset.range);
+  });
+  el("histRanges").addEventListener("keydown", (event) => {
+    const keys = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+    let index = RANGES.indexOf(range);
+    if (event.key in keys) index = (index + keys[event.key] + RANGES.length) % RANGES.length;
+    else if (event.key === "Home") index = 0;
+    else if (event.key === "End") index = RANGES.length - 1;
+    else return;
+    event.preventDefault();
+    selectRange(RANGES[index], true);
+  });
+
+  /* ===== KPIs ===== */
+
+  function renderKpis(data) {
+    const totals = data.totals || {};
+    el("kpiRangeLabel").textContent = rangeName(data.range);
+    el("kpiEpisodes").textContent = episodesText(totals.episodes || 0);
+    el("kpiBytes").textContent = formatSize(totals.bytes || 0);
+    el("kpiRate").textContent = totals.rate == null ? "–" : totals.rate + " %";
+    const failed = totals.failed || 0;
+    const retry = totals.retry || 0;
+    el("kpiRateNote").textContent = totals.attempts
+      ? t("history.v2.rate_note", "{failed} failed · {retry} retried", { failed: failed, retry: retry })
+      : t("history.v2.no_attempts", "No attempts in this range");
+  }
+
+  function renderHevc(hevc) {
+    el("kpiHevcTile").hidden = !hevc;
+    if (!hevc) return;
+    el("kpiHevc").textContent = formatSize((hevc.saved_mb || 0) * 1024 * 1024);
+    el("kpiHevcNote").textContent = t("history.v2.hevc_note", "{n} files converted, all time", { n: hevc.files || 0 });
+  }
+
+  /* ===== Chart ===== */
+
+  function niceScale(max) {
+    if (max <= 0) return { top: 4, step: 1 };
+    const rough = max / 4;
+    const power = Math.pow(10, Math.floor(Math.log10(rough)));
+    const step = [1, 2, 5, 10].map((f) => f * power).find((s) => s >= rough && s >= 1) || Math.max(1, power * 10);
+    return { top: Math.ceil(max / step) * step, step: step };
+  }
+
+  function bucketLabels(bucket, unit, rangeKey, roomy) {
+    const day = localDay(bucket.date);
+    if (unit === "week") {
+      return [
+        t("history.v2.week_of", "Wk {date}", { date: day.toLocaleDateString(lang, { day: "2-digit", month: "2-digit" }) }),
+        ""
+      ];
+    }
+    if (rangeKey === "week") {
+      return [
+        day.toLocaleDateString(lang, { weekday: "short" }),
+        day.toLocaleDateString(lang, roomy ? { day: "numeric", month: "short" } : { day: "2-digit", month: "2-digit" })
+      ];
+    }
+    return [day.toLocaleDateString(lang, { day: "2-digit", month: "2-digit" }), ""];
+  }
+
+  function longDate(bucket, unit) {
+    const day = localDay(bucket.date);
+    const text = day.toLocaleDateString(lang, { weekday: "short", day: "numeric", month: "long", year: "numeric" });
+    return unit === "week" ? t("history.v2.week_starting", "Week of {date}", { date: text }) : text;
+  }
+
+  function renderChart(data) {
+    const buckets = data.buckets || [];
+    const unit = data.unit;
+    const totals = data.totals || {};
+    el("histChartName").textContent = unit === "week"
+      ? t("history.v2.per_week", "Downloads per week")
+      : t("history.v2.per_day", "Downloads per day");
+    el("histChartRange").textContent = `(${rangeName(data.range)})`;
+    el("histChartTotal").innerHTML = `${esc(t("history.v2.total", "Total:"))} <strong>${esc(episodesText(totals.episodes || 0))}</strong>`;
+
+    const chart = el("histChart");
+    if (!buckets.length) {
+      chart.innerHTML = empty(t("history.empty_stats", "No downloads recorded yet."));
+      el("histChartAlt").textContent = "";
+      return;
+    }
+    const max = Math.max(0, ...buckets.map((b) => b.episodes || 0));
+    const scale = niceScale(max);
+    const width = chart.clientWidth || 600;
+    const plotWidth = Math.max(120, width - 36);
+    const colWidth = plotWidth / buckets.length;
+    const showValues = colWidth >= 14;
+    const labelEvery = Math.max(1, Math.ceil((data.range === "week" ? 38 : 54) / colWidth));
+    const dense = buckets.length > 10;
+
+    const grid = [];
+    for (let v = 0; v <= scale.top; v += scale.step) {
+      const pct = (100 * v) / scale.top;
+      grid.push(`<span class="hv2-grid-line" style="bottom:${pct}%"></span>`);
+      grid.push(`<span class="hv2-y-label" style="bottom:${pct}%">${v}</span>`);
+    }
+    const bars = buckets
+      .map((b, i) => {
+        const value = b.episodes || 0;
+        const pct = (100 * value) / scale.top;
+        const tip = `${longDate(b, unit)}: ${episodesText(value)}${value ? " · " + formatSize(b.bytes || 0) : ""}`;
+        const label = showValues && !b.future && value ? `<span class="hv2-bar-value">${value}</span>` : "";
+        const bar = value ? `<span class="hv2-bar" style="height:${pct}%">${label}</span>` : "";
+        return `<div class="hv2-col${b.future ? " is-future" : ""}" title="${esc(tip)}">${bar}</div>`;
+      })
+      .join("");
+    const xLabels = buckets
+      .map((b, i) => {
+        const [first, second] = bucketLabels(b, unit, data.range, colWidth >= 64);
+        const shown = i % labelEvery === 0;
+        return `<span class="hv2-x${b.future ? " is-future" : ""}">${shown ? `<span>${esc(first)}</span>${second ? `<small>${esc(second)}</small>` : ""}` : ""}</span>`;
+      })
+      .join("");
+    chart.innerHTML = `<div class="hv2-plot${dense ? " is-dense" : ""}">
+        <div class="hv2-plot-area">${grid.join("")}<div class="hv2-bars">${bars}</div></div>
+        <div class="hv2-x-row">${xLabels}</div>
+      </div>`;
+
+    // Text alternative: the same numbers as a table for screen readers
+    const caption = t("history.v2.chart_alt", "{chart}, {range}: {total} in total.", {
+      chart: el("histChartName").textContent,
+      range: rangeName(data.range),
+      total: episodesText(totals.episodes || 0)
+    });
+    const rows = buckets
+      .filter((b) => !b.future)
+      .map((b) => `<tr><th scope="row">${esc(longDate(b, unit))}</th><td>${esc(episodesText(b.episodes || 0))}</td><td>${esc(formatSize(b.bytes || 0))}</td></tr>`)
+      .join("");
+    el("histChartAlt").innerHTML = `<span>${esc(caption)}</span>
+      <table><thead><tr><th scope="col">${esc(unit === "week" ? t("history.v2.week", "Week") : t("history.v2.day", "Day"))}</th>
+      <th scope="col">${esc(t("history.v2.episodes", "Episodes"))}</th><th scope="col">${esc(t("history.v2.size", "Size"))}</th></tr></thead>
+      <tbody>${rows}</tbody></table>`;
+  }
+
+  /* ===== Hosters ===== */
+
+  function renderHosters(data) {
+    el("histHosterRange").textContent = `(${rangeName(data.range)})`;
     const hosters = data.hosters || [];
-    el("histHosters").innerHTML = hosters.length
-      ? `<table class="hist-table"><thead><tr>
-          <th>${t("history.hoster", "Hoster")}</th>
-          <th>${t("history.ok", "Loaded")}</th>
-          <th>${t("history.failed", "Failed tries")}</th>
-          <th>${t("history.rate", "Success")}</th>
-          <th>${t("history.speed", "Avg. speed")}</th>
-        </tr></thead><tbody>${hosters
-          .map((h) => `<tr>
-            <td>${esc(h.hoster)}</td><td>${h.ok || 0}</td><td>${h.failed || 0}</td>
-            <td>${h.rate == null ? "-" : h.rate + " %"}</td>
-            <td>${h.mbit == null ? "-" : h.mbit + " Mbit/s"}</td></tr>`)
-          .join("")}</tbody></table>`
-      : `<div class="empty-state">${t("history.empty_stats", "No downloads recorded yet.")}</div>`;
+    if (!hosters.length) {
+      el("histHosters").innerHTML = empty(t("history.v2.no_hosters", "No hoster attempts in this range."));
+      return;
+    }
+    el("histHosters").innerHTML = `<table class="hv2-table hv2-hoster-table">
+      <thead><tr>
+        <th scope="col">${esc(t("history.hoster", "Hoster"))}</th>
+        <th scope="col">${esc(t("history.v2.downloads", "Downloads"))}</th>
+        <th scope="col">${esc(t("history.v2.success_rate", "Success rate"))}</th>
+        <th scope="col">${esc(t("history.speed", "Avg. speed"))}</th>
+      </tr></thead>
+      <tbody>${hosters
+        .map((h) => {
+          const fails = (h.failed || 0) + (h.retry || 0);
+          const failNote = fails
+            ? `<small class="hv2-sub-note">${esc(t("history.v2.n_failed_tries", "{n} failed tries", { n: fails }))}</small>`
+            : "";
+          return `<tr>
+            <th scope="row"><span class="hv2-hoster"><i class="fa-solid fa-server" aria-hidden="true"></i>${esc(h.hoster)}</span></th>
+            <td><span class="hv2-nowrap">${esc(episodesText(h.ok || 0))}</span>${failNote}</td>
+            <td><span class="hv2-rate ${rateClass(h.rate)}">${h.rate == null ? "–" : esc(h.rate + " %")}</span></td>
+            <td>${esc(speed(h.bytes_per_s) || "–")}</td>
+          </tr>`;
+        })
+        .join("")}</tbody></table>`;
+  }
+
+  async function loadRange() {
+    const token = ++rangeToken;
+    const cards = [el("histChart"), el("histHosters")];
+    cards.forEach((node) => node.setAttribute("aria-busy", "true"));
+    try {
+      const data = await apiFetch("/api/history/range?range=" + encodeURIComponent(range));
+      if (token !== rangeToken) return;
+      rangeData = data;
+      renderKpis(data);
+      renderChart(data);
+      renderHosters(data);
+    } catch (error) {
+      if (token !== rangeToken) return;
+      el("histChart").innerHTML = empty(error.message);
+      el("histHosters").innerHTML = "";
+    } finally {
+      if (token === rangeToken) cards.forEach((node) => node.removeAttribute("aria-busy"));
+    }
+  }
+
+  async function loadHevc() {
+    try {
+      const data = await apiFetch("/api/history/stats?weeks=1");
+      renderHevc(data.hevc);
+    } catch (error) {
+      renderHevc(null);
+    }
+  }
+
+  /* ===== Recent downloads ===== */
+
+  function thumb(row) {
+    const initial = (row.title || "?").trim().charAt(0).toUpperCase() || "?";
+    const img = row.poster_url
+      ? `<img loading="lazy" decoding="async" alt="" src="${esc(row.poster_url)}" onerror="this.remove()" />`
+      : "";
+    return `<span class="hv2-thumb" aria-hidden="true"><span>${esc(initial)}</span>${img}</span>`;
   }
 
   function renderList(total) {
-    el("histList").innerHTML = items.length
-      ? items
-        .map((r) => {
-          const bits = [r.language, r.hoster, r.size ? formatSize(r.size) : "", duration(r.seconds)]
-            .filter(Boolean)
-            .map(esc)
-            .join(" · ");
-          const err = r.error ? `<div class="hist-error">${esc(r.error)}</div>` : "";
-          return `<div class="sync-row hist-row">
-            <div class="sync-row-main">
-              <span class="sync-row-title">${esc(r.title)} <strong>${esc(r.label)}</strong></span>
-              <span class="sync-row-detail">${esc(when(r.finished_at))}${bits ? " · " + bits : ""}</span>
-              ${err}
-            </div>
-            <span class="status-pill ${STATUS_CLASS[r.status] || "status-queued"}">${esc(statusLabel(r.status))}</span>
-          </div>`;
-        })
-        .join("")
-      : `<div class="empty-state">${t("history.empty", "Nothing here yet. New downloads show up as they finish.")}</div>`;
+    el("histCount").textContent = total ? `(${items.length < total ? items.length + " / " : ""}${total})` : "";
+    if (!items.length) {
+      el("histList").innerHTML = empty(t("history.empty", "Nothing here yet. New downloads show up as they finish."));
+      el("histMore").hidden = true;
+      return;
+    }
+    const head = [
+      t("history.v2.anime", "Anime"),
+      t("history.v2.episode", "Episode"),
+      t("history.hoster", "Hoster"),
+      t("history.v2.size", "Size"),
+      t("history.v2.status", "Status"),
+      t("history.v2.speed", "Speed"),
+      t("history.v2.finished", "Finished")
+    ];
+    const rows = items
+      .map((r) => {
+        const rowSpeed = r.size && r.seconds ? speed(r.size / r.seconds) : "";
+        const took = duration(r.seconds);
+        const err = r.error ? `<span class="hv2-error" title="${esc(r.error)}">${esc(r.error)}</span>` : "";
+        return `<tr class="hv2-row hv2-status-${esc(r.status)}">
+          <td class="hv2-cell-title" data-label="${esc(head[0])}">
+            ${thumb(r)}
+            <span class="hv2-title-text"><span class="hv2-title">${esc(r.title)}</span>${err}</span>
+          </td>
+          <td class="hv2-cell-ep" data-label="${esc(head[1])}"><span class="hv2-ep">${esc(episodeText(r.label))}</span>${r.language ? `<small class="hv2-sub-note">${esc(r.language)}</small>` : ""}</td>
+          <td data-label="${esc(head[2])}">${esc(r.hoster || "–")}</td>
+          <td data-label="${esc(head[3])}">${r.size ? esc(formatSize(r.size)) : "–"}</td>
+          <td class="hv2-cell-status" data-label="${esc(head[4])}"><span class="status-pill ${STATUS_CLASS[r.status] || "status-queued"}"><i class="fa-solid ${STATUS_ICON[r.status] || "fa-circle"}" aria-hidden="true"></i>${esc(statusLabel(r.status))}</span></td>
+          <td data-label="${esc(head[5])}">${esc(rowSpeed || "–")}${took ? `<small class="hv2-sub-note">${esc(took)}</small>` : ""}</td>
+          <td class="hv2-cell-when" data-label="${esc(head[6])}"><time datetime="${esc((r.finished_at || "").replace(" ", "T") + "Z")}">${esc(when(r.finished_at))}</time></td>
+        </tr>`;
+      })
+      .join("");
+    el("histList").innerHTML = `<table class="hv2-table hv2-recent">
+      <thead><tr>${head.map((h) => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead>
+      <tbody>${rows}</tbody></table>`;
     el("histMore").hidden = items.length >= total;
   }
 
   async function loadList(reset) {
-    if (reset) {
-      offset = 0;
-      items = [];
-    }
+    const token = ++listToken;
+    const start = reset ? 0 : offset;
     const params = new URLSearchParams({
       limit: PAGE,
-      offset,
+      offset: start,
       search: el("histSearch").value.trim(),
       status: el("histStatus").value
     });
+    el("histMore").disabled = true;
     try {
       const data = await apiFetch("/api/history?" + params);
-      items = items.concat(data.items || []);
+      if (token !== listToken) return;
+      items = (reset ? [] : items).concat(data.items || []);
       offset = items.length;
       renderList(data.total || 0);
     } catch (error) {
-      el("histList").innerHTML = `<div class="empty-state">${esc(error.message)}</div>`;
-    }
-  }
-
-  async function loadStats() {
-    try {
-      renderStats(await apiFetch("/api/history/stats?weeks=8"));
-    } catch (error) {
-      el("histWeekly").innerHTML = `<div class="empty-state">${esc(error.message)}</div>`;
+      if (token !== listToken) return;
+      el("histList").innerHTML = empty(error.message);
+    } finally {
+      el("histMore").disabled = false;
     }
   }
 
@@ -140,6 +405,30 @@
   el("histStatus").addEventListener("change", () => loadList(true));
   el("histMore").addEventListener("click", () => loadList(false));
 
-  loadStats();
+  // The chart thins its labels by width: redraw it when the width changes
+  let lastWidth = 0;
+  let resizeTimer = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      const width = el("histChart").clientWidth;
+      if (rangeData && width !== lastWidth) {
+        lastWidth = width;
+        renderChart(rangeData);
+      }
+    }, 150);
+  });
+
+  // Labels the i18n attributes cannot reach
+  el("histRanges").setAttribute("aria-label", t("history.v2.range_label", "Time range"));
+  el("histSearch").setAttribute("aria-label", t("history.v2.search_label", "Search the history"));
+  el("histStatus").setAttribute("aria-label", t("history.v2.status", "Status"));
+
+  let saved = "week";
+  try {
+    saved = localStorage.getItem(RANGE_KEY) || "week";
+  } catch (e) { /* private mode */ }
+  selectRange(saved);
+  loadHevc();
   loadList(true);
 })();
