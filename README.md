@@ -137,6 +137,37 @@ aniworld --examples
 aniworld --version
 ```
 
+### Commands for the running Web UI
+
+These commands talk to a running Web UI (`aniworld -w`), so a download started from the terminal goes through the same queue, pause window, disk check and history as one started in the browser. Point them at another machine with `--server URL` or `ANIWORLD_SERVER` (default `http://127.0.0.1:8080`); with accounts enabled, pass an API key from the settings with `--api-key` or `ANIWORLD_API_KEY`.
+
+```bash
+aniworld queue                       # grouped like the Web UI: downloading, waiting, needs attention, done
+aniworld queue --watch               # live view
+aniworld queue add URL… -l de -p VOE # series, season or episode URLs
+aniworld queue pause | resume | run-now | status
+aniworld queue window 01:00-07:00    # or: window off
+aniworld queue retry ID | resume-missing ID | unpark ID
+aniworld queue cancel ID [--force] | rm ID | clear-completed
+
+aniworld library check --wait        # exit 0 complete, 1 gaps
+aniworld library missing [--folder NAME]
+aniworld library queue-missing --folder NAME | --all
+aniworld library health              # broken and duplicate files
+
+aniworld history [--limit N --status failed --search TEXT]
+aniworld history stats --range week|month|30d|all
+
+aniworld autosync [status | run | preview]
+aniworld search "frieren" --site aniworld --site sto   # local, no Web UI needed
+aniworld doctor                      # ffmpeg, Chromium, Xvfb, disks, config, Web UI, latest release
+aniworld config path | show | get KEY | set KEY VALUE  # secrets are masked
+aniworld version [--check]
+eval "$(aniworld completion bash)"   # or: source <(aniworld completion zsh)
+```
+
+Every command takes `--json` for scripts. Colours follow the terminal: piped output and `NO_COLOR=1` are plain text. Exit codes: `0` ok, `1` a problem was found or the action failed, `2` usage error, `3` the Web UI is not reachable. Destructive actions ask first; `--yes` skips the question (and is required without a terminal).
+
 ## Docker
 
 Save [`docker-compose.yaml`](https://github.com/phoenixthrush/AniWorld-Downloader/blob/models/docker-compose.yaml) in a folder on your machine. From that folder, create the download directory and start the app:
