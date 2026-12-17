@@ -1,5 +1,5 @@
 # Build the virtual environment and bundle Chromium.
-FROM python:3.13-slim AS builder
+FROM python:3.15-slim AS builder
 
 WORKDIR /build
 
@@ -74,7 +74,7 @@ RUN find /opt/venv -type d -name "__pycache__" -exec rm -rf {} + && \
     pip uninstall -y pip setuptools wheel
 
 # Assemble the runtime filesystem.
-FROM python:3.13-slim AS runner
+FROM python:3.15-slim AS runner
 
 WORKDIR /app
 
