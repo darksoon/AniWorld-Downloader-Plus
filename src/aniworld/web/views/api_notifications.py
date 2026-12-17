@@ -1,0 +1,455 @@
+"""Homelab: the bell in the app bar.
+
+GET /api/notifications builds a short list of things worth knowing about from
+data the app already keeps. Nothing is stored for it: every answer is derived
+from the queue, the download history, the queue pause, the free disk space and
+the last library check.
+
+Each event carries a stable ``id`` so the browser can remember which ones it
+has seen (in localStorage), an ISO ``time`` in UTC (or None for a state that is
+simply ongoing, such as a paused queue), a ``kind`` for the icon, an English
+``text`` plus the ``params`` the page needs to word it in another language, and
+a ``link`` inside the app.
+
+Ongoing states come first, then everything else newest first.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+from datetime import UTC, datetime
+
+from flask import current_app, jsonify, request
+
+from ...logger import get_logger
+from .. import db
+
+logger = get_logger(__name__)
+
+DEFAULT_LIMIT = 30
+MAX_LIMIT = 50
+HISTORY_DAYS = 14
+_SYSTEM_TTL = 60  # seconds the disk / worker check is reused between polls
+_system_cache = {"at": 0.0, "events": []}
+_system_lock = threading.Lock()
+
+
+def register(bp):
+    bp.add_url_rule("/notifications", view_func=notifications)
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+def _iso(value):
+    """'2026-12-17 08:46:52' (SQLite, UTC) or an ISO string -> ISO UTC with Z."""
+    if not value:
+        return None
+    if isinstance(value, (int, float)):
+        moment = datetime.fromtimestamp(value, UTC)
+    else:
+        try:
+            moment = datetime.fromisoformat(str(value))
+        except ValueError:
+            return None
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=UTC)
+    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _errors(raw):
+    try:
+        errors = json.loads(raw or "[]")
+    except (TypeError, ValueError):
+        return []
+    return errors if isinstance(errors, list) else []
+
+
+def _failed_count(errors):
+    urls = {e.get("url") for e in errors if isinstance(e, dict) and e.get("url")}
+    return len(urls) or len(errors)
+
+
+def _plural(n, one, many):
+    return one if n == 1 else many
+
+
+def _is_admin():
+    """Same rule as the rest of the app: no auth means everyone is an admin."""
+    from .. import apikeys
+
+    key = apikeys.current()
+    if key:
+        return key["scope"] == "admin"
+    if not current_app.config.get("AUTH_ENABLED", False):
+        return True
+    from ..auth import get_current_user
+
+    user = get_current_user()
+    return bool(user and user["role"] == "admin")
+
+
+def _event(eid, kind, text, *, time_=None, link="", params=None, ongoing=False):
+    return {
+        "id": eid,
+        "kind": kind,
+        "time": time_,
+        "ongoing": ongoing,
+        "text": text,
+        "params": params or {},
+        "link": link,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Downloads: the queue first, the history for items cleared from the queue
+# ---------------------------------------------------------------------------
+def _download_text(title, ok, failed):
+    if ok and failed:
+        return (
+            f"{title} · {ok} {_plural(ok, 'episode', 'episodes')} downloaded, "
+            f"{failed} failed"
+        )
+    if failed:
+        return f"{title} · {failed} {_plural(failed, 'episode', 'episodes')} failed"
+    return f"{title} · {ok} {_plural(ok, 'episode', 'episodes')} downloaded"
+
+
+def _download_event(eid, title, ok, failed, when, link_ok, link_failed):
+    if failed:
+        kind = "partial" if ok else "failed"
+        link = link_failed
+    else:
+        kind = "done"
+        link = link_ok
+    return _event(
+        eid,
+        kind,
+        _download_text(title, ok, failed),
+        time_=when,
+        link=link,
+        params={"title": title, "ok": ok, "failed": failed},
+    )
+
+
+def _queue_events(conn):
+    """Finished queue items, captchas waiting for a hand."""
+    events = []
+    finished_ids = set()
+    rows = db._rows(
+        conn,
+        "SELECT id, title, status, total_episodes, errors, captcha_url, parked, "
+        "created_at, started_at, completed_at FROM download_queue "
+        "WHERE (status IN ('completed', 'failed') AND completed_at IS NOT NULL) "
+        "OR (status = 'queued' AND parked = 1) "
+        "OR (status = 'running' AND captcha_url IS NOT NULL AND captcha_url != '') "
+        "ORDER BY COALESCE(completed_at, created_at) DESC, id DESC LIMIT 60",
+    )
+    history_counts = _history_counts_by_queue(conn, [r["id"] for r in rows])
+    for row in rows:
+        title = row["title"] or "?"
+        if row["status"] == "running":
+            events.append(
+                _event(
+                    f"captcha:{row['id']}",
+                    "captcha",
+                    f"{title} · a captcha needs solving now",
+                    time_=_iso(row["started_at"]),
+                    link=f"/queue#captcha={row['id']}",
+                    params={"title": title},
+                    ongoing=True,
+                )
+            )
+            continue
+        if row["parked"]:
+            waiting = int(row["total_episodes"] or 0)
+            events.append(
+                _event(
+                    f"parked:{row['id']}",
+                    "captcha",
+                    f"{title} · {waiting} "
+                    f"{_plural(waiting, 'episode waits', 'episodes wait')} for a captcha",
+                    time_=_iso(row["created_at"]),
+                    link="/queue",
+                    params={"title": title, "n": waiting},
+                    ongoing=True,
+                )
+            )
+            continue
+        finished_ids.add(row["id"])
+        failed = _failed_count(_errors(row["errors"]))
+        total = int(row["total_episodes"] or 0)
+        counted = history_counts.get(row["id"])
+        if counted and counted["ok"]:
+            ok = counted["ok"]
+        elif row["status"] == "failed":
+            ok = 0  # a failed item stopped somewhere; only the history knows where
+        else:
+            ok = max(0, total - failed)
+        if row["status"] == "failed":
+            failed = max(failed, total - ok, 1)
+        events.append(
+            _download_event(
+                f"dl:{row['id']}",
+                title,
+                ok,
+                failed,
+                _iso(row["completed_at"]),
+                "/history",
+                "/queue",
+            )
+        )
+    return events, finished_ids
+
+
+def _history_counts_by_queue(conn, queue_ids):
+    from .. import history
+
+    queue_ids = [q for q in queue_ids if q]
+    if not queue_ids:
+        return {}
+    history._ensure()
+    marks = ",".join("?" * len(queue_ids))
+    counts = {}
+    for row in conn.execute(
+        "SELECT queue_id, SUM(status = 'ok') AS ok FROM homelab_download_history "
+        f"WHERE queue_id IN ({marks}) GROUP BY queue_id",
+        queue_ids,
+    ):
+        counts[row["queue_id"]] = {"ok": row["ok"] or 0}
+    return counts
+
+
+def _history_events(conn, skip_queue_ids):
+    """Downloads whose queue item is gone: one event per item, or per title
+    and day for rows that carry no queue id."""
+    from .. import history
+
+    history._ensure()
+    known = {r["id"] for r in conn.execute("SELECT id FROM download_queue")}
+    rows = conn.execute(
+        "SELECT CASE WHEN COALESCE(queue_id, 0) > 0 THEN 'q' || queue_id "
+        "ELSE 'd' || date(finished_at) || ':' || title END AS grp, "
+        "MAX(COALESCE(queue_id, 0)) AS queue_id, MAX(title) AS title, "
+        "SUM(status = 'ok') AS ok, SUM(status = 'failed') AS failed, "
+        "MAX(finished_at) AS last FROM homelab_download_history "
+        "WHERE finished_at >= datetime('now', ?) AND status IN ('ok', 'failed') "
+        "GROUP BY grp ORDER BY last DESC LIMIT 60",
+        (f"-{HISTORY_DAYS} days",),
+    ).fetchall()
+    events = []
+    for row in rows:
+        queue_id = row["queue_id"] or 0
+        if queue_id and (queue_id in skip_queue_ids or queue_id in known):
+            # still in the queue: the queue row speaks for it (or it runs)
+            continue
+        ok, failed = row["ok"] or 0, row["failed"] or 0
+        if not ok and not failed:
+            continue
+        title = row["title"] or "?"
+        eid = f"dl:{queue_id}" if queue_id else f"hist:{row['grp'][1:]}"
+        events.append(
+            _download_event(
+                eid,
+                title,
+                ok,
+                failed,
+                _iso(row["last"]),
+                "/history",
+                "/history",
+            )
+        )
+    return events
+
+
+# ---------------------------------------------------------------------------
+# States: pause, throttle, disks, worker
+# ---------------------------------------------------------------------------
+def _pause_events():
+    from .. import queue_pause
+
+    held = queue_pause.blocked()
+    if not held:
+        return []
+    if held["reason"] == "manual":
+        return [
+            _event(
+                "pause:manual",
+                "pause",
+                "Downloads are paused",
+                link="/queue",
+                ongoing=True,
+            )
+        ]
+    if held["reason"] == "throttle":
+        until = held.get("until")
+        site = held.get("site") or ""
+        return [
+            _event(
+                f"pause:throttle:{int(until or 0)}",
+                "throttle",
+                f"{site or 'A site'} is throttling, downloads wait until "
+                f"{_iso(until) or 'later'}",
+                time_=_iso(time.time()),
+                link="/queue",
+                params={"site": site, "until": _iso(until)},
+                ongoing=True,
+            )
+        ]
+    # A closed download window is the schedule doing its job, not news
+    return []
+
+
+def _system_events():
+    """Low disk, unreachable storage, a dead worker. Cached for a minute: the
+    bell polls often and statvfs on a network share is not free."""
+    now = time.time()
+    with _system_lock:
+        if now - _system_cache["at"] < _SYSTEM_TTL:
+            return list(_system_cache["events"])
+    events = []
+    try:
+        from .. import disk_guard, library, worker
+
+        if not worker.is_alive():
+            events.append(
+                _event(
+                    "system:worker",
+                    "problem",
+                    "The download worker is not running",
+                    link="/queue",
+                    ongoing=True,
+                )
+            )
+        needed = disk_guard.min_free_bytes()
+        for location in library.list_locations().get("locations", []):
+            label = location.get("label") or location.get("path") or "?"
+            free = disk_guard.free_bytes(location["path"])
+            if free is None or not location.get("exists", True):
+                events.append(
+                    _event(
+                        f"disk:gone:{label}",
+                        "disk",
+                        f"Storage unavailable: {label}",
+                        link="/library",
+                        params={"label": label},
+                        ongoing=True,
+                    )
+                )
+            elif needed and free < needed:
+                gb = round(free / 1024**3, 1)
+                events.append(
+                    _event(
+                        f"disk:low:{label}",
+                        "disk",
+                        f"Low disk space: {label} ({gb} GB free)",
+                        link="/library",
+                        params={"label": label, "gb": gb},
+                        ongoing=True,
+                    )
+                )
+    except Exception as exc:  # the bell must never break a page
+        logger.debug("notifications: system check failed: %s", exc)
+    with _system_lock:
+        _system_cache["at"] = now
+        _system_cache["events"] = events
+    return list(events)
+
+
+# ---------------------------------------------------------------------------
+# Library check
+# ---------------------------------------------------------------------------
+def _library_events():
+    from .. import completeness
+    from ..settings_store import library_enabled
+
+    if not library_enabled():
+        return []
+    try:
+        report = completeness.state().get("report") or {}
+    except Exception:  # pragma: no cover - best effort
+        return []
+    finished = report.get("finished_at")
+    if not finished:
+        return []
+    missing = int(report.get("missing_episodes") or 0)
+    incomplete = int(report.get("incomplete") or 0)
+    checked = int(report.get("checked") or 0)
+    if missing:
+        text = (
+            f"Library check finished · {missing} "
+            f"{_plural(missing, 'episode', 'episodes')} missing in {incomplete} "
+            f"{_plural(incomplete, 'title', 'titles')}"
+        )
+        kind = "library_missing"
+    else:
+        text = f"Library check finished · all {checked} titles complete"
+        kind = "library"
+    return [
+        _event(
+            f"library:{finished}",
+            kind,
+            text,
+            time_=_iso(finished),
+            link="/library",
+            params={"missing": missing, "titles": incomplete, "checked": checked},
+        )
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Building and the view
+# ---------------------------------------------------------------------------
+def _sort_key(event):
+    # ongoing states first, then newest first; ties broken by id for a stable list
+    return (0 if event["ongoing"] else 1, _neg_time(event["time"]), event["id"])
+
+
+def _neg_time(value):
+    if not value:
+        return 0.0
+    try:
+        moment = datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    except ValueError:
+        return 0.0
+    return -moment.timestamp()
+
+
+def build(limit=DEFAULT_LIMIT, admin=True):
+    """Every event, ordered and cut to ``limit``."""
+    events = []
+    with db.session() as conn:
+        queue, finished_ids = _queue_events(conn)
+        events += queue
+        events += _history_events(conn, finished_ids)
+    events += _pause_events()
+    events += _system_events()
+    if admin:
+        # the library report is an admin page; plain users do not see it
+        events += _library_events()
+
+    seen = set()
+    unique = []
+    for event in sorted(events, key=_sort_key):
+        if event["id"] in seen:
+            continue
+        seen.add(event["id"])
+        unique.append(event)
+    return unique[:limit]
+
+
+def notifications():
+    try:
+        limit = int(request.args.get("limit", DEFAULT_LIMIT))
+    except ValueError:
+        return jsonify({"error": "limit must be a whole number"}), 400
+    limit = max(1, min(limit, MAX_LIMIT))
+    events = build(limit, admin=_is_admin())
+    return jsonify(
+        {
+            "events": events,
+            "now": _iso(time.time()),
+        }
+    )
