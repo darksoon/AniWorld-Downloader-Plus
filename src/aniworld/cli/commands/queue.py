@@ -224,13 +224,46 @@ def group_of(item) -> str:
     return "failed" if is_partial(item) else "done"
 
 
+# The server filter behind each --status value. "waiting" and "attention"
+# match a server filter exactly; "parked" and "done" are narrowed down here,
+# so every page of their server filter is read.
+SERVER_FILTER = {
+    **{status: status for status in (*SERVER_STATUSES, "active", "finished")},
+    "waiting": "queued",
+    "attention": "failed",
+    "parked": "failed",
+    "done": "finished",
+}
+NARROWED_HERE = ("parked", "done")
+PAGE_SIZE = 200
+MAX_PAGES = 50
+
+
 def fetch(ctx, status=None, search=None):
-    params = {"limit": 200, "sort": "smart"}
-    if status in SERVER_STATUSES or status in ("active", "finished"):
-        params["status"] = status
+    params = {"limit": PAGE_SIZE, "sort": "smart"}
+    if SERVER_FILTER.get(status):
+        params["status"] = SERVER_FILTER[status]
     if search:
         params["q"] = search
-    return ctx.client.get("queue", **params)
+    data = ctx.client.get("queue", **params)
+    if status not in NARROWED_HERE:
+        return data
+    items = list(data.get("items") or [])
+    total = data.get("total")
+    pages = 1
+    while isinstance(total, int) and len(items) < total and pages < MAX_PAGES:
+        page = ctx.client.get("queue", **params, offset=len(items))
+        rows = page.get("items") or []
+        if not rows:
+            break
+        items.extend(rows)
+        pages += 1
+    return {**data, "items": items}
+
+
+def _listing(data, items):
+    """The JSON of a listing: the server's total stays, matched counts the rows."""
+    return {**data, "items": items, "matched": len(items)}
 
 
 def filter_items(items, status):
@@ -368,12 +401,35 @@ def _meta(out, item, *, episodes=True):
 
 
 def _row(out, ident, title, meta, when):
-    """One line of a queue row: id, title, then meta and time on the right."""
+    """One line of a queue row: id, title, then meta and time on the right.
+
+    On a narrow terminal the meta (language, hoster, episodes) is cut first,
+    then left out; the id and at least a part of the title always stay.
+    """
+    width = out.console.width
+    when_width = len(str(when))
+    title_min = 16 if width >= 60 else 10
+    budget = width - len(ident) - title_min - when_width - 3
+    meta = str(meta or "")
+    if budget < 8:
+        meta = ""
+    elif len(meta) > budget:
+        meta = meta[: budget - 1].rstrip() + ("…" if out.unicode else ".")
     grid = out.grid(
-        {"justify": "right", "style": "faint", "no_wrap": True, "width": 4},
-        {"ratio": 1, "no_wrap": True, "overflow": "ellipsis", "min_width": 12},
+        {"justify": "right", "style": "faint", "no_wrap": True, "min_width": 4},
+        {
+            "ratio": 1,
+            "no_wrap": True,
+            "overflow": "ellipsis",
+            "min_width": title_min,
+        },
         {"style": "muted", "no_wrap": True, "justify": "right"},
-        {"justify": "right", "style": "faint", "no_wrap": True, "min_width": 18},
+        {
+            "justify": "right",
+            "style": "faint",
+            "no_wrap": True,
+            "min_width": 18 if width >= 100 else 0,
+        },
         expand=True,
     )
     grid.add_row(ident, title, meta, when)
@@ -517,27 +573,38 @@ def cmd_list(ctx):
     data = fetch(ctx, status, search)
     if ctx.json:
         items = filter_items(data.get("items") or [], status)
-        ctx.out.json({**data, "items": items, "total": len(items)})
+        ctx.out.json(_listing(data, items))
         return EXIT_OK
     ctx.out.print(render(ctx.out, data, show_all=args.all, status=status))
     return EXIT_OK
 
 
 def _watch(ctx, status, search):
+    from . import Poller
+
     interval = max(0.5, float(getattr(ctx.args, "interval", 2.0) or 2.0))
     out = ctx.out
+    poller = Poller(out)
+
+    def load():
+        return poller.call(lambda: fetch(ctx, status, search))
+
     if ctx.json:
         while True:
-            data = fetch(ctx, status, search)
+            data = load()
             items = filter_items(data.get("items") or [], status)
-            print(json.dumps({**data, "items": items}, ensure_ascii=False), flush=True)
+            print(
+                json.dumps(_listing(data, items), ensure_ascii=False),
+                file=out.file,
+                flush=True,
+            )
             time.sleep(interval)
     if not out.animate:
         while True:
             out.print(
                 render(
                     out,
-                    fetch(ctx, status, search),
+                    load(),
                     show_all=ctx.args.all,
                     status=status,
                 )
@@ -549,9 +616,7 @@ def _watch(ctx, status, search):
     def frame():
         from rich.console import Group
 
-        body = render(
-            out, fetch(ctx, status, search), show_all=ctx.args.all, status=status
-        )
+        body = render(out, load(), show_all=ctx.args.all, status=status)
         foot = out.text(
             ("\n  refreshing every ", "faint"),
             (f"{interval:g} s", "faint"),

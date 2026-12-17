@@ -462,3 +462,126 @@ def test_config_get_secret_on_a_terminal_shows_the_mask(tmp_path, monkeypatch):
     out = _output(file=Tty())
     assert commands.run(["config", "get", "web_admin_pass"], output=out) == 0
     assert out.file.getvalue().strip() == cfg.MASK
+
+
+# ---------------------------------------------------------------------------
+# Polling, paging, narrow terminals
+# ---------------------------------------------------------------------------
+def _run(argv, transport, *, width=120, json_mode=False):
+    from aniworld.cli import commands
+
+    out = _output(width=width, json_mode=json_mode, force_terminal=False)
+    code = commands.run(
+        argv,
+        output=out,
+        client_factory=lambda args: Client("http://test", transport=transport),
+    )
+    return code, out.file.getvalue(), out.err_file.getvalue()
+
+
+def test_poller_retries_then_gives_up():
+    from aniworld.cli.commands import Poller
+
+    out = _output()
+    sleeps = []
+    calls = {"n": 0}
+
+    def flaky():
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise ServerUnreachable("http://x", "connection refused")
+        return "ok"
+
+    poller = Poller(out, attempts=3, sleep=sleeps.append)
+    assert poller.call(flaky) == "ok"
+    assert sleeps == [1.0, 2.0]
+    assert "retrying" in out.err_file.getvalue()
+
+    def dead():
+        raise ServerUnreachable("http://x", "connection refused")
+
+    with pytest.raises(ServerUnreachable):
+        Poller(out, attempts=2, sleep=sleeps.append).call(dead)
+
+
+def test_library_wait_survives_a_short_outage(monkeypatch):
+    answers = iter(
+        [
+            ServerUnreachable("http://test", "connection refused"),
+            {"running": True, "progress": {"done": 1, "total": 2}},
+            ServerUnreachable("http://test", "connection refused"),
+            {"running": False, "report": {"checked": 1, "complete": 1}},
+        ]
+    )
+
+    def transport(method, url, headers, body, timeout):
+        if method == "POST":
+            return 200, b'{"ok": true}'
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return 200, json.dumps(answer).encode()
+
+    import time as time_module
+
+    monkeypatch.setattr(time_module, "sleep", lambda s: None)
+    code, _, err = _run(["library", "check", "--wait"], transport)
+    assert code == 0
+    assert err.count("Connection lost") == 2
+
+
+def test_narrowed_status_filters_read_every_page():
+    from urllib.parse import parse_qs, urlsplit
+
+    rows = [
+        {"id": i, "title": f"T{i}", "status": "queued", "parked": i % 2}
+        for i in range(450)
+    ]
+    seen = []
+
+    def transport(method, url, headers, body, timeout):
+        params = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
+        seen.append(params)
+        offset = int(params.get("offset", 0))
+        limit = int(params["limit"])
+        page = rows[offset : offset + limit]
+        return 200, json.dumps({"items": page, "total": len(rows)}).encode()
+
+    code, out, _ = _run(["queue", "--status", "parked", "--json"], transport)
+    data = json.loads(out)
+    assert code == 0
+    assert [p.get("offset", "0") for p in seen] == ["0", "200", "400"]
+    assert all(p["status"] == "failed" for p in seen)
+    assert data["matched"] == 225 and data["total"] == 450
+
+
+def test_attention_and_waiting_use_the_server_filter():
+    calls = []
+
+    def transport(method, url, headers, body, timeout):
+        calls.append(url)
+        return 200, b'{"items": [], "total": 0}'
+
+    _run(["queue", "--status", "attention", "--json"], transport)
+    _run(["queue", "--status", "waiting", "--json"], transport)
+    assert "status=failed" in calls[0] and "status=queued" in calls[1]
+
+
+@pytest.mark.parametrize("width", [40, 60])
+def test_narrow_terminal_keeps_id_and_title(width):
+    rows = [
+        {
+            "id": 12345,
+            "title": "Frieren Beyond Journeys End",
+            "status": "queued",
+            "language": "German Dub",
+            "provider": "Vidmoly",
+            "total_episodes": 28,
+        }
+    ]
+
+    def transport(*args):
+        return 200, json.dumps({"items": rows, "total": 1}).encode()
+
+    _, out, _ = _run(["queue"], transport, width=width)
+    assert "#12345" in out and "Frieren" in out
