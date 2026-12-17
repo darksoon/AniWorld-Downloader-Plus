@@ -382,7 +382,7 @@ def _persist(updates, keys, what, quote=False):
         from ..env import persist_env_values
 
         persist_env_values(ANIWORLD_CONFIG_DIR / ".env", subset)
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         logger.warning("Could not persist %s settings to .env: %s", what, exc)
 
 
@@ -405,7 +405,7 @@ def _persist_rest(updates):
         from ..env import persist_env_values
 
         persist_env_values(ANIWORLD_CONFIG_DIR / ".env", subset)
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         logger.warning("Could not save settings to .env: %s", exc)
 
 
@@ -428,7 +428,9 @@ def webhook_settings():
 
 def _webhook_text(field, value):
     """Refuse what the .env cannot hold: it keeps one value per line."""
-    if any(ch in value for ch in "\r\n\0"):
+    from ..env import ENV_FORBIDDEN_CHARS
+
+    if any(ch in ENV_FORBIDDEN_CHARS for ch in value):
         raise SettingsError(f"The webhook {field} has to fit on one line")
     if "${" in value:
         # python-dotenv expands it on the next start, even inside quotes
@@ -636,6 +638,14 @@ def update_settings(data):
 
     if "webhook" in data:
         _collect_webhook(data["webhook"], updates)
+
+    from ..env import EnvValueError, check_env_entry
+
+    for key, value in updates.items():
+        try:
+            check_env_entry(key, value)
+        except EnvValueError as exc:
+            raise SettingsError(str(exc)) from None
 
     for key, value in updates.items():
         os.environ[key] = value

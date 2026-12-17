@@ -287,3 +287,99 @@ def test_server_and_key_precedence(monkeypatch, tmp_path):
     monkeypatch.delenv("ANIWORLD_API_KEY")
     found = resolve_connection()
     assert found["server_source"] == "default" and found["api_key"] is None
+
+
+# ---------------------------------------------------------------------------
+# .env writes
+# ---------------------------------------------------------------------------
+LINE_BREAKS = [
+    "\n",
+    "\r",
+    "\x00",
+    "\x0b",
+    "\x0c",
+    "\x1c",
+    "\x1d",
+    "\x1e",
+    "\x85",
+    " ",
+    " ",
+]
+
+
+@pytest.mark.parametrize("char", LINE_BREAKS)
+def test_persist_refuses_values_that_could_add_a_line(tmp_path, char):
+    from aniworld.env import EnvValueError, persist_env_values
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("ANIWORLD_LANGUAGE=German Dub\n")
+    with pytest.raises(EnvValueError):
+        persist_env_values(env_file, {"ANIWORLD_LANGUAGE": f"x{char}ANIWORLD_EVIL=1"})
+    assert env_file.read_text() == "ANIWORLD_LANGUAGE=German Dub\n"
+
+
+@pytest.mark.parametrize("key", ["BAD KEY", "Ä_KEY", "1KEY", "KEY=1", ""])
+def test_persist_refuses_bad_keys(tmp_path, key):
+    from aniworld.env import EnvValueError, persist_env_values
+
+    with pytest.raises(EnvValueError):
+        persist_env_values(tmp_path / ".env", {key: "1"})
+
+
+def test_rewrite_keeps_a_value_with_a_unicode_separator_on_its_line(tmp_path):
+    from aniworld.env import persist_env_values
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "ANIWORLD_A='one ANIWORLD_EVIL=1'\r\nANIWORLD_B=2\n", encoding="utf-8"
+    )
+    persist_env_values(env_file, {"ANIWORLD_B": "3"})
+    lines = env_file.read_text(encoding="utf-8").split("\n")
+    assert lines == ["ANIWORLD_A='one ANIWORLD_EVIL=1'", "ANIWORLD_B=3", ""]
+    assert "ANIWORLD_EVIL" not in dotenv_values(env_file)
+
+
+def test_merge_does_not_split_on_unicode_separators(tmp_path):
+    from aniworld.env import _merged_env_text
+
+    merged = _merged_env_text(
+        "ANIWORLD_A=\nANIWORLD_B=\n", "ANIWORLD_A=x ANIWORLD_B=evil\n"
+    )
+    assert "ANIWORLD_B=\n" in merged
+    assert "\nANIWORLD_B=evil" not in merged
+
+
+@pytest.mark.parametrize("char", [" ", "\x85", "\x00", "\n"])
+def test_config_set_refuses_line_breaks(char, capsys):
+    from aniworld.cli import commands
+
+    code = commands.run(["config", "set", "language", f"German Dub{char}X=1"])
+    assert code == 2
+    assert "one line" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("char", [" ", "\x1e"])
+def test_settings_api_refuses_line_breaks(char):
+    from aniworld.web.settings_store import SettingsError, update_settings
+
+    with pytest.raises(SettingsError):
+        update_settings({"download_path": f"/tmp/x{char}ANIWORLD_EVIL=1"})
+
+
+def test_unchanged_env_is_still_made_private(tmp_path):
+    from aniworld.env import persist_env_values
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("ANIWORLD_LANGUAGE=x\n")
+    env_file.chmod(0o644)
+    assert persist_env_values(env_file, {"ANIWORLD_LANGUAGE": "x"}) is False
+    assert env_file.stat().st_mode & 0o777 == 0o600
+
+
+def test_new_database_is_private(tmp_path, monkeypatch):
+    from aniworld.web import db
+
+    path = tmp_path / "new.db"
+    monkeypatch.setattr(db, "DB_PATH", path)
+    db.get_db().close()
+    assert path.stat().st_mode & 0o777 == 0o600

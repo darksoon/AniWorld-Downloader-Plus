@@ -158,7 +158,12 @@ def cmd_get(ctx):
 
 
 def cmd_set(ctx):
-    from ...env import persist_env_values, quote_env_value
+    from ...env import (
+        EnvValueError,
+        check_env_entry,
+        persist_env_values,
+        quote_env_value,
+    )
 
     _, env_path = _paths()
     values = _values(env_path)
@@ -178,10 +183,14 @@ def cmd_set(ctx):
         raise UsageError(
             "values with ${...} cannot be stored, python-dotenv would expand them"
         )
-    if "\n" in value or "\r" in value:
-        raise UsageError("values cannot span lines")
+    try:
+        check_env_entry(key, value)
+    except EnvValueError as exc:
+        raise UsageError(str(exc)) from None
     try:
         persist_env_values(env_path, {key: quote_env_value(value)})
+    except EnvValueError as exc:
+        raise UsageError(str(exc)) from None
     except OSError as exc:
         raise Abort(f"Could not write {env_path}: {exc.strerror or exc}") from exc
     shown = mask(key, value)

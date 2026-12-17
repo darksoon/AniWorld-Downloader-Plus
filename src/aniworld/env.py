@@ -16,6 +16,36 @@ CA_BUNDLE_ENV_VARS = ("REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "SSL_CERT_FILE")
 # Old setting names that merge_env migrates and then drops.
 LEGACY_ENV_KEYS = {"MANGAFIRE_FORMAT": "ANIWORLD_MANGAFIRE_FORMAT"}
 UNKNOWN_KEYS_HEADER = "# Settings not in the template, kept as they were"
+# Characters some readers treat as a line end (str.splitlines does), plus NUL.
+# A value holding one could smuggle a second KEY=VALUE line into the .env.
+ENV_FORBIDDEN_CHARS = frozenset("\n\r\x00\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029")
+ENV_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$", re.ASCII)
+
+
+class EnvValueError(ValueError):
+    """A key or value the .env cannot hold safely."""
+
+
+def check_env_entry(key: str, value: str) -> None:
+    """Raise EnvValueError unless KEY=value fits on one .env line."""
+    if not isinstance(key, str) or not ENV_KEY_RE.match(key):
+        raise EnvValueError(f"'{key}' is not a valid setting name")
+    if not isinstance(value, str):
+        raise EnvValueError(f"{key}: the value must be text")
+    bad = next((ch for ch in value if ch in ENV_FORBIDDEN_CHARS), None)
+    if bad is not None:
+        raise EnvValueError(
+            f"{key}: the value has to fit on one line (it contains U+{ord(bad):04X})"
+        )
+
+
+def _env_lines(text: str) -> list[str]:
+    """Lines of a .env, split on \\n only (not on U+2028 and friends)."""
+    lines = text.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    return [line.removesuffix("\r") for line in lines]
+
 
 _thread_locks = {}
 _thread_locks_guard = threading.Lock()
@@ -111,6 +141,7 @@ def _write_env_text(env_path: Path, text: str) -> bool:
         env_path = env_path.resolve()
     try:
         if env_path.read_bytes() == data:
+            _make_private(env_path)
             return False
     except OSError:
         pass
@@ -141,6 +172,15 @@ def _write_env_text(env_path: Path, text: str) -> bool:
             pass
         raise
     return True
+
+
+def _make_private(path: Path) -> None:
+    """chmod 0600 when group or others can read the file."""
+    try:
+        if path.stat().st_mode & 0o077:
+            os.chmod(path, 0o600)
+    except OSError:
+        pass
 
 
 def _read_env_file(path: Path) -> str:
@@ -246,11 +286,11 @@ def merge_env(example_path: Path, env_path: Path):
 
 
 def _merged_env_text(example_text: str, current_text: str) -> str:
-    example_lines = example_text.splitlines()
+    example_lines = _env_lines(example_text)
 
     # Load existing values from old env, in file order (last one wins)
     existing_values = {}
-    for line in current_text.splitlines():
+    for line in _env_lines(current_text):
         m = ENV_LINE_RE.match(line)
         if m:
             existing_values[m.group(1).strip()] = m.group(2).strip()
@@ -316,10 +356,15 @@ def persist_env_values(env_path: Path, updates: dict):
     missing keys are appended at the end. The update runs under the same file
     lock as merge_env and replaces the file atomically, so a web UI save and
     a CLI start at the same moment cannot lose each other's changes.
+
+    Raises EnvValueError (a ValueError) for a key or value that does not fit
+    on one line, before anything is written.
     """
     env_path = Path(env_path).expanduser()
+    for key, value in updates.items():
+        check_env_entry(key, value)
     with env_file_lock(env_path):
-        lines = _read_env_file(env_path).splitlines() if env_path.exists() else []
+        lines = _env_lines(_read_env_file(env_path)) if env_path.exists() else []
 
         remaining = dict(updates)
         out = []
