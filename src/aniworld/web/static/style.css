@@ -60,13 +60,13 @@
   --text-placeholder: #555;
   --text-disabled: #555;
   --text-on-accent: #fff;
-  --link: #6ea8fe;
-  --link-hover: #93c5fd;
+  --link: #a78bfa;
+  --link-hover: #c4b5fd;
 
   /* Accents */
-  --accent: #2563eb;
-  --accent-dark: #1d4ed8;
-  --accent-soft: rgba(37, 99, 235, 0.15);
+  --accent: #7c3aed;
+  --accent-dark: #6d28d9;
+  --accent-soft: rgba(124, 58, 237, 0.15);
   --purple: #9333ea;
   --purple-dark: #7c3aed;
   --danger: #ef4444;
@@ -79,9 +79,9 @@
   --gradient-progress: linear-gradient(90deg, var(--accent), var(--purple));
 
   /* Shadows */
-  --shadow-btn: 0 2px 8px rgba(37, 99, 235, 0.25);
-  --shadow-btn-hover: 0 4px 16px rgba(37, 99, 235, 0.35);
-  --shadow-ribbon: 0 2px 6px rgba(37, 99, 235, 0.45);
+  --shadow-btn: 0 2px 8px rgba(124, 58, 237, 0.25);
+  --shadow-btn-hover: 0 4px 16px rgba(124, 58, 237, 0.35);
+  --shadow-ribbon: 0 2px 6px rgba(124, 58, 237, 0.45);
   --shadow-thumb: 0 2px 8px rgba(147, 51, 234, 0.35);
   --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.4);
   --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.6);
