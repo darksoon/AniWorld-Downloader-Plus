@@ -39,6 +39,13 @@ kommt obendrauf. Was auch ins Original passt, geht dort als Pull Request hin.
 - **Am Handy:** eigene Navigationsleiste unten, nichts scrollt seitlich.
 - Oberfläche auf Deutsch und Englisch.
 
+## Im Terminal
+
+Dieselben Funktionen auf der Kommandozeile (`aniworld queue`, `library missing`, `history stats`, `doctor` …),
+sie sprechen mit der laufenden Weboberfläche. Mit `--json` für Skripte.
+
+<p align="center"><img src=".github/assets/plus/cli-queue.png" alt="aniworld queue" width="80%"></p>
+
 ## Schnellstart
 
 Mit **Python 3.11 oder neuer**:

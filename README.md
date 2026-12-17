@@ -44,6 +44,22 @@ top. Fixes that fit the original are offered there as pull requests too.
 </p>
 <p align="center"><sub>Built for the phone too: bottom navigation, nothing scrolls sideways. Screenshots show a demo library.</sub></p>
 
+### And in the terminal
+
+The same features from the command line, talking to the running web UI — with `--json` for scripts.
+
+<table>
+  <tr>
+    <td width="50%"><img src=".github/assets/plus/cli-queue.png" alt="aniworld queue"><br><code>aniworld queue</code> — grouped like the web UI, live with <code>--watch</code>.</td>
+    <td width="50%"><img src=".github/assets/plus/cli-library-missing.png" alt="aniworld library missing"><br><code>aniworld library missing</code> — every gap in your library.</td>
+  </tr>
+  <tr>
+    <td><img src=".github/assets/plus/cli-history-stats.png" alt="aniworld history stats"><br><code>aniworld history stats</code> — episodes per day, hosts, HEVC savings.</td>
+    <td><img src=".github/assets/plus/cli-doctor.png" alt="aniworld doctor"><br><code>aniworld doctor</code> — ffmpeg, browser, disk space, server, updates.</td>
+  </tr>
+</table>
+
+
 ## What Plus adds
 
 **Library completeness check**
