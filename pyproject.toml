@@ -75,6 +75,7 @@ aniworld = [
   "web/static/*.js",
   "web/static/*.png",
   "web/static/*.webp",
+  "web/static/*.webmanifest",
   "web/static/flags/*.svg",
   "web/static/flags/LICENSE.txt",
   "web/templates/*.html",
