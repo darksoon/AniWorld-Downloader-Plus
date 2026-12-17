@@ -555,12 +555,12 @@ def test_every_site_has_a_checkbox_on_the_settings_page(client):
 
 
 def test_the_settings_page_is_split_into_sections(client):
-    """Every tab in the sidebar points at a pane that is really there."""
+    """Every tab in the tab row points at a pane that is really there."""
     import re
 
     body = client.get("/settings").get_data(as_text=True)
     tabs = re.findall(r'data-pane="([\w-]+)"', body)
-    assert len(tabs) >= 8
+    assert tabs == ["general", "downloads", "library", "notifications", "advanced"]
     for name in tabs:
         assert f'id="pane-{name}"' in body, name
         assert f'aria-controls="pane-{name}"' in body, name
@@ -569,13 +569,14 @@ def test_the_settings_page_is_split_into_sections(client):
 def test_the_users_section_only_exists_with_accounts(client, auth_client):
     from aniworld.web import db
 
-    assert 'id="pane-users"' not in client.get("/settings").get_data(as_text=True)
+    # the users card lives in the Advanced tab
+    assert 'id="userTableBody"' not in client.get("/settings").get_data(as_text=True)
 
     db.create_user("root", "hunter2hunter2", role="admin")
     auth_client.post("/login", data={"username": "root", "password": "hunter2hunter2"})
     body = auth_client.get("/settings").get_data(as_text=True)
-    assert 'id="pane-users"' in body
-    assert 'data-pane="users"' in body
+    advanced = body[body.index('id="pane-advanced"') :]
+    assert 'id="userTableBody"' in advanced
 
 
 def test_every_site_says_what_it_is(client):
@@ -596,12 +597,12 @@ def test_the_sidebar_uses_font_awesome(client):
     import re
 
     settings = client.get("/settings").get_data(as_text=True)
-    icons = re.findall(r'class="settings-nav-icon ([\w -]+)"', settings)
-    assert len(icons) == len(re.findall(r'data-pane="', settings))
-    assert all(icon.startswith("fa-solid fa-") for icon in icons), icons
     sidebar = settings[settings.index('id="settingsNav"') :]
     sidebar = sidebar[: sidebar.index("</nav>")]
-    assert "<svg" not in sidebar, "no drawings left in the sidebar"
+    icons = re.findall(r'<i class="([\w -]+)" aria-hidden="true"></i>', sidebar)
+    assert len(icons) == len(re.findall(r'data-pane="', settings))
+    assert all(icon.startswith("fa-solid fa-") for icon in icons), icons
+    assert "<svg" not in sidebar, "no drawings left in the tab row"
 
     head = client.get("/").get_data(as_text=True)
     assert "fontawesome-free@7.3.1" in head, "pinned to a version"
@@ -624,5 +625,5 @@ def test_every_pane_is_a_card(client):
     body = client.get("/settings").get_data(as_text=True)
     for name in re.findall(r'data-pane="([\w-]+)"', body):
         pane = body[body.index(f'id="pane-{name}"') :]
-        pane = pane[: pane.index("\n      </section>")]
-        assert '<section class="card">' in pane, f"the {name} pane has no card"
+        pane = pane[: pane.index("\n  </section>")]
+        assert '<section class="sv3-card' in pane, f"the {name} pane has no card"
