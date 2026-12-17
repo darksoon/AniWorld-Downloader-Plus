@@ -1,6 +1,7 @@
 """Homelab: the bell in the app bar and its /api/notifications feed."""
 
 import json
+import shutil
 
 import pytest
 
@@ -183,7 +184,6 @@ def test_low_disk_space_is_reported(client, monkeypatch):
     from aniworld.web import disk_guard, library, worker
 
     monkeypatch.setattr(api_notifications, "_system_events", REAL_SYSTEM_EVENTS)
-    monkeypatch.setattr(api_notifications, "_system_cache", {"at": 0.0, "events": []})
     monkeypatch.setattr(worker, "is_alive", lambda: True)
     monkeypatch.setattr(
         library,
@@ -324,8 +324,8 @@ def test_a_plain_user_gets_no_admin_links(auth_client):
 # /api/storage (sidebar widget)
 # ---------------------------------------------------------------------------
 @pytest.fixture
-def fresh_storage(monkeypatch):
-    monkeypatch.setitem(api_notifications._storage_cache, "at", 0.0)
+def fresh_storage():
+    """Disks are measured inline in tests (see conftest), nothing to reset."""
 
 
 def test_storage_reports_used_and_total_of_the_download_target(
@@ -343,7 +343,7 @@ def test_storage_reports_used_and_total_of_the_download_target(
         return usage(500 * 1024**3, 0, 75 * 1024**3)
 
     monkeypatch.setattr(paths, "default_download_path", lambda: tmp_path / "new")
-    monkeypatch.setattr(api_notifications.shutil, "disk_usage", fake_usage)
+    monkeypatch.setattr(shutil, "disk_usage", fake_usage)
     body = client.get("/api/storage").get_json()
     assert body["storage"] == {
         "total_bytes": 500 * 1024**3,
@@ -353,7 +353,7 @@ def test_storage_reports_used_and_total_of_the_download_target(
         "low": False,
     }
     # a target that does not exist yet is measured at its nearest parent
-    assert seen == [tmp_path]
+    assert set(seen) == {tmp_path}
     assert "path" not in body["storage"]
 
 
@@ -367,17 +367,15 @@ def test_storage_flags_low_space_with_the_min_free_setting(
     usage = namedtuple("usage", "total used free")
     monkeypatch.setattr(paths, "default_download_path", lambda: tmp_path)
     monkeypatch.setattr(
-        api_notifications.shutil,
+        shutil,
         "disk_usage",
         lambda path: usage(500 * 1024**3, 0, 20 * 1024**3),
     )
     monkeypatch.setenv("ANIWORLD_MIN_FREE_GB", "50")
     assert client.get("/api/storage").get_json()["storage"]["low"] is True
-    api_notifications._storage_cache["at"] = 0.0
     monkeypatch.setenv("ANIWORLD_MIN_FREE_GB", "10")
     assert client.get("/api/storage").get_json()["storage"]["low"] is False
     # 0 switches the guard off, so nothing is ever "low"
-    api_notifications._storage_cache["at"] = 0.0
     monkeypatch.setenv("ANIWORLD_MIN_FREE_GB", "0")
     assert client.get("/api/storage").get_json()["storage"]["low"] is False
 
@@ -395,7 +393,7 @@ def test_storage_cache_follows_a_new_download_path(
     second.mkdir()
     sizes = {str(first): 100 * 1024**3, str(second): 900 * 1024**3}
     monkeypatch.setattr(
-        api_notifications.shutil,
+        shutil,
         "disk_usage",
         lambda path: usage(sizes[str(path)], 0, 10 * 1024**3),
     )
@@ -415,7 +413,7 @@ def test_storage_is_none_when_the_disk_cannot_be_read(
     def broken(path):
         raise OSError("stale file handle")
 
-    monkeypatch.setattr(api_notifications.shutil, "disk_usage", broken)
+    monkeypatch.setattr(shutil, "disk_usage", broken)
     assert client.get("/api/storage").get_json() == {"storage": None}
 
 

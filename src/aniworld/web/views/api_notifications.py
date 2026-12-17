@@ -17,8 +17,6 @@ Ongoing states come first, then everything else newest first.
 from __future__ import annotations
 
 import json
-import shutil
-import threading
 import time
 from datetime import UTC, datetime
 
@@ -32,9 +30,6 @@ logger = get_logger(__name__)
 DEFAULT_LIMIT = 30
 MAX_LIMIT = 50
 HISTORY_DAYS = 14
-_SYSTEM_TTL = 60  # seconds the disk / worker check is reused between polls
-_system_cache = {"at": 0.0, "events": []}
-_system_lock = threading.Lock()
 
 
 def register(bp):
@@ -305,15 +300,11 @@ def _pause_events():
 
 
 def _system_events():
-    """Low disk, unreachable storage, a dead worker. Cached for a minute: the
-    bell polls often and statvfs on a network share is not free."""
-    now = time.time()
-    with _system_lock:
-        if now - _system_cache["at"] < _SYSTEM_TTL:
-            return list(_system_cache["events"])
+    """Low disk, unreachable storage, a dead worker. The disks come from the
+    background measurement, a stuck mount never blocks the bell."""
     events = []
     try:
-        from .. import disk_guard, library, worker
+        from .. import disk_guard, diskwatch, worker
 
         if not worker.is_alive():
             events.append(
@@ -326,10 +317,10 @@ def _system_events():
                 )
             )
         needed = disk_guard.min_free_bytes()
-        for location in library.list_locations().get("locations", []):
-            label = location.get("label") or location.get("path") or "?"
-            free = disk_guard.free_bytes(location["path"])
-            if free is None or not location.get("exists", True):
+        for location in (diskwatch.snapshot() or {}).get("locations", []):
+            label = location["label"]
+            free = location["free"]
+            if free is None or not location["exists"]:
                 events.append(
                     _event(
                         f"disk:gone:{label}",
@@ -354,10 +345,7 @@ def _system_events():
                 )
     except Exception as exc:  # the bell must never break a page
         logger.debug("notifications: system check failed: %s", exc)
-    with _system_lock:
-        _system_cache["at"] = now
-        _system_cache["events"] = events
-    return list(events)
+    return events
 
 
 # ---------------------------------------------------------------------------
@@ -498,64 +486,46 @@ def notifications():
 # ---------------------------------------------------------------------------
 # Storage widget in the sidebar
 # ---------------------------------------------------------------------------
-_STORAGE_TTL = 60  # seconds; statvfs on a network share is not free
-# keyed by the download path, so saving a new path shows the new disk at once
-_storage_cache = {"at": 0.0, "key": None, "value": None}
-
-
-def _storage_usage(target=None):
+def _storage_usage(measured):
     """Used and total bytes of the disk the default download path lives on,
     or None when that cannot be read (stale mount, missing drive).
 
     ``low`` uses the same ANIWORLD_MIN_FREE_GB minimum as the worker's disk
     guard and /api/settings/disk-space, so every place agrees on "full"."""
-    from .. import disk_guard, paths
+    from .. import disk_guard
 
-    if target is None:
-        target = paths.default_download_path()
-    try:
-        usage = shutil.disk_usage(disk_guard.existing_parent(target))
-    except OSError:
+    if not measured or measured.get("free") is None or not measured.get("total"):
         return None
-    if not usage.total:
-        return None
-    used = usage.total - usage.free
+    total, free = measured["total"], measured["free"]
+    used = total - free
     needed = disk_guard.min_free_bytes()
     return {
-        "total_bytes": usage.total,
+        "total_bytes": total,
         "used_bytes": used,
-        "free_bytes": usage.free,
-        "percent": round(used / usage.total * 100, 1),
-        "low": bool(needed and usage.free < needed),
+        "free_bytes": free,
+        "percent": round(used / total * 100, 1),
+        "low": bool(needed and free < needed),
     }
 
 
 def storage():
     """GET /api/storage: how full the download target is. ``storage`` is None
-    when it cannot be read; no path is given out."""
-    from .. import paths
+    when it cannot be read (or is not measured yet); no path is given out."""
+    from .. import diskwatch, paths
 
-    now = time.time()
     try:
-        target = paths.default_download_path()
-        key = str(target)
+        key = str(paths.default_download_path())
     except Exception as exc:
         logger.debug("storage: no download path: %s", exc)
-        target, key = None, None
-    with _system_lock:
-        if (
-            key is not None
-            and _storage_cache["key"] == key
-            and now - _storage_cache["at"] < _STORAGE_TTL
-        ):
-            return jsonify({"storage": _storage_cache["value"]})
+        return jsonify({"storage": None})
+    measured = (diskwatch.snapshot() or {}).get("storage")
+    if measured and measured.get("key") != key:
+        # a new download path was saved: measure it, report it on the next poll
+        diskwatch.refresh_soon()
+        measured = None
     try:
-        value = _storage_usage(target) if target is not None else None
+        value = _storage_usage(measured)
     except Exception as exc:  # the sidebar must never break a page
         logger.debug("storage: check failed: %s", exc)
         value = None
-    with _system_lock:
-        _storage_cache["at"] = now
-        _storage_cache["key"] = key
-        _storage_cache["value"] = value
     return jsonify({"storage": value})

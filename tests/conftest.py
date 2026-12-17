@@ -105,10 +105,13 @@ def no_background_threads(monkeypatch):
     then failed. It shows up as an unrelated test failing on the queue order,
     on a different test each run, and only when the timing lines up.
     """
-    from aniworld.web import autosync, worker
+    from aniworld.web import autosync, diskwatch, worker
 
     monkeypatch.setattr(worker, "ensure_started", lambda: None)
     monkeypatch.setattr(autosync, "ensure_started", lambda: None)
+    # disks are measured inline, so a test sees what it just set up
+    monkeypatch.setattr(diskwatch, "ensure_started", lambda: None)
+    monkeypatch.setattr(diskwatch, "inline", True)
 
 
 @pytest.fixture(autouse=True)

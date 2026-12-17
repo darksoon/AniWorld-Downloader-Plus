@@ -51,7 +51,15 @@ def update_settings():
 
     if discord_changed:
         _reconcile_discord()
+    _disks_changed()
     return jsonify({"ok": True})
+
+
+def _disks_changed():
+    """The free-space readings follow a new path at once, not a minute later."""
+    from .. import diskwatch
+
+    diskwatch.refresh_soon()
 
 
 def preview_schedule():
@@ -263,6 +271,7 @@ def add_custom_path():
         )
     except sqlite3.IntegrityError:
         return jsonify({"error": "A path with that name already exists"}), 409
+    _disks_changed()
     return jsonify({"ok": True, "id": path_id})
 
 
@@ -285,9 +294,11 @@ def update_custom_path(path_id):
         if "default_sites" in data
         else None,
     )
+    _disks_changed()
     return jsonify({"ok": True})
 
 
 def delete_custom_path(path_id):
     db.remove_custom_path(path_id)
+    _disks_changed()
     return jsonify({"ok": True})

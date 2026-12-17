@@ -52,8 +52,14 @@ def ping():
 
 
 def health():
-    """Homelab: one answer for the watchdog. 503 when something needs a look."""
-    from .. import db, disk_guard, library, worker
+    """Homelab: one answer for the watchdog. 503 when something needs a look.
+
+    The endpoint is public, so it names no titles, paths or URLs. The disks
+    come from the background measurement: a stuck mount never blocks it.
+    """
+    import time
+
+    from .. import db, disk_guard, diskwatch, queue_pause, worker
 
     problems = []
     alive = worker.is_alive()
@@ -62,9 +68,10 @@ def health():
 
     disks = []
     needed = disk_guard.min_free_bytes()
-    for location in library.list_locations().get("locations", []):
-        free = disk_guard.free_bytes(location["path"])
-        if free is None or not location.get("exists", True):
+    measured = diskwatch.snapshot()
+    for location in (measured or {}).get("locations", []):
+        free = location["free"]
+        if free is None or not location["exists"]:
             problems.append(f"storage unavailable: {location['label']}")
         low = bool(needed and free is not None and free < needed)
         disks.append(
@@ -77,12 +84,10 @@ def health():
         if low:
             problems.append(f"low disk space: {location['label']}")
 
-    from .. import queue_pause
-
-    held = queue_pause.blocked()
+    paused = queue_pause.blocked()
     running = db.get_running()
     # A paused queue keeps its item "running" for hours on purpose
-    if running and running.get("started_at") and not held:
+    if running and running.get("started_at") and not paused:
         from datetime import UTC, datetime
 
         try:
@@ -90,7 +95,7 @@ def health():
             hours = (datetime.now(UTC) - started).total_seconds() / 3600
             if hours > 6:
                 problems.append(
-                    f"download running for {hours:.0f} h: {running.get('title')}"
+                    f"download running for {hours:.0f} h (queue item {running['id']})"
                 )
         except ValueError:
             pass
@@ -98,21 +103,32 @@ def health():
     from ...playwright.captcha import captcha_holder
 
     holder = captcha_holder()
-    if holder and holder.get("queue_id") is None:
-        import time as _time
-
-        held = _time.time() - holder.get("since", _time.time())
-        if held > 120:
-            problems.append(f"captcha browser held by a web request for {held:.0f} s")
+    public_holder = None
+    if holder:
+        held_for = time.time() - holder.get("since", time.time())
+        public_holder = {
+            "queue_id": holder.get("queue_id"),
+            "seconds": round(held_for),
+        }
+        if holder.get("queue_id") is None and held_for > 120:
+            problems.append(
+                f"captcha browser held by a web request for {held_for:.0f} s"
+            )
 
     body = {
         "ok": not problems,
-        "captcha_holder": holder,
-        "queue_pause": held,
+        "captcha_holder": public_holder,
+        # the throttle "site" is a title, not for a public endpoint
+        "queue_pause": (
+            {"reason": paused.get("reason"), "until": paused.get("until")}
+            if paused
+            else None
+        ),
         "version": get_version(),
         "worker_alive": alive,
         "queue": db.queue_counts(),
         "disks": disks,
+        "disks_measured": measured is not None,
         "problems": problems,
     }
     return jsonify(body), (200 if not problems else 503)

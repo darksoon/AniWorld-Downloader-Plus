@@ -8,7 +8,16 @@ from flask import Flask, jsonify, redirect, request, url_for
 from flask_wtf.csrf import CSRFProtect
 
 from ..logger import get_logger
-from . import apikeys, autosync, db, hostcheck, settings_store, theming, worker
+from . import (
+    apikeys,
+    autosync,
+    db,
+    diskwatch,
+    hostcheck,
+    settings_store,
+    theming,
+    worker,
+)
 from .version import get_version
 from .views import ADMIN_ENDPOINTS, register_blueprints
 
@@ -257,6 +266,7 @@ def _start_background_services():
         return
 
     _wire_captcha_hooks()
+    diskwatch.ensure_started()
     worker.ensure_started()
     autosync.ensure_started()
     try:
