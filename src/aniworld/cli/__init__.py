@@ -52,6 +52,28 @@ def find_command(argv) -> int | None:
 
 
 def main(argv) -> int:
-    from .commands import run
+    import sys
 
-    return run(list(argv))
+    from .commands import _silence_stdout, run
+
+    _reconfigure_streams()
+    code = run(list(argv))
+    try:
+        sys.stdout.flush()
+    except BrokenPipeError:
+        # The reader of a pipe left early (| head): not an error.
+        _silence_stdout()
+    except (OSError, ValueError):
+        pass
+    return code
+
+
+def _reconfigure_streams():
+    """Never crash on characters the terminal's encoding cannot show."""
+    import sys
+
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass

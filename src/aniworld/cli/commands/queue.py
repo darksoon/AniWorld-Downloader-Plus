@@ -684,8 +684,7 @@ def cmd_cancel(ctx):
     what = ", ".join(f"#{i}" for i in ids)
     word = "Force-cancel" if ctx.args.force else "Cancel"
     if not ctx.confirm(f"{word} {what}?"):
-        ctx.out.warn("Nothing cancelled.")
-        return EXIT_PROBLEM
+        return ctx.declined("Nothing cancelled.")
     path = "force-cancel" if ctx.args.force else "cancel"
     return _each(
         ctx, ids, lambda i: f"queue/{i}/{path}", lambda i, d: f"#{i} cancelled."
@@ -696,8 +695,7 @@ def cmd_rm(ctx):
     ids = ctx.args.ids
     what = ", ".join(f"#{i}" for i in ids)
     if not ctx.confirm(f"Remove {what} from the queue?"):
-        ctx.out.warn("Nothing removed.")
-        return EXIT_PROBLEM
+        return ctx.declined("Nothing removed.")
     return _each(
         ctx, ids, lambda i: f"queue/{i}", lambda i, d: f"#{i} removed.", method="delete"
     )
@@ -705,8 +703,7 @@ def cmd_rm(ctx):
 
 def cmd_clear_completed(ctx):
     if not ctx.confirm("Remove every finished item from the queue?"):
-        ctx.out.warn("Nothing removed.")
-        return EXIT_PROBLEM
+        return ctx.declined("Nothing removed.")
     data = ctx.client.delete("queue/completed")
     if ctx.json:
         ctx.out.json(data)

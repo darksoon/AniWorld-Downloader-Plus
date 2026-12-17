@@ -539,8 +539,7 @@ def cmd_queue_missing(ctx):
     if not ctx.confirm(
         f"Queue {overview.get('episodes')} episode(s) of {len(titles)} title(s)?"
     ):
-        out.warn("Nothing queued.")
-        return EXIT_PROBLEM
+        return ctx.declined("Nothing queued.")
     if out.animate:
         with out.console.status("Queueing …", spinner="dots"):
             data = ctx.client.post("library/queue-all-missing", {}, timeout=600)

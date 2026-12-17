@@ -10,9 +10,17 @@ Exit codes, the same for every command:
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 
-from ..client import ApiError, Client, ServerUnreachable
+from ..client import (
+    ApiError,
+    Client,
+    InvalidServer,
+    ServerUnreachable,
+    redact,
+    resolve_connection,
+)
 
 EXIT_OK = 0
 EXIT_PROBLEM = 1
@@ -40,7 +48,18 @@ class Context:
         self.args = args
         self.out = output
         self._client = None
+        self._connection = None
         self._client_factory = client_factory
+
+    @property
+    def connection(self) -> dict:
+        """Server and key with where each came from (flag, environment, .env)."""
+        if self._connection is None:
+            self._connection = resolve_connection(
+                getattr(self.args, "server", None),
+                getattr(self.args, "api_key", None),
+            )
+        return self._connection
 
     @property
     def client(self) -> Client:
@@ -48,10 +67,18 @@ class Context:
             if self._client_factory:
                 self._client = self._client_factory(self.args)
             else:
-                self._client = Client(
-                    getattr(self.args, "server", None),
-                    getattr(self.args, "api_key", None),
-                )
+                connection = self.connection
+                try:
+                    self._client = Client(connection["server"], connection["api_key"])
+                except InvalidServer as exc:
+                    source = {
+                        "flag": "--server",
+                        "environment": "ANIWORLD_SERVER",
+                        ".env": "ANIWORLD_SERVER in the .env",
+                    }.get(connection["server_source"], "the server address")
+                    raise UsageError(
+                        f"{source}: {exc} ({redact(connection['server'])})"
+                    ) from None
         return self._client
 
     @property
@@ -73,6 +100,14 @@ class Context:
                 "Run it in a terminal or add --yes.",
             )
         return self.out.confirm(question)
+
+    def declined(self, message) -> int:
+        """Report a confirmation the user said no to; exit 2."""
+        if self.json:
+            self.out.json({"ok": False, "declined": True, "error": message})
+        else:
+            self.out.warn(message)
+        return EXIT_USAGE
 
 
 class _Parser(argparse.ArgumentParser):
@@ -212,13 +247,21 @@ def run(argv, *, output=None, client_factory=None) -> int:
     if handler is None:  # a group without its action, e.g. "aniworld queue window"
         parser.parse_args([*argv, "--help"])
         return EXIT_USAGE
+    if client_factory is None:
+        # Before the handler: a command that loads aniworld.config copies the
+        # .env into the environment, which would hide where a value came from.
+        ctx.connection  # noqa: B018
     try:
         code = handler(ctx)
     except KeyboardInterrupt:
         out.print("")
         return 130
+    except BrokenPipeError:
+        # "aniworld config show | head -1": the reader is gone, that is fine.
+        _silence_stdout()
+        return EXIT_OK
     except ServerUnreachable as exc:
-        server = exc.server
+        server = redact(exc.server)
         out.error(
             f"The web UI at {server} is not reachable ({exc.reason or 'no answer'}).",
             "Start it with 'aniworld -w', or point --server / ANIWORLD_SERVER at it.",
@@ -238,4 +281,23 @@ def run(argv, *, output=None, client_factory=None) -> int:
     except Abort as exc:
         out.error(str(exc), exc.hint)
         return exc.code
+    except Exception as exc:
+        if os.environ.get("ANIWORLD_DEBUG_MODE") == "1":
+            raise
+        text = redact(str(exc).splitlines()[0] if str(exc) else "")[:200]
+        out.error(
+            f"Unexpected error: {type(exc).__name__}" + (f": {text}" if text else ""),
+            "Run it again with ANIWORLD_DEBUG_MODE=1 to see the traceback.",
+        )
+        return EXIT_PROBLEM
     return EXIT_OK if code is None else code
+
+
+def _silence_stdout():
+    """Point stdout at devnull so the exit flush cannot raise again."""
+    try:
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+        os.close(devnull)
+    except (OSError, ValueError, AttributeError):
+        pass
