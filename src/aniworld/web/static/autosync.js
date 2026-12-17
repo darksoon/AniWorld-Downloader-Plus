@@ -1,17 +1,31 @@
-/* Auto-Sync page: status, last report and the exclusion list. */
+/* Auto-Sync page (v3): status cards, the followed series with their cloud,
+   a panel with what the next run would queue for the picked series, and the
+   old report / preview / exclusion list folded away below. */
 
 (function () {
   const el = (id) => document.getElementById(id);
+  const page = el("autosyncPage");
+  const uiLang = window.UI_LANGUAGE === "de" ? "de" : "en";
+  const locale = document.documentElement.lang || undefined;
 
-  const syncNowBtn = el("syncNowBtn");
   const exclusionsBody = el("exclusionsBody");
+  const listBox = el("asList");
+  const panel = el("asPanel");
   let excludedUrls = new Set();
 
   // While a run is going, poll often enough to feel live
   const IDLE_POLL = 30000;
   const RUNNING_POLL = 3000;
-
   let timer = null;
+
+  // What the page knows
+  let status = null; // /api/autosync/status
+  let seriesData = null; // /api/autosync/series
+  let selectedKey = null;
+  let preview = null; // last /api/autosync/preview answer
+  let previewAt = null;
+  let previewBusy = false;
+  const titleCache = new Map(); // key -> {season: {episode: {title}}} | "loading"
 
   const STATUS_CLASS = {
     queued: "status-completed",
@@ -29,16 +43,51 @@
     error: "Error"
   };
 
-  function statusLabel(status) {
-    const key = String(status).replace(/-/g, "_");
-    return t(`autosync.status.${key}`, STATUS_LABELS[status] || status);
+  function statusLabel(value) {
+    const key = String(value).replace(/-/g, "_");
+    return t(`autosync.status.${key}`, STATUS_LABELS[value] || value);
+  }
+
+  const keyOf = (row) => `${row.series_url} | ${row.where || ""}`;
+
+  /* ===== Time formatting ===== */
+  function parseDate(value) {
+    if (!value) return null;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
   }
 
   function formatTime(value) {
-    if (!value) return "-";
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return "-";
-    return date.toLocaleString(document.documentElement.lang || undefined);
+    const date = parseDate(value);
+    return date ? date.toLocaleString(locale) : "-";
+  }
+
+  // "18:00" today, "Tomorrow 03:00", else "Fri, 1 Jan 03:00"
+  function shortWhen(value, compact) {
+    const date = parseDate(value);
+    if (!date) return "-";
+    const clock = date.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+    const now = new Date();
+    const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const diff = Math.round((day(date) - day(now)) / 86400000);
+    if (diff === 0) return clock;
+    if (diff === 1) return t("autosync.v3.tomorrow", "Tomorrow {time}", { time: clock });
+    const datePart = date.toLocaleDateString(
+      locale,
+      compact ? { day: "numeric", month: "short" } : { weekday: "short", day: "numeric", month: "short" }
+    );
+    return `${datePart} ${clock}`;
+  }
+
+  function ago(value) {
+    const date = parseDate(value);
+    if (!date) return "-";
+    const minutes = Math.max(0, Math.round((Date.now() - date.getTime()) / 60000));
+    if (minutes < 1) return t("autosync.v3.just_now", "just now");
+    if (minutes < 60) return t("autosync.v3.min_ago", "{n} min ago", { n: minutes });
+    const hours = Math.round(minutes / 60);
+    if (hours < 48) return t("autosync.v3.h_ago", "{n} h ago", { n: hours });
+    return t("autosync.v3.d_ago", "{n} days ago", { n: Math.round(hours / 24) });
   }
 
   function schedule(running) {
@@ -46,48 +95,71 @@
     timer = setTimeout(load, running ? RUNNING_POLL : IDLE_POLL);
   }
 
+  /* ===== Report rows (last run and the full preview) ===== */
+  function reportRow(row, detail) {
+    const where = row.where ? `<span class="sync-row-where">${esc(row.where)}</span>` : "";
+    return `
+      <div class="sync-row">
+        <div class="sync-row-main">
+          <span class="sync-row-title">${esc(row.title)}${where}</span>
+          <span class="sync-row-detail">${detail}</span>
+        </div>
+        <span class="status-pill ${STATUS_CLASS[row.status] || "status-queued"}">${esc(statusLabel(row.status))}</span>
+      </div>`;
+  }
+
   function renderReport(report) {
     const container = el("syncReport");
     if (!report) {
-      container.innerHTML = `<div class="empty-state">${t("autosync.never_ran", "Auto-Sync has not run yet.")}</div>`;
+      container.innerHTML = `<div class="empty-state">${esc(t("autosync.never_ran", "Auto-Sync has not run yet."))}</div>`;
       return;
     }
     if (report.error) {
       container.innerHTML = `<div class="empty-state">${esc(report.error)}</div>`;
       return;
     }
-
     const rows = report.results || [];
     if (!rows.length) {
-      container.innerHTML = `<div class="empty-state">${t("autosync.no_matches", "No titles from the newest episodes matched your library.")}</div>`;
+      container.innerHTML = `<div class="empty-state">${esc(t("autosync.no_matches", "No titles from the newest episodes matched your library."))}</div>`;
       return;
     }
-
     container.innerHTML = rows
       .map((row) => {
         const detail = row.reason
           ? esc(row.reason)
           : row.episodes
-            ? t("autosync.queued_episodes", "{count} episodes queued in {language}", {
+            ? esc(t("autosync.queued_episodes", "{count} episodes queued in {language}", {
               count: row.episodes,
               language: row.language || ""
-            })
+            }))
             : esc(row.language || "");
-        // A show held twice produces one row per copy, so each has to say which
-        // library and language folder it is talking about.
-        const where = row.where
-          ? `<span class="sync-row-where">${esc(row.where)}</span>`
-          : "";
-        return `
-          <div class="sync-row">
-            <div class="sync-row-main">
-              <span class="sync-row-title">${esc(row.title)}${where}</span>
-              <span class="sync-row-detail">${detail}</span>
-            </div>
-            <span class="status-pill ${STATUS_CLASS[row.status] || "status-queued"}">${esc(statusLabel(row.status))}</span>
-          </div>`;
+        return reportRow(row, detail);
       })
       .join("");
+  }
+
+  /* ===== Status cards ===== */
+  function renderStatus(data) {
+    el("howFill").hidden = Boolean(data.new_only);
+    el("howNewOnly").hidden = !data.new_only;
+
+    el("scheduleValue").textContent = data.schedule || "-";
+    const next = el("nextRun");
+    next.textContent = data.running ? t("autosync.running", "Running...") : shortWhen(data.next_run);
+    next.title = data.running ? "" : formatTime(data.next_run);
+    el("lastRun").textContent = data.last_run
+      ? t("autosync.v3.last_run_ago", "Last run {when}", { when: ago(data.last_run) })
+      : t("autosync.never_ran", "Auto-Sync has not run yet.");
+    el("lastRun").title = formatTime(data.last_run);
+
+    const report = data.last_report;
+    el("lastResult").textContent = report && !report.error
+      ? t("autosync.result", "{queued} of {checked} queued", {
+        queued: report.queued,
+        checked: report.checked
+      })
+      : "";
+    renderReport(report);
   }
 
   async function load() {
@@ -98,98 +170,455 @@
       schedule(false);
       return;
     }
-
-    // Step 4 of "How it works" describes two different things
-    el("howFill").hidden = Boolean(data.new_only);
-    el("howNewOnly").hidden = !data.new_only;
-
-    el("scheduleValue").textContent = data.schedule || "-";
-    el("lastRun").textContent = formatTime(data.last_run);
-    el("nextRun").textContent = data.running
-      ? t("autosync.running", "Running...")
-      : formatTime(data.next_run);
-
-    const report = data.last_report;
-    el("lastResult").textContent = report && !report.error
-      ? t("autosync.result", "{queued} of {checked} queued", {
-        queued: report.queued,
-        checked: report.checked
-      })
-      : "-";
-
-    renderReport(report);
-
-    syncNowBtn.disabled = Boolean(data.running);
-    syncNowBtn.textContent = data.running
-      ? t("autosync.running", "Running...")
-      : t("autosync.sync_now", "Sync now");
-
+    const wasRunning = status && status.running;
+    status = data;
+    renderStatus(data);
+    // a run just finished: its results belong in the list
+    if (wasRunning && !data.running) loadSeries();
+    else renderList();
+    renderPanel();
     schedule(data.running);
   }
 
-  syncNowBtn.addEventListener("click", async () => {
-    syncNowBtn.disabled = true;
+  /* ===== The followed series ===== */
+  async function loadSeries() {
     try {
-      await apiSend("/api/autosync/run", "POST");
-      showToast(t("autosync.started", "Sync started"));
-      schedule(true);
-      load();
+      seriesData = await apiFetch("/api/autosync/series");
+    } catch (error) {
+      listBox.innerHTML = `<div class="empty-state">${esc(error.message)}</div>`;
+      return;
+    }
+    const rows = seriesData.series || [];
+    if (!rows.some((row) => keyOf(row) === selectedKey)) {
+      const first = rows.find((row) => row.autosync) || rows[0];
+      selectedKey = first ? keyOf(first) : null;
+    }
+    renderList();
+    renderPanel();
+  }
+
+  function currentRow() {
+    if (!seriesData || !selectedKey) return null;
+    return (seriesData.series || []).find((row) => keyOf(row) === selectedKey) || null;
+  }
+
+  function posterMarkup(row, cls) {
+    const initial = esc(String(row.title || "?").trim().charAt(0).toUpperCase());
+    const img = row.poster
+      ? `<img src="${esc(row.poster)}" alt="" loading="lazy" decoding="async" onerror="this.remove()" />`
+      : "";
+    return `<div class="${cls}" aria-hidden="true"><span>${initial}</span>${img}</div>`;
+  }
+
+  function siteLabel(row) {
+    try {
+      return new URL(row.series_url).hostname.replace(/^www\./, "");
+    } catch (e) {
+      return row.site || "";
+    }
+  }
+
+  function cloudSwitch(row) {
+    const on = row.autosync;
+    const label = on
+      ? t("library.cloud_on", "Auto: new episodes download by themselves. Click for manual.")
+      : t("library.cloud_off", "Manual: nothing downloads by itself. Click for auto.");
+    return `<button type="button" class="as-cloud ${on ? "is-on" : ""}" role="switch" aria-checked="${on}"
+        data-cloud="${esc(keyOf(row))}" title="${esc(label)}"
+        aria-label="${esc(t("autosync.v3.cloud_for", "Auto-Sync for {title}", { title: row.title }))}">
+        <i class="fa-solid fa-cloud" aria-hidden="true"></i>
+        <span class="as-cloud-knob"></span>
+      </button>`;
+  }
+
+  function lastSyncNote(row) {
+    const ran = row.last_sync;
+    if (!ran) return "";
+    if (ran.status === "queued") {
+      return t("autosync.v3.ran_queued", "Last run queued {n}", { n: ran.episodes || 0 });
+    }
+    return t("autosync.v3.ran_status", "Last run: {status}", { status: statusLabel(ran.status) });
+  }
+
+  function renderList() {
+    if (!seriesData) return;
+    const rows = seriesData.series || [];
+    const on = rows.filter((row) => row.autosync).length;
+    el("asCount").textContent = rows.length ? `(${on})` : "";
+    el("asCount").title = rows.length
+      ? t("autosync.v3.count_hint", "{on} of {all} series switched on", { on, all: rows.length })
+      : "";
+
+    if (!rows.length) {
+      listBox.innerHTML = `<div class="empty-state">${esc(
+        seriesData.check_running
+          ? t("autosync.v3.check_running", "The library check is running. The list fills in when it is done.")
+          : t("autosync.v3.no_series", "No series yet. Run the library check so Auto-Sync knows which series you have.")
+      )} <a href="/library">${esc(t("nav.library", "Library"))}</a></div>`;
+      el("asListFoot").textContent = "";
+      return;
+    }
+
+    const running = status && status.running;
+    const nextText = running ? t("autosync.running", "Running...") : shortWhen(status && status.next_run, true);
+    const checked = ago(seriesData.checked_at);
+    listBox.innerHTML = rows
+      .map((row) => {
+        const key = keyOf(row);
+        const selected = key === selectedKey;
+        // the state first: on a phone the end of this line gets cut
+        const sub = [
+          row.missing
+            ? `<span class="as-warn">${esc(t("autosync.v3.missing_n", "{n} missing", { n: row.missing }))}</span>`
+            : esc(t("autosync.v3.complete", "complete")),
+          esc(siteLabel(row))
+        ];
+        if (row.where) sub.push(esc(row.where));
+        const note = lastSyncNote(row);
+        return `
+        <div class="as-row ${selected ? "is-selected" : ""} ${row.autosync ? "" : "is-off"}" role="listitem">
+          <button type="button" class="as-row-pick" data-pick="${esc(key)}" aria-pressed="${selected}">
+            ${posterMarkup(row, "as-thumb")}
+            <span class="as-row-text">
+              <span class="as-row-title">${esc(row.title)}</span>
+              <span class="as-row-sub">${sub.join('<span class="as-dot" aria-hidden="true">·</span>')}</span>
+              ${note ? `<span class="as-row-note">${esc(note)}</span>` : ""}
+            </span>
+            <span class="as-row-col as-row-col-checked">
+              <span class="as-col-label">${esc(t("autosync.v3.last_checked", "Last checked"))}</span>
+              <span class="as-col-value" title="${esc(formatTime(seriesData.checked_at))}">${esc(checked)}</span>
+            </span>
+            <span class="as-row-col">
+              <span class="as-col-label">${esc(t("autosync.next_run", "Next run"))}</span>
+              <span class="as-col-value ${row.autosync ? "as-time" : "as-muted"}">${esc(
+                row.autosync ? nextText : t("autosync.v3.manual", "Manual")
+              )}</span>
+            </span>
+          </button>
+          ${cloudSwitch(row)}
+        </div>`;
+      })
+      .join("");
+    el("asListFoot").textContent = t(
+      "autosync.v3.list_foot",
+      "\"Last checked\" is the last library check. The cloud switches Auto-Sync on or off per series."
+    );
+  }
+
+  listBox.addEventListener("click", async (event) => {
+    const pick = event.target.closest("[data-pick]");
+    if (pick) {
+      selectedKey = pick.dataset.pick;
+      renderList();
+      renderPanel();
+      // on a phone the panel sits below the list
+      if (window.matchMedia("(max-width: 1100px)").matches) {
+        panel.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      return;
+    }
+    const cloud = event.target.closest("[data-cloud]");
+    if (!cloud || !seriesData) return;
+    const row = (seriesData.series || []).find((item) => keyOf(item) === cloud.dataset.cloud);
+    if (!row) return;
+    const enabled = !row.autosync;
+    cloud.disabled = true;
+    try {
+      await apiSend("/api/library/autosync", "POST", {
+        series_url: row.series_url,
+        title: row.title,
+        enabled
+      });
+      // the cloud is per series, so every copy of it follows
+      for (const item of seriesData.series) {
+        if (item.series_url === row.series_url) item.autosync = enabled;
+      }
+      showToast(
+        enabled
+          ? t("library.cloud_now_on", "Auto: this series now downloads by itself")
+          : t("library.cloud_now_off", "Manual: this series no longer downloads by itself")
+      );
+      renderList();
+      renderPanel();
+      loadExclusions();
     } catch (error) {
       showToast(error.message);
-      syncNowBtn.disabled = false;
+      cloud.disabled = false;
     }
   });
 
-  /* ===== Homelab: preview of the next run ===== */
+  /* ===== The panel of the picked series ===== */
+  function previewRowFor(row) {
+    if (!preview) return null;
+    return (
+      (preview.results || []).find(
+        (item) => item.series_url === row.series_url && (item.where || "") === (row.where || "")
+      ) || null
+    );
+  }
+
+  function parseLabel(label) {
+    const m = /^S(\d+)E(\d+)$/.exec(label || "");
+    return m ? { season: Number(m[1]), episode: Number(m[2]) } : null;
+  }
+
+  function episodeTitle(row, label) {
+    const titles = titleCache.get(keyOf(row));
+    const nums = parseLabel(label);
+    if (!titles || titles === "loading" || !nums) return "";
+    const season = titles[String(nums.season)] || {};
+    const entry = season[String(nums.episode)];
+    return entry && entry.title ? entry.title : "";
+  }
+
+  async function loadTitles(row) {
+    const key = keyOf(row);
+    if (titleCache.has(key)) return;
+    titleCache.set(key, "loading");
+    try {
+      const data = await apiFetch(
+        `/api/library/series/titles?folder=${encodeURIComponent(row.folder)}&where=${encodeURIComponent(
+          row.where || ""
+        )}&lang=${uiLang}`,
+        { timeoutMs: 90000 }
+      );
+      titleCache.set(key, data.titles || {});
+    } catch (e) {
+      titleCache.set(key, {}); // the list works without titles
+    }
+    if (selectedKey === key) renderPanel();
+  }
+
+  function episodeList(row, hit) {
+    const labels = hit.labels || [];
+    if (!labels.length) return "";
+    const more = (hit.episodes || 0) - labels.length;
+    return `
+      <h3 class="as-panel-h">${esc(t("autosync.v3.episodes_to_queue", "Episodes to queue"))}</h3>
+      <ul class="as-eps">
+        ${labels
+          .map((label) => {
+            const title = episodeTitle(row, label);
+            return `<li class="as-ep"><i class="fa-solid fa-download" aria-hidden="true"></i>
+              <span class="as-ep-label">${esc(label)}</span>${title ? `<span class="as-ep-title">${esc(title)}</span>` : ""}</li>`;
+          })
+          .join("")}
+      </ul>
+      ${more > 0 ? `<p class="as-panel-note">${esc(t("autosync.v3.and_more", "and {n} more", { n: more }))}</p>` : ""}`;
+  }
+
+  function verdict(row) {
+    if (previewBusy) {
+      return `<div class="as-verdict is-busy"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+        <div><strong>${esc(t("autosync.preview_running", "Checking..."))}</strong>
+        <span>${esc(t("autosync.preview_wait", "Asking the sites what is new. This can take half a minute."))}</span></div></div>`;
+    }
+    if (!preview) {
+      return `<div class="as-verdict is-idle"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+        <div><strong>${esc(t("autosync.v3.not_checked", "Not checked yet"))}</strong>
+        <span>${esc(t("autosync.v3.not_checked_hint", "Ask the sites what the next run would queue. Nothing gets queued."))}</span></div></div>
+        <button type="button" class="btn btn-ghost as-panel-btn" data-action="preview">
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> ${esc(t("autosync.v3.check_now", "Check what would be queued"))}</button>`;
+    }
+    const hit = previewRowFor(row);
+    const when = previewAt
+      ? `<p class="as-panel-note">${esc(t("autosync.v3.checked_at", "Checked {when}", { when: ago(previewAt) }))}
+          <button type="button" class="as-linkbtn" data-action="preview">${esc(t("autosync.v3.check_again", "Check again"))}</button></p>`
+      : "";
+    if (hit && hit.status === "would-queue") {
+      if (!titleCache.has(keyOf(row))) loadTitles(row);
+      return `<div class="as-verdict is-go"><i class="fa-solid fa-download" aria-hidden="true"></i>
+        <div><strong>${t("autosync.v3.would_queue", "Would queue {n} episodes", {
+          n: `<span class="as-big">${esc(hit.episodes)}</span>`
+        })}</strong>
+        <span>${esc(hit.language || "")}</span></div></div>
+        ${when}${episodeList(row, hit)}`;
+    }
+    let text;
+    if (hit && hit.reason) text = hit.reason;
+    else if (hit && hit.status === "up-to-date") text = t("autosync.v3.up_to_date", "Nothing new: this series is up to date.");
+    else if (!row.autosync) text = t("autosync.v3.off_hint", "Auto-Sync is off for this series. Switch the cloud on to include it.");
+    else text = t("autosync.v3.nothing", "The next run would not queue anything for this series.");
+    const pill = hit ? `<span class="status-pill ${STATUS_CLASS[hit.status] || "status-queued"}">${esc(statusLabel(hit.status))}</span>` : "";
+    return `<div class="as-verdict is-idle"><i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+      <div><strong>${esc(t("autosync.v3.would_queue_none", "Would queue nothing"))} ${pill}</strong>
+      <span>${esc(text)}</span></div></div>${when}`;
+  }
+
+  function renderPanel() {
+    const row = currentRow();
+    if (!row) {
+      panel.innerHTML = `<div class="empty-state">${esc(t("autosync.v3.pick", "Pick a series to see what the next run would queue."))}</div>`;
+      return;
+    }
+    const running = status && status.running;
+    const seriesUrl = `/series?folder=${encodeURIComponent(row.folder)}&where=${encodeURIComponent(row.where || "")}`;
+    const nextRun = status && status.next_run ? shortWhen(status.next_run) : "";
+    panel.innerHTML = `
+      ${posterMarkup(row, "as-hero")}
+      <h2 class="as-panel-title">${esc(row.title)}</h2>
+      <div class="as-panel-meta">
+        <span>${esc(siteLabel(row))}</span>
+        ${(row.languages || []).length ? `<span class="as-dot" aria-hidden="true">·</span><span>${esc(row.languages.join(", "))}</span>` : ""}
+        <span class="as-chip ${row.autosync ? "is-on" : ""}">${esc(
+          row.autosync ? t("autosync.v3.chip_on", "Auto-Sync on") : t("autosync.v3.chip_off", "Auto-Sync off")
+        )}</span>
+      </div>
+      <a class="as-panel-link" href="${esc(seriesUrl)}"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+        ${esc(t("autosync.v3.open_series", "Open series page"))}</a>
+      ${verdict(row)}
+      <button type="button" class="btn btn-primary as-run" id="syncNowBtn" data-action="run" ${running ? "disabled" : ""}>
+        <i class="fa-solid ${running ? "fa-spinner fa-spin" : "fa-play"}" aria-hidden="true"></i>
+        ${esc(running ? t("autosync.running", "Running...") : t("autosync.v3.run_now", "Run now"))}</button>
+      <p class="as-panel-foot">${esc(t("autosync.v3.run_hint", "Runs Auto-Sync for all followed series."))}
+        ${nextRun ? esc(t("autosync.v3.also_runs", "Also runs by itself: {when}.", { when: nextRun })) : ""}</p>`;
+  }
+
+  panel.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-action]");
+    if (!button) return;
+    if (button.dataset.action === "preview") runPreview();
+    else if (button.dataset.action === "run") runNow(button);
+  });
+
+  async function runNow(button) {
+    button.disabled = true;
+    try {
+      await apiSend("/api/autosync/run", "POST");
+      showToast(t("autosync.started", "Sync started"));
+      if (status) status.running = true;
+      renderPanel();
+      schedule(true);
+    } catch (error) {
+      showToast(error.message);
+      button.disabled = false;
+    }
+  }
+
+  /* ===== Preview of the next run (one dry run feeds the panel and the fold) ===== */
   const previewBtn = el("syncPreviewBtn");
-  previewBtn.addEventListener("click", async () => {
+
+  function renderPreviewFold(data, error) {
+    if (error) {
+      el("previewSummary").textContent = error;
+      el("previewReport").innerHTML = "";
+      return;
+    }
+    el("previewWhen").textContent = previewAt ? ago(previewAt) : "";
+    el("previewSummary").textContent = data.would_queue
+      ? t("autosync.preview_summary", "{series} series, {episodes} episodes would be queued. Nothing has been queued.", {
+        series: data.would_queue,
+        episodes: data.episodes
+      })
+      : t("autosync.preview_nothing", "The next run would not queue anything.");
+    const rows = (data.results || [])
+      .filter((r) => r.status !== "up-to-date")
+      .sort((a, b) => (a.status === "would-queue" ? 0 : 1) - (b.status === "would-queue" ? 0 : 1));
+    const fresh = (data.results || []).length - rows.length;
+    if (fresh) {
+      el("previewSummary").textContent += " " + t("autosync.preview_fresh", "{n} series are up to date.", { n: fresh });
+    }
+    el("previewReport").innerHTML = rows
+      .map((row) => {
+        const labels = (row.labels || []).join(", ");
+        const more = row.episodes > (row.labels || []).length ? " …" : "";
+        const detail = row.status === "would-queue"
+          ? `${esc(row.language || "")}: ${esc(labels)}${more}`
+          : esc(row.reason || row.language || "");
+        return reportRow(row, detail);
+      })
+      .join("");
+  }
+
+  async function runPreview() {
+    if (previewBusy) return;
+    previewBusy = true;
     previewBtn.disabled = true;
     previewBtn.textContent = t("autosync.preview_running", "Checking...");
-    const card = el("previewCard");
-    card.hidden = false;
     el("previewSummary").textContent = t(
       "autosync.preview_wait",
       "Asking the sites what is new. This can take half a minute."
     );
     el("previewReport").innerHTML = "";
+    renderPanel();
     try {
       const data = await apiSend("/api/autosync/preview", "POST", undefined, { timeoutMs: 240000 });
-      el("previewSummary").textContent = data.would_queue
-        ? t("autosync.preview_summary", "{series} series, {episodes} episodes would be queued. Nothing has been queued.", {
-          series: data.would_queue,
-          episodes: data.episodes
-        })
-        : t("autosync.preview_nothing", "The next run would not queue anything.");
-      // Up-to-date series are already listed in the status above
-      const rows = (data.results || []).filter((r) => r.status !== "up-to-date").sort(
-        (a, b) => (a.status === "would-queue" ? 0 : 1) - (b.status === "would-queue" ? 0 : 1)
-      );
-      const fresh = (data.results || []).length - rows.length;
-      if (fresh) {
-        el("previewSummary").textContent += " " + t("autosync.preview_fresh", "{n} series are up to date.", { n: fresh });
-      }
-      el("previewReport").innerHTML = rows
-        .map((row) => {
-          const labels = (row.labels || []).join(", ");
-          const more = row.episodes > (row.labels || []).length ? " …" : "";
-          const detail = row.status === "would-queue"
-            ? `${esc(row.language || "")}: ${esc(labels)}${more}`
-            : esc(row.reason || row.language || "");
-          const where = row.where ? `<span class="sync-row-where">${esc(row.where)}</span>` : "";
-          return `<div class="sync-row">
-            <div class="sync-row-main">
-              <span class="sync-row-title">${esc(row.title)}${where}</span>
-              <span class="sync-row-detail">${detail}</span>
-            </div>
-            <span class="status-pill ${STATUS_CLASS[row.status] || "status-queued"}">${esc(statusLabel(row.status))}</span>
-          </div>`;
-        })
-        .join("");
+      preview = data;
+      previewAt = data.finished_at || new Date().toISOString();
+      renderPreviewFold(data);
     } catch (error) {
-      el("previewSummary").textContent = error.message;
+      renderPreviewFold(null, error.message);
+      showToast(error.message);
     } finally {
+      previewBusy = false;
       previewBtn.disabled = false;
       previewBtn.textContent = t("autosync.preview", "Preview");
+      renderPanel();
+    }
+  }
+
+  previewBtn.addEventListener("click", runPreview);
+
+  /* ===== The "..." menu ===== */
+  const moreBtn = el("asMoreBtn");
+  const moreMenu = el("asMoreMenu");
+
+  function setMenu(open) {
+    moreMenu.hidden = !open;
+    moreBtn.setAttribute("aria-expanded", String(open));
+    if (open) {
+      const first = moreMenu.querySelector("[role=menuitem]");
+      if (first) first.focus();
+    }
+  }
+
+  moreBtn.addEventListener("click", () => setMenu(moreMenu.hidden));
+  document.addEventListener("click", (event) => {
+    if (!moreMenu.hidden && !event.target.closest(".as-menu-wrap")) setMenu(false);
+  });
+  moreMenu.addEventListener("keydown", (event) => {
+    const items = [...moreMenu.querySelectorAll("[role=menuitem]")];
+    const index = items.indexOf(document.activeElement);
+    if (event.key === "Escape") {
+      setMenu(false);
+      moreBtn.focus();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      items[(index + step + items.length) % items.length].focus();
+    }
+  });
+
+  const FOLDS = { report: "foldReport", exclusions: "foldExclusions", how: "foldHow", preview: "foldPreview" };
+  moreMenu.addEventListener("click", (event) => {
+    const item = event.target.closest("[data-menu]");
+    if (!item) return;
+    setMenu(false);
+    const fold = el(FOLDS[item.dataset.menu]);
+    fold.open = true;
+    fold.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (item.dataset.menu === "preview" && !preview) runPreview();
+  });
+
+  /* ===== The master switch: off hides this page, so it goes to the settings ===== */
+  const enabledBox = el("asEnabled");
+  enabledBox.addEventListener("change", async () => {
+    if (enabledBox.checked) return;
+    const sure = window.confirm(
+      t("autosync.v3.turn_off_confirm", "Turn Auto-Sync off? Nothing gets queued by itself any more. You can turn it back on in the settings.")
+    );
+    if (!sure) {
+      enabledBox.checked = true;
+      return;
+    }
+    enabledBox.disabled = true;
+    try {
+      await apiSend("/api/settings", "PUT", { enable_autosync: false });
+      window.location.href = `${page.dataset.settingsUrl}#autosync`;
+    } catch (error) {
+      showToast(error.message);
+      enabledBox.checked = true;
+      enabledBox.disabled = false;
     }
   });
 
@@ -205,8 +634,9 @@
 
     const rows = data.exclusions || [];
     excludedUrls = new Set(rows.map((row) => row.series_url));
+    el("exclusionCount").textContent = rows.length ? `(${rows.length})` : "";
     if (!rows.length) {
-      exclusionsBody.innerHTML = `<tr class="empty-row"><td colspan="3">${t("autosync.no_exclusions", "Nothing excluded.")}</td></tr>`;
+      exclusionsBody.innerHTML = `<tr class="empty-row"><td colspan="3">${esc(t("autosync.no_exclusions", "Nothing excluded."))}</td></tr>`;
       return;
     }
 
@@ -217,15 +647,14 @@
           <td>${esc(row.title || "-")}</td>
           <td><a href="${esc(row.series_url)}" target="_blank" rel="noopener noreferrer">${esc(row.series_url)}</a></td>
           <td>
-            <button class="btn btn-danger" data-remove="${row.id}">${t("common.remove", "Remove")}</button>
+            <button class="btn btn-danger" data-remove="${esc(row.id)}">${esc(t("common.remove", "Remove"))}</button>
           </td>
         </tr>`
       )
       .join("");
   }
 
-  /* ===== Adding an exclusion =====
-     Auto-Sync keys exclusions by series URL, so titles are looked up through
+  /* Auto-Sync keys exclusions by series URL, so titles are looked up through
      the normal aniworld search to get one. */
   const searchInput = el("excludeSearch");
   const searchBtn = el("excludeSearchBtn");
@@ -236,12 +665,9 @@
     if (!keyword) return;
 
     searchBtn.disabled = true;
-    searchResults.innerHTML = `<div class="empty-state">${t("common.loading", "Loading...")}</div>`;
+    searchResults.innerHTML = `<div class="empty-state">${esc(t("common.loading", "Loading..."))}</div>`;
     try {
-      const data = await apiSend("/api/search", "POST", {
-        keyword,
-        site: "aniworld"
-      });
+      const data = await apiSend("/api/search", "POST", { keyword, site: "aniworld" });
       renderSearchResults(data.results || []);
     } catch (error) {
       searchResults.innerHTML = `<div class="empty-state">${esc(error.message)}</div>`;
@@ -252,10 +678,9 @@
 
   function renderSearchResults(results) {
     if (!results.length) {
-      searchResults.innerHTML = `<div class="empty-state">${t("index.no_results", "No results found.")}</div>`;
+      searchResults.innerHTML = `<div class="empty-state">${esc(t("index.no_results", "No results found."))}</div>`;
       return;
     }
-
     searchResults.innerHTML = results
       .slice(0, 12)
       .map((item) => {
@@ -266,7 +691,7 @@
             <span class="exclude-result-title" title="${esc(title)}">${esc(title)}</span>
             <button class="btn btn-ghost" data-add-url="${esc(item.url)}"
               data-add-title="${esc(title)}" ${already ? "disabled" : ""}>
-              ${already ? t("autosync.already_excluded", "Excluded") : t("autosync.exclude", "Exclude")}
+              ${esc(already ? t("autosync.already_excluded", "Excluded") : t("autosync.exclude", "Exclude"))}
             </button>
           </div>`;
       })
@@ -290,6 +715,7 @@
       showToast(t("autosync.added", "Excluded from Auto-Sync"));
       button.textContent = t("autosync.already_excluded", "Excluded");
       await loadExclusions();
+      loadSeries();
     } catch (error) {
       showToast(error.message);
       button.disabled = false;
@@ -302,11 +728,13 @@
     try {
       await apiSend(`/api/autosync/exclusions/${button.dataset.remove}`, "DELETE");
       loadExclusions();
+      loadSeries();
     } catch (error) {
       showToast(error.message);
     }
   });
 
   load();
+  loadSeries();
   loadExclusions();
 })();

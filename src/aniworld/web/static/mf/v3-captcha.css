@@ -1,0 +1,102 @@
+/* Captcha viewer on /queue (v3): header with the series and episode, the real
+   live browser picture, a clock and the two ways out. */
+
+.cap-modal {
+  max-width: 760px;
+  width: calc(100vw - 24px);
+  padding: 22px 24px 20px;
+}
+
+.cap-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-right: 36px;
+}
+
+.cap-shield {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--v2-accent-soft, rgba(124, 58, 237, 0.16));
+  color: var(--v2-accent-light, #a78bfa);
+  font-size: 1.25rem;
+}
+
+.cap-title {
+  margin: 0;
+  font-size: 1.35rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.cap-hint {
+  margin: 12px 0 14px;
+  color: var(--text-secondary);
+}
+
+.cap-frame {
+  border-radius: var(--radius-md);
+  max-height: 62vh;
+  overflow: auto;
+}
+
+.cap-frame img[src=""],
+.cap-frame img:not([src]) {
+  min-height: 240px;
+}
+
+.cap-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.cap-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--v2-accent-light, #a78bfa);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cap-clock[hidden] {
+  display: none;
+}
+
+.cap-actions {
+  display: flex;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.cap-actions .btn {
+  min-height: 42px;
+}
+
+@media (max-width: 560px) {
+  .cap-modal {
+    padding: 18px 14px 14px;
+  }
+
+  .cap-title {
+    font-size: 1.1rem;
+  }
+
+  .cap-actions {
+    width: 100%;
+  }
+
+  .cap-actions .btn {
+    flex: 1;
+  }
+}
