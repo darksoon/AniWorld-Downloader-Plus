@@ -1,4 +1,4 @@
-"""Homelab: the per-series page and its read-only data endpoint."""
+"""The per-series page and its read-only data endpoint."""
 
 import pytest
 

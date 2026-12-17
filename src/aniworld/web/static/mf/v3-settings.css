@@ -1,0 +1,593 @@
+/* Settings page (UI v3). Only used by templates/settings.html.
+   A tab row of five sections, each a grid of cards: icon, title, one line of
+   what the card is for, then its fields. Older markup inside the cards
+   (.hint, .control-row, .data-table, ...) keeps its styles from style.css. */
+
+.sv3 {
+  --sv3-accent-2: color-mix(in srgb, var(--accent) 60%, #fff);
+  max-width: 1400px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+[data-theme="light"] .sv3 {
+  --sv3-accent-2: color-mix(in srgb, var(--accent) 85%, #000);
+}
+
+/* ===== Header ===== */
+.sv3-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 24px;
+}
+
+.sv3-head-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.sv3-head-icon {
+  flex: none;
+  color: var(--sv3-accent-2);
+  font-size: 1.7rem;
+  line-height: 1;
+  margin-top: 6px;
+}
+
+.sv3-head h1 {
+  margin: 0;
+  text-align: left;
+  font-size: 1.9rem;
+}
+
+.sv3-sub {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+}
+
+.sv3-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  color: var(--success);
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.sv3-saved i {
+  font-size: 1.1rem;
+}
+
+/* Where the .env lives: same message as before, told quietly */
+.sv3-env {
+  margin: -6px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  line-height: 1.6;
+}
+
+.sv3-env code {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+/* ===== Tabs: one row, scrolls sideways on a phone ===== */
+.sv3-tabs {
+  display: flex;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sv3-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.sv3-tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 16px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+
+.sv3-tab:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.sv3-tab.active {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 4px 14px var(--accent-glow);
+}
+
+.sv3-tab:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.sv3-pane[hidden] {
+  display: none;
+}
+
+.sv3-pane {
+  animation: sv3-in 0.18s ease;
+}
+
+.sv3-pane:focus {
+  outline: none;
+}
+
+@keyframes sv3-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ===== Layout ===== */
+.sv3-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.sv3-col {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+@media (min-width: 1100px) {
+  .sv3-grid-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* One column: the cards of both columns line up as one list, and the
+   download window moves up right under the download location */
+@media (max-width: 1099px) {
+  .sv3-col {
+    display: contents;
+  }
+
+  #pane-downloads .sv3-card:first-child {
+    order: -2;
+  }
+
+  #windowCard {
+    order: -1;
+  }
+}
+
+.sv3-field-narrow {
+  max-width: 420px;
+}
+
+.sv3-card-wide {
+  grid-column: 1 / -1;
+}
+
+/* ===== Cards ===== */
+.sv3-card {
+  min-width: 0;
+  /* deep links (settings#api) scroll a card to the top: keep it clear of the top bar */
+  scroll-margin-top: calc(var(--topbar-height, 64px) + 12px);
+  padding: 20px 22px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.sv3-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.sv3-card-icon {
+  flex: none;
+  width: 26px;
+  color: var(--sv3-accent-2);
+  font-size: 1.25rem;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.sv3-card-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.sv3-card-head h2 {
+  margin: 0;
+  font-size: 1.12rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.sv3-card-desc {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.sv3-card h3 {
+  margin: 18px 0 8px;
+  font-size: 0.95rem;
+}
+
+.sv3-card .hint {
+  margin-top: 8px;
+}
+
+.sv3-note {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.sv3-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.sv3-sub-block {
+  margin-top: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+/* ===== Fields ===== */
+.sv3-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sv3-label {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.sv3-input,
+.sv3-select {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 14px;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-md);
+  background: var(--input-bg);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.95rem;
+}
+
+.sv3-select {
+  max-width: 100%;
+}
+
+.sv3-input:focus-visible,
+.sv3-select:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+.sv3-path {
+  display: flex;
+  gap: 0;
+}
+
+.sv3-path .sv3-input {
+  flex: 1;
+  min-width: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.88rem;
+}
+
+.sv3-path .btn {
+  flex: none;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.sv3-disk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 10px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.sv3-disk.is-low,
+.sv3-disk.is-gone {
+  color: var(--warning);
+}
+
+.sv3-disk-warn {
+  flex-basis: 100%;
+  font-weight: 600;
+}
+
+.sv3-card .path-preview {
+  margin-top: 12px;
+}
+
+/* ===== Switches ===== */
+.sv3-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sv3-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  cursor: pointer;
+}
+
+.sv3-toggle-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.sv3-toggle-title {
+  color: var(--text-primary);
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+
+.sv3-toggle-hint {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+/* The checkbox, drawn as a switch. The site switches on this page get the
+   same colour so every switch reads the same. */
+.sv3-switch {
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 26px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--input-border);
+  border-radius: 999px;
+  background: var(--bg-hover);
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.sv3-switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+  transition: transform var(--transition), background var(--transition);
+}
+
+.sv3-switch:checked,
+.sv3 .site-switch:checked {
+  background: var(--success);
+  border-color: var(--success);
+}
+
+.sv3-switch:checked::after {
+  transform: translateX(20px);
+  background: #fff;
+}
+
+.sv3-switch:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.sv3-switch:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.sv3 .site-row:has(.site-switch:checked) {
+  border-color: color-mix(in srgb, var(--success) 55%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sv3-switch,
+  .sv3-switch::after,
+  .sv3-pane {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* ===== Download window ===== */
+.sv3-head-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.sv3-window-active {
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+}
+
+.sv3-window-active strong {
+  color: var(--sv3-accent-2);
+  font-weight: 600;
+}
+
+.sv3-bar {
+  margin: 0 16px 16px;
+}
+
+.sv3-bar-track {
+  position: relative;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  overflow: hidden;
+}
+
+.sv3-bar-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--accent) 75%, var(--sv3-accent-2));
+}
+
+.sv3-bar.is-off .sv3-bar-fill {
+  background: var(--text-muted);
+  opacity: 0.45;
+}
+
+.sv3-bar-ticks {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* each label centred under its hour */
+.sv3-bar-ticks span {
+  width: 0;
+  display: flex;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+
+.sv3-window-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 24px;
+}
+
+/* ===== Tables and older blocks inside a card ===== */
+.sv3-card .data-table {
+  margin-top: 12px;
+}
+
+.sv3-card .site-grid {
+  margin-top: 0;
+}
+
+.sv3-card .inline-form {
+  flex-wrap: wrap;
+}
+
+.sv3-card .ip-card {
+  margin-top: 0;
+}
+
+/* ===== Phone ===== */
+@media (max-width: 640px) {
+  .sv3 {
+    gap: 14px;
+  }
+
+  .sv3-head h1 {
+    font-size: 1.55rem;
+  }
+
+  .sv3-saved {
+    margin-top: 0;
+    font-size: 0.88rem;
+  }
+
+  .sv3-tab {
+    padding: 8px 13px;
+    font-size: 0.9rem;
+  }
+
+  .sv3-card {
+    padding: 16px;
+  }
+
+  .sv3-card-head {
+    flex-wrap: wrap;
+  }
+
+  /* the switch drops under the title instead of squeezing it */
+  .sv3-head-toggle {
+    flex-basis: 100%;
+    padding-left: 38px;
+  }
+
+  /* every second hour label would collide, keep 00, 06, 12, 18, 24 */
+  .sv3-bar-ticks span:nth-child(even) {
+    visibility: hidden;
+  }
+
+  .sv3-card .site-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sv3-path {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .sv3-path .sv3-input,
+  .sv3-path .btn {
+    border-radius: var(--radius-md);
+  }
+}

@@ -484,6 +484,12 @@ class CaptchaSession:
         self.clicks = queue.Queue()
         self.done = False
         self.result_url = None
+        # "Skip for now" in the queue viewer, end the wait right away
+        self.abandoned = False
+
+    def abandon(self):
+        """Give up on this captcha now instead of when its time runs out."""
+        self.abandoned = True
 
     def get_screenshot(self):
         with self.lock:
@@ -581,6 +587,20 @@ def _solving(url):
     finally:
         _captcha_holder = None
         _captcha_lock.release()
+
+
+def _abandoned(session):
+    return session is not None and session.abandoned
+
+
+def _skipped_error(url):
+    """Raised when the queue viewer skipped the captcha. Worded like the
+    player timeout, which is what the worker parks an episode on."""
+    from ..models.common.http import PlayerVerificationTimeout
+
+    message = f"Player verification timed out for {url}: skipped in the queue's CAPTCHA viewer."
+    logger.warning("%s", message)
+    return PlayerVerificationTimeout(message)
 
 
 def _cap_for_web(timeout, session):
@@ -697,6 +717,8 @@ def _solve(
         deadline = time.monotonic() + timeout
         solver = _ChallengeSolver(optional=optional_widgets)
         while time.monotonic() < deadline:
+            if _abandoned(session):
+                raise _skipped_error(url)
             if session:
                 session.update(page)
             # HTML comes from the main page, so another tab or frame cannot
@@ -1114,6 +1136,8 @@ def wait_for_player(url, provider, language, language_id):
         while time.monotonic() < deadline:
             if session and _force_cancel_requested():
                 raise DownloadCancelled("Download cancelled")
+            if _abandoned(session):
+                raise _skipped_error(url)
             if session:
                 session.update(page)
             if not _on_episode_page(page, source):
@@ -1279,6 +1303,8 @@ def playwright_get_hanime_manifest_token(url: str, timeout: int = 15) -> str:
         deadline = time.monotonic() + challenge_timeout
         solver = _ChallengeSolver()
         while not token and time.monotonic() < deadline:
+            if _abandoned(session):
+                raise _skipped_error(url)
             if session:
                 session.update(page)
             if _is_captcha_page_dom(page) and solver.ready_to_submit(page):

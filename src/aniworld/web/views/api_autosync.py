@@ -17,6 +17,8 @@ def register(bp):
     # Dry run, lists what the next run would queue
     bp.add_url_rule("/autosync/preview", view_func=autosync_preview, methods=["POST"])
     bp.add_url_rule("/autosync/exclusions", view_func=list_exclusions)
+    # The series Auto-Sync looks after, for the list on its page
+    bp.add_url_rule("/autosync/series", view_func=autosync_series)
     bp.add_url_rule("/autosync/exclusions", view_func=add_exclusion, methods=["POST"])
     bp.add_url_rule(
         "/autosync/exclusions/<int:exclusion_id>",
@@ -61,6 +63,87 @@ def autosync_preview():
     except Exception as exc:
         logger.exception("AutoSync preview failed")
         return jsonify({"error": str(exc)[:200]}), 500
+
+
+def autosync_series():
+    """Every matched title of the library check, with its cloud state.
+
+    Read-only. Auto-Sync has no list of its own: the library is the list and
+    the cloud (an exclusion) switches a series off. So this joins the last
+    library check report with what the last Auto-Sync run did per copy and
+    where each title's poster comes from.
+    """
+    from urllib.parse import urlencode
+
+    from .. import completeness, paths
+
+    _guard()
+    check = completeness.state()
+    report = check.get("report") or {}
+    last = autosync.status().get("last_report") or {}
+    last_rows = {
+        (row.get("series_url"), row.get("where") or ""): row
+        for row in last.get("results") or []
+        if row.get("series_url")
+    }
+
+    posters = {}
+    try:
+        folders = completeness._title_folders(paths.download_roots())
+    except Exception:  # pragma: no cover - posters are a nicety
+        folders = []
+    separated = paths.lang_separation_enabled()
+    for path, label, path_id in folders:
+        params = {"folder": path.name}
+        if path_id is not None:
+            params["path_id"] = path_id
+        if separated:
+            params["lang_folder"] = path.parent.name
+        posters.setdefault(
+            (path.name, label or ""), "/api/library/poster?" + urlencode(params)
+        )
+
+    # the exclusions are the truth: the report only mirrors the cloud
+    excluded = {e["series_url"] for e in db.get_autosync_exclusions()}
+    series = []
+    for row in report.get("results") or []:
+        url = row.get("series_url")
+        if not url:
+            continue
+        where = row.get("where") or ""
+        ran = last_rows.get((url, where))
+        series.append(
+            {
+                "folder": row.get("folder"),
+                "where": where,
+                "title": row.get("matched_title") or row.get("folder"),
+                "series_url": url,
+                "site": row.get("site"),
+                "autosync": url not in excluded,
+                "status": row.get("status"),
+                "missing": row.get("missing") or 0,
+                "waiting": row.get("waiting") or 0,
+                "languages": row.get("languages") or [],
+                "poster": posters.get((row.get("folder"), where)),
+                "last_sync": (
+                    {
+                        k: ran.get(k)
+                        for k in ("status", "episodes", "language", "reason")
+                    }
+                    if ran
+                    else None
+                ),
+            }
+        )
+    series.sort(key=lambda item: (str(item["title"] or "").casefold(), item["where"]))
+    return jsonify(
+        {
+            "checked_at": report.get("finished_at"),
+            "check_running": bool(check.get("running")),
+            "last_run": last.get("finished_at") or last.get("started_at"),
+            "series": series,
+        }
+    )
 
 
 def _run_quietly():

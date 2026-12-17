@@ -1,4 +1,4 @@
-"""Homelab: double episodes, CLI copy helpers and language sampling."""
+"""Double episodes, CLI copy helpers and language sampling."""
 
 from pathlib import Path
 

@@ -32,6 +32,7 @@ _STATIC_MIME_TYPES = (
     (".svg", "image/svg+xml"),
     (".webp", "image/webp"),
     (".woff2", "font/woff2"),
+    (".webmanifest", "application/manifest+json"),
 )
 
 

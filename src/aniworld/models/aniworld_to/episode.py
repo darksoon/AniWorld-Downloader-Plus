@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 from collections import defaultdict
@@ -171,11 +172,18 @@ class AniworldEpisode:
 
     def _fetch_player_redirect(self):
         redirect_url = self.redirect_url
-        response = get_saved_login_player(
-            redirect_url,
-            host="aniworld.to",
-            site_hosts=("aniworld.to",),
-        )
+        try:
+            response = get_saved_login_player(
+                redirect_url,
+                host="aniworld.to",
+                site_hosts=("aniworld.to",),
+            )
+        except CaptchaRequired as exc:
+            # Saved login gave no hoster: fall back to the normal route.
+            logging.getLogger(__name__).warning(
+                "%s; trying without the saved login", exc
+            )
+            response = None
         if response is not None:
             return response
         response = GLOBAL_SESSION.get(redirect_url, timeout=15)

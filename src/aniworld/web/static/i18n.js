@@ -98,7 +98,7 @@
       "library.auto_repair_now_on": "Defekte Dateien werden nach jedem Check neu geladen",
       "library.auto_repair_now_off": "Defekte Dateien werden nur angezeigt",
       "library.repairs_pending": "{n} Datei(en) werden gerade neu geladen",
-      "queue.status.parked": "Wartet auf Captcha",
+      "queue.status.parked": "Geparkt: Captcha nicht gelöst",
       "queue.unpark": "Jetzt lösen",
       "queue.unpark_hint": "Startet sofort und öffnet das Captcha-Fenster",
       "queue.parked_note": "Das Captcha wurde nicht rechtzeitig gelöst. Diese Folgen warten hier, andere Downloads laufen weiter.",

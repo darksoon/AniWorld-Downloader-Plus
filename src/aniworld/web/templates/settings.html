@@ -2,238 +2,89 @@
 
 {% block title %}Settings - AniWorld Downloader{% endblock %}
 
-{% block content %}
-<div class="container container-settings">
-  <h1 data-i18n="settings.title">Settings</h1>
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='mf/v3-settings.css') }}?v={{ app_version }}" />
+<script src="{{ url_for('static', filename='i18n/settings.de.js') }}?v={{ app_version }}"></script>
+{% endblock %}
 
-  <div class="notice notice-saved">
+{# One card: icon, title, one line of what it is for, then its fields #}
+{% macro card(id, icon, title_key, title, desc_key=None, desc=None, wide=False, extra_class="") %}
+<section class="sv3-card{% if wide %} sv3-card-wide{% endif %}{% if extra_class %} {{ extra_class }}{% endif %}" aria-labelledby="{{ id }}">
+  <header class="sv3-card-head">
+    <span class="sv3-card-icon" aria-hidden="true"><i class="{{ icon if ' ' in icon else 'fa-solid ' ~ icon }}"></i></span>
+    <div class="sv3-card-titles">
+      <h2 id="{{ id }}" data-i18n="{{ title_key }}">{{ title }}</h2>
+      {% if desc_key %}<p class="sv3-card-desc" data-i18n="{{ desc_key }}">{{ desc }}</p>{% endif %}
+    </div>
+  </header>
+  {{ caller() }}
+</section>
+{% endmacro %}
+
+{% block content %}
+<div class="container sv3">
+  <header class="sv3-head">
+    <div class="sv3-head-main">
+      <span class="sv3-head-icon" aria-hidden="true"><i class="fa-solid fa-gear"></i></span>
+      <div>
+        <h1 data-i18n="settings.title">Settings</h1>
+        <p class="sv3-sub" data-i18n="settings.v3.subtitle">Customize how AniWorld-Downloader Plus works for you.</p>
+      </div>
+    </div>
+    <p class="sv3-saved">
+      <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+      <span data-i18n="settings.v3.autosaved">Changes are saved right away</span>
+    </p>
+  </header>
+
+  <p class="sv3-env notice-saved">
     <span data-i18n="settings.saved_notice">Changes are saved right away and stay after a restart. They are stored in</span>
     <code>{{ env_path }}</code>
-  </div>
+  </p>
 
-  <div class="settings-layout">
-    <nav class="settings-nav" id="settingsNav" role="tablist" aria-orientation="vertical"
-      aria-label="Settings sections">
-      <button class="settings-nav-item active" id="tab-downloads" data-pane="downloads" type="button" role="tab"
-        aria-controls="pane-downloads" aria-selected="true" tabindex="0">
-        <i class="settings-nav-icon fa-solid fa-download" aria-hidden="true"></i>
-        <span data-i18n="settings.nav.downloads">Downloads</span>
-      </button>
-      <button class="settings-nav-item" id="tab-library" data-pane="library" type="button" role="tab"
-        aria-controls="pane-library" aria-selected="false" tabindex="-1">
-        <i class="settings-nav-icon fa-solid fa-folder-open" aria-hidden="true"></i>
-        <span data-i18n="settings.nav.library">Library</span>
-      </button>
-      <button class="settings-nav-item" id="tab-sites" data-pane="sites" type="button" role="tab"
-        aria-controls="pane-sites" aria-selected="false" tabindex="-1">
-        <i class="settings-nav-icon fa-solid fa-globe" aria-hidden="true"></i>
-        <span data-i18n="settings.nav.sites">Sites</span>
-      </button>
-      <button class="settings-nav-item" id="tab-autosync" data-pane="autosync" type="button" role="tab"
-        aria-controls="pane-autosync" aria-selected="false" tabindex="-1">
-        <i class="settings-nav-icon fa-solid fa-sync" aria-hidden="true"></i>
-        <span data-i18n="settings.nav.autosync">Auto-Sync</span>
-      </button>
-      <button class="settings-nav-item" id="tab-appearance" data-pane="appearance" type="button" role="tab"
-        aria-controls="pane-appearance" aria-selected="false" tabindex="-1">
-        <i class="settings-nav-icon fa-solid fa-palette" aria-hidden="true"></i>
-        <span data-i18n="settings.nav.appearance">Appearance</span>
-      </button>
-      {% if auth_enabled %}
-      <button class="settings-nav-item" id="tab-users" data-pane="users" type="button" role="tab"
-        aria-controls="pane-users" aria-selected="false" tabindex="-1">
-        <i class="settings-nav-icon fa-solid fa-users" aria-hidden="true"></i>
-        <span data-i18n="settings.nav.users">Users</span>
-      </button>
-      {% endif %}
-      <button class="settings-nav-item" id="tab-api" data-pane="api" type="button" role="tab" aria-controls="pane-api"
-        aria-selected="false" tabindex="-1">
-        <i class="settings-nav-icon fa-solid fa-key" aria-hidden="true"></i>
-        <span data-i18n="settings.nav.api">API</span>
-      </button>
-      <button class="settings-nav-item" id="tab-integrations" data-pane="integrations" type="button" role="tab"
-        aria-controls="pane-integrations" aria-selected="false" tabindex="-1">
-        <i class="settings-nav-icon fa-solid fa-plug" aria-hidden="true"></i>
-        <span data-i18n="settings.nav.integrations">Integrations</span>
-      </button>
-      <button class="settings-nav-item" id="tab-administration" data-pane="administration" type="button" role="tab"
-        aria-controls="pane-administration" aria-selected="false" tabindex="-1">
-        <i class="settings-nav-icon fa-solid fa-toolbox" aria-hidden="true"></i>
-        <span data-i18n="settings.nav.administration">Administration</span>
-      </button>
-    </nav>
+  <nav class="sv3-tabs" id="settingsNav" role="tablist" aria-label="Settings sections"
+    data-i18n-aria="settings.v3.sections">
+    <button class="sv3-tab" id="tab-general" data-pane="general" type="button" role="tab"
+      aria-controls="pane-general" aria-selected="false" tabindex="-1">
+      <i class="fa-solid fa-gear" aria-hidden="true"></i>
+      <span data-i18n="settings.v3.tab.general">General</span>
+    </button>
+    <button class="sv3-tab" id="tab-downloads" data-pane="downloads" type="button" role="tab"
+      aria-controls="pane-downloads" aria-selected="true" tabindex="0">
+      <i class="fa-solid fa-download" aria-hidden="true"></i>
+      <span data-i18n="settings.nav.downloads">Downloads</span>
+    </button>
+    <button class="sv3-tab" id="tab-library" data-pane="library" type="button" role="tab"
+      aria-controls="pane-library" aria-selected="false" tabindex="-1">
+      <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
+      <span data-i18n="settings.nav.library">Library</span>
+    </button>
+    <button class="sv3-tab" id="tab-notifications" data-pane="notifications" type="button" role="tab"
+      aria-controls="pane-notifications" aria-selected="false" tabindex="-1">
+      <i class="fa-solid fa-bell" aria-hidden="true"></i>
+      <span data-i18n="settings.v3.tab.notifications">Notifications</span>
+    </button>
+    <button class="sv3-tab" id="tab-advanced" data-pane="advanced" type="button" role="tab"
+      aria-controls="pane-advanced" aria-selected="false" tabindex="-1">
+      <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+      <span data-i18n="settings.v3.tab.advanced">Advanced</span>
+    </button>
+  </nav>
 
-    <div class="settings-panes">
-      {# Open by default: without the script this page would be blank #}
-      <section class="settings-pane" id="pane-downloads" role="tabpanel" aria-labelledby="tab-downloads" tabindex="-1">
-        <section class="card">
-          <div class="card-head">
-            <h2 data-i18n="settings.downloads">Downloads</h2>
-          </div>
-          <h3 data-i18n="settings.download_path">Download Path</h3>
-          <div class="inline-form">
-            <input type="text" id="downloadPath" placeholder="/path/to/downloads" />
-            <button class="btn btn-primary" id="saveDownloadPathBtn" data-i18n="common.save">Save</button>
-          </div>
-          <p class="hint" data-i18n="settings.download_path_hint">Applies to new downloads immediately.</p>
+  {# Open panes by default would show everything at once without the script: only Downloads starts visible #}
+  <section class="sv3-pane" id="pane-general" role="tabpanel" aria-labelledby="tab-general" tabindex="-1" hidden>
+    <div class="sv3-grid">
+      {% call card("h-language", "fa-language", "settings.language", "Language", "settings.v3.language_desc", "The language of this web interface.") %}
+      <label class="sv3-field sv3-field-narrow">
+        <span class="sv3-label" data-i18n="settings.ui_language">Interface Language</span>
+        <select id="uiLanguage" class="sv3-select">
+          <option value="en">English</option>
+          <option value="de">Deutsch</option>
+        </select>
+      </label>
+      {% endcall %}
 
-          <div class="path-preview" id="pathPreview">
-            <div class="path-preview-row">
-              <span class="path-preview-label" data-i18n="settings.preview_episode">Episode</span>
-              <code id="previewEpisode"></code>
-            </div>
-            <div class="path-preview-row">
-              <span class="path-preview-label" data-i18n="settings.preview_movie">Movie</span>
-              <code id="previewMovie"></code>
-            </div>
-          </div>
-          <p class="hint schedule-summary invalid" id="pathPreviewError" hidden></p>
-          <p class="hint" data-i18n="settings.preview_hint">
-            Where a download ends up, the path above and the naming template from your .env put together.
-            Movies do not use the template beyond its file extension.
-          </p>
-
-          <h3 data-i18n="settings.provider_fallback">Provider Fallback Order</h3>
-          <div id="providerOrder" class="provider-order" role="list"></div>
-          <p class="hint" data-i18n="settings.provider_fallback_hint">
-            Drag a provider to reorder it. The selected provider is always tried first. If it fails, downloads fall back
-            through this order.
-          </p>
-
-          <h3 data-i18n="settings.output_format">Output Format</h3>
-          <div class="control-row">
-            <label class="field field-compact">
-              <select id="outputFormat">
-                <option value="mkv">MKV</option>
-                <option value="mp4">MP4</option>
-              </select>
-            </label>
-          </div>
-          <p class="hint" data-i18n="settings.output_format_hint">
-            Container for downloaded files. MP4 is the most compatible with players and Plex.
-          </p>
-
-          <label class="checkbox">
-            <input type="checkbox" id="langSeparation" data-setting="lang_separation" />
-            <span data-i18n="settings.lang_separation">Separate languages into folders</span>
-          </label>
-          <p class="hint" data-i18n="settings.lang_separation_hint">
-            Downloads are sorted into subfolders per language (german-dub/, english-sub/, ...).
-          </p>
-
-          <label class="checkbox">
-            <input type="checkbox" id="disableEnglishSub" data-setting="disable_english_sub" />
-            <span data-i18n="settings.disable_english_sub">Disable English Sub downloads</span>
-          </label>
-          <p class="hint" data-i18n="settings.disable_english_sub_hint">
-            English Sub is hidden from the language selector and cannot be downloaded.
-          </p>
-
-          <label class="checkbox">
-            <input type="checkbox" id="seasonEpisodeNumbers" data-setting="season_episode_numbers"
-              aria-describedby="seasonEpisodeNumbersHint seasonEpisodeNumbersMigration" />
-            <span data-i18n="settings.season_episode_numbers">Number episodes per season</span>
-          </label>
-          <p class="hint" id="seasonEpisodeNumbersHint" data-i18n="settings.season_episode_numbers_hint">
-            Name new downloads with the episode index of each season (S23E01) instead of the absolute number from the English title (S23E1157). Useful for libraries that are organised by season.
-          </p>
-          <p class="hint" id="seasonEpisodeNumbersMigration" data-i18n="settings.season_episode_numbers_migration">
-            Switching an existing library? If another episode already uses the new filename, the download stops and keeps the existing file. Check which episode that file contains, then rename it to its seasonal filename if that name is free and retry.
-          </p>
-
-          <label class="checkbox">
-            <input type="checkbox" id="showAllLanguages" data-setting="show_all_languages" />
-            <span data-i18n="settings.show_all_languages">Always offer every language</span>
-          </label>
-          <p class="hint" data-i18n="settings.show_all_languages_hint">
-            The language selector normally only lists what a title's first episode has. Turn this on when a later
-            episode adds a language. Episodes without the chosen language fail to download.
-          </p>
-
-          <label class="checkbox">
-            <input type="checkbox" id="movieFolder" data-setting="movie_folder" />
-            <span data-i18n="settings.movie_folder">Wrap movies in their own folder</span>
-          </label>
-          <p class="hint" data-i18n="settings.movie_folder_hint">
-            When off, a movie is saved straight into the download path instead of a "Title (Year)" folder.
-          </p>
-
-          <label class="checkbox">
-            <input type="checkbox" id="reuseExistingFolder" data-setting="reuse_existing_folder" />
-            <span data-i18n="settings.reuse_existing_folder">Add to an existing library folder</span>
-          </label>
-          <p class="hint" data-i18n="settings.reuse_existing_folder_hint">
-            When a folder for the series is already in the download path under a different name (for example one
-            Sonarr or Jellyfin created), new episodes go into it and its season folders instead of a second
-            "Title (Year) [imdbid-…]" folder. Only applies when the template's own folder is not already there.
-          </p>
-        </section>
-      </section>
-
-      <section class="settings-pane" id="pane-library" role="tabpanel" aria-labelledby="tab-library" tabindex="-1"
-        hidden>
-        <section class="card">
-          <div class="card-head">
-            <h2 data-i18n="settings.library">Library</h2>
-          </div>
-          <label class="checkbox">
-            <input type="checkbox" id="enableLibrary" data-setting="enable_library" data-reload="1" />
-            <span data-i18n="settings.enable_library">Enable Library</span>
-          </label>
-          <p class="hint" data-i18n="settings.enable_library_hint">
-            Shows the Library tab for browsing and deleting downloaded files.
-          </p>
-        </section>
-
-        <section class="card">
-          <h2 data-i18n="settings.completeness_cache">Completeness cache</h2>
-          <p class="hint" data-i18n="settings.completeness_cache_hint">
-            The library completeness check remembers which series each folder matched
-            and the episodes it found online, so repeat runs are fast and go easy on
-            the site. Clear it to make the next check search and scrape from scratch.
-          </p>
-          <button class="btn" id="clearCompletenessCacheBtn" data-i18n="settings.clear_cache">
-            Clear completeness cache
-          </button>
-        </section>
-
-        <section class="card">
-          <h2 data-i18n="settings.custom_paths">Custom Paths</h2>
-          <p class="hint" data-i18n="settings.custom_paths_hint">
-            Give a folder a name and pick it as the download target from the download dialog.
-          </p>
-          <div class="inline-form">
-            <input type="text" id="newPathName" placeholder="Name (e.g. NAS)" />
-            <input type="text" id="newPathValue" placeholder="/mnt/nas/anime" />
-            <button class="btn btn-primary" id="addPathBtn" data-i18n="common.add">Add</button>
-          </div>
-          <table class="data-table stacked-table">
-            <thead>
-              <tr>
-                <th data-i18n="settings.name">Name</th>
-                <th data-i18n="settings.path">Path</th>
-                <th data-i18n="settings.default_for">Default for sites</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody id="customPathsBody"></tbody>
-          </table>
-          <p class="hint" data-i18n="settings.default_for_hint">
-            Tick the sites a path should be the pre-selected download folder for.
-          </p>
-        </section>
-      </section>
-
-      <section class="settings-pane" id="pane-sites" role="tabpanel" aria-labelledby="tab-sites" tabindex="-1" hidden>
-        <section class="card">
-          <div class="card-head">
-            <h2 data-i18n="settings.sites">Sites</h2>
-          </div>
-          <p class="hint" data-i18n="settings.sites_hint">
-            Every site you switch off loses its tab on the home page, along with the rows it fills
-            there. Nothing you have already downloaded is touched.
-          </p>
-
+      {% call card("h-sites", "fa-globe", "settings.sites", "Sites", "settings.sites_hint", "Every site you switch off loses its tab on the home page, along with the rows it fills there. Nothing you have already downloaded is touched.", wide=True) %}
           <div class="site-grid">
             <label class="site-row">
               <span class="site-row-text">
@@ -394,44 +245,203 @@
                 data-reload="1" role="switch" aria-label="MangaFire" />
             </label>
           </div>
-        </section>
-      </section>
+      {% endcall %}
+    </div>
+  </section>
 
-      <section class="settings-pane" id="pane-autosync" role="tabpanel" aria-labelledby="tab-autosync" tabindex="-1"
-        hidden>
-        <section class="card">
-          <div class="card-head">
-            <h2 data-i18n="settings.autosync">Auto-Sync</h2>
+  <section class="sv3-pane" id="pane-downloads" role="tabpanel" aria-labelledby="tab-downloads" tabindex="-1">
+    <div class="sv3-grid sv3-grid-cols">
+      <div class="sv3-col">
+        {% call card("h-location", "fa-folder", "settings.v3.location", "Download location", "settings.v3.location_desc", "Where new episodes and movies are saved.") %}
+        <div class="sv3-path">
+          <input type="text" id="downloadPath" class="sv3-input" placeholder="/path/to/downloads" spellcheck="false"
+            autocomplete="off" aria-labelledby="h-location" />
+          <button class="btn btn-primary" id="saveDownloadPathBtn" type="button" data-i18n="common.save">Save</button>
+        </div>
+        <p class="sv3-disk" id="diskSpace" hidden></p>
+        <p class="sv3-note" data-i18n="settings.download_path_hint">Applies to new downloads immediately.</p>
+
+        <div class="path-preview" id="pathPreview">
+          <div class="path-preview-row">
+            <span class="path-preview-label" data-i18n="settings.preview_episode">Episode</span>
+            <code id="previewEpisode"></code>
           </div>
-          <label class="checkbox">
-            <input type="checkbox" id="enableAutosync" data-setting="enable_autosync" data-reload="1" />
-            <span data-i18n="settings.enable_autosync">Enable Auto-Sync</span>
-          </label>
-          <p class="hint" data-i18n="settings.enable_autosync_hint">
-            Checks the newest aniworld.to episodes on a schedule and downloads what is missing for series you already
-            have.
-            Adds an admin-only Auto-Sync tab.
-          </p>
+          <div class="path-preview-row">
+            <span class="path-preview-label" data-i18n="settings.preview_movie">Movie</span>
+            <code id="previewMovie"></code>
+          </div>
+        </div>
+        <p class="sv3-note schedule-summary invalid" id="pathPreviewError" hidden></p>
+        <p class="sv3-note" data-i18n="settings.preview_hint">
+          Where a download ends up, the path above and the naming template from your .env put together.
+          Movies do not use the template beyond its file extension.
+        </p>
+        {% endcall %}
 
-          <label class="checkbox">
-            <input type="checkbox" id="autosyncNewOnly" data-setting="autosync_new_only" />
-            <span data-i18n="settings.autosync_new_only">Auto-Sync: only the new episodes</span>
-          </label>
-          <p class="hint" data-i18n="settings.autosync_new_only_hint">
-            Queue only the episodes that just came out instead of filling in every episode of the series you are
-            missing.
-            Use this if you leave gaps on purpose.
-          </p>
+        {% call card("h-format", "fa-file-video", "settings.output_format", "Output Format", "settings.output_format_hint", "Container for downloaded files. MP4 is the most compatible with players and Plex.") %}
+        <select id="outputFormat" class="sv3-select" aria-labelledby="h-format">
+          <option value="mkv">MKV</option>
+          <option value="mp4">MP4</option>
+        </select>
+        {% endcall %}
 
-          <label class="checkbox">
-            <input type="checkbox" id="autosyncBackfill" data-setting="autosync_backfill" />
-            <span data-i18n="settings.autosync_backfill">Auto-Sync: also fill older gaps</span>
-          </label>
-          <p class="hint" data-i18n="settings.autosync_backfill_hint">
-            Also queue the episodes the library's completeness check found missing, for series without a new episode.
-            Series you switched off with the cloud are left alone. The first run can queue a lot.
+        {% call card("h-providers", "fa-layer-group", "settings.provider_fallback", "Provider Fallback Order", "settings.provider_fallback_hint", "Drag a provider to reorder it. The selected provider is always tried first. If it fails, downloads fall back through this order.") %}
+        <div id="providerOrder" class="provider-order" role="list" aria-labelledby="h-providers"></div>
+        {% endcall %}
+      </div>
+      <div class="sv3-col">
+        <section class="sv3-card" id="windowCard" aria-labelledby="h-window">
+          <header class="sv3-card-head">
+            <span class="sv3-card-icon" aria-hidden="true"><i class="fa-regular fa-clock"></i></span>
+            <div class="sv3-card-titles">
+              <h2 id="h-window" data-i18n="settings.v3.window">Download window</h2>
+              <p class="sv3-card-desc" data-i18n="settings.v3.window_desc">Only download in a daily time range, for example at night. Same setting as on the queue page.</p>
+            </div>
+            <label class="sv3-head-toggle">
+              <input type="checkbox" class="sv3-switch" role="switch" id="windowEnabled" disabled />
+              <span data-i18n="settings.v3.window_enable">Enable download window</span>
+            </label>
+          </header>
+          <p class="sv3-window-active">
+            <span id="windowActiveLabel" data-i18n="settings.v3.window_active">Active time:</span>
+            <strong id="windowActiveRange">–</strong>
           </p>
+          <div class="sv3-bar" id="windowBar" aria-hidden="true">
+            <div class="sv3-bar-track" id="windowBarTrack"></div>
+            <div class="sv3-bar-ticks">
+              <span>00:00</span><span>03:00</span><span>06:00</span><span>09:00</span><span>12:00</span>
+              <span>15:00</span><span>18:00</span><span>21:00</span><span>24:00</span>
+            </div>
+          </div>
+          <div class="sv3-window-fields">
+            <label class="sv3-field">
+              <span class="sv3-label" data-i18n="settings.v3.window_from">From</span>
+              <select id="windowFromSel" class="sv3-select"></select>
+            </label>
+            <label class="sv3-field">
+              <span class="sv3-label" data-i18n="settings.v3.window_to">To</span>
+              <select id="windowToSel" class="sv3-select"></select>
+            </label>
+          </div>
+          <p class="sv3-note" id="windowStatus" role="status" hidden></p>
+        </section>
 
+        {% call card("h-behavior", "fa-download", "settings.v3.folders", "Files and folders", "settings.v3.folders_desc", "How downloads are named and where in the library they go.") %}
+        <div class="sv3-toggles">
+          <label class="sv3-toggle">
+            <input type="checkbox" class="sv3-switch" role="switch" id="seasonEpisodeNumbers" data-setting="season_episode_numbers"
+              aria-describedby="seasonEpisodeNumbersHint seasonEpisodeNumbersMigration" />
+            <span class="sv3-toggle-text">
+              <span class="sv3-toggle-title" data-i18n="settings.season_episode_numbers">Number episodes per season</span>
+              <span class="sv3-toggle-hint" id="seasonEpisodeNumbersHint" data-i18n="settings.season_episode_numbers_hint">Name new downloads with the episode index of each season (S23E01) instead of the absolute number from the English title (S23E1157). Useful for libraries that are organised by season.</span>
+              <span class="sv3-toggle-hint" id="seasonEpisodeNumbersMigration" data-i18n="settings.season_episode_numbers_migration">Switching an existing library? If another episode already uses the new filename, the download stops and keeps the existing file. Check which episode that file contains, then rename it to its seasonal filename if that name is free and retry.</span>
+            </span>
+          </label>
+          <label class="sv3-toggle">
+            <input type="checkbox" class="sv3-switch" role="switch" id="movieFolder" data-setting="movie_folder"
+              aria-describedby="movieFolderHint" />
+            <span class="sv3-toggle-text">
+              <span class="sv3-toggle-title" data-i18n="settings.movie_folder">Wrap movies in their own folder</span>
+              <span class="sv3-toggle-hint" id="movieFolderHint" data-i18n="settings.movie_folder_hint">When off, a movie is saved straight into the download path instead of a "Title (Year)" folder.</span>
+            </span>
+          </label>
+          <label class="sv3-toggle">
+            <input type="checkbox" class="sv3-switch" role="switch" id="reuseExistingFolder" data-setting="reuse_existing_folder"
+              aria-describedby="reuseExistingFolderHint" />
+            <span class="sv3-toggle-text">
+              <span class="sv3-toggle-title" data-i18n="settings.reuse_existing_folder">Add to an existing library folder</span>
+              <span class="sv3-toggle-hint" id="reuseExistingFolderHint" data-i18n="settings.reuse_existing_folder_hint">When a folder for the series is already in the download path under a different name (for example one Sonarr or Jellyfin created), new episodes go into it and its season folders instead of a second "Title (Year) [imdbid-…]" folder. Only applies when the template's own folder is not already there.</span>
+            </span>
+          </label>
+          <label class="sv3-toggle">
+            <input type="checkbox" class="sv3-switch" role="switch" id="langSeparation" data-setting="lang_separation"
+              aria-describedby="langSeparationHint" />
+            <span class="sv3-toggle-text">
+              <span class="sv3-toggle-title" data-i18n="settings.lang_separation">Separate languages into folders</span>
+              <span class="sv3-toggle-hint" id="langSeparationHint" data-i18n="settings.lang_separation_hint">Downloads are sorted into subfolders per language (german-dub/, english-sub/, ...).</span>
+            </span>
+          </label>
+        </div>
+        {% endcall %}
+
+        {% call card("h-languages", "fa-closed-captioning", "settings.v3.languages", "Languages", "settings.v3.languages_desc", "Which languages the download dialog offers.") %}
+        <div class="sv3-toggles">
+          <label class="sv3-toggle">
+            <input type="checkbox" class="sv3-switch" role="switch" id="showAllLanguages" data-setting="show_all_languages"
+              aria-describedby="showAllLanguagesHint" />
+            <span class="sv3-toggle-text">
+              <span class="sv3-toggle-title" data-i18n="settings.show_all_languages">Always offer every language</span>
+              <span class="sv3-toggle-hint" id="showAllLanguagesHint" data-i18n="settings.show_all_languages_hint">The language selector normally only lists what a title's first episode has. Turn this on when a later episode adds a language. Episodes without the chosen language fail to download.</span>
+            </span>
+          </label>
+          <label class="sv3-toggle">
+            <input type="checkbox" class="sv3-switch" role="switch" id="disableEnglishSub" data-setting="disable_english_sub"
+              aria-describedby="disableEnglishSubHint" />
+            <span class="sv3-toggle-text">
+              <span class="sv3-toggle-title" data-i18n="settings.disable_english_sub">Disable English Sub downloads</span>
+              <span class="sv3-toggle-hint" id="disableEnglishSubHint" data-i18n="settings.disable_english_sub_hint">English Sub is hidden from the language selector and cannot be downloaded.</span>
+            </span>
+          </label>
+        </div>
+        {% endcall %}
+      </div>
+    </div>
+  </section>
+
+  <section class="sv3-pane" id="pane-library" role="tabpanel" aria-labelledby="tab-library" tabindex="-1" hidden>
+    <div class="sv3-grid sv3-grid-cols">
+      <div class="sv3-col">
+        {% call card("h-library", "fa-photo-film", "settings.library", "Library", "settings.enable_library_hint", "Shows the Library tab for browsing and deleting downloaded files.") %}
+        <div class="sv3-toggles">
+          <label class="sv3-toggle">
+            <input type="checkbox" class="sv3-switch" role="switch" id="enableLibrary" data-setting="enable_library" data-reload="1"
+              aria-describedby="enableLibraryHint" />
+            <span class="sv3-toggle-text">
+              <span class="sv3-toggle-title" data-i18n="settings.enable_library">Enable Library</span>
+              <span class="sv3-toggle-hint" id="enableLibraryHint" data-i18n="settings.v3.reload_hint">The page reloads to update the navigation.</span>
+            </span>
+          </label>
+        </div>
+        {% endcall %}
+
+        {% call card("h-cache", "fa-database", "settings.completeness_cache", "Completeness cache", "settings.completeness_cache_hint", "The library completeness check remembers which series each folder matched and the episodes it found online, so repeat runs are fast and go easy on the site. Clear it to make the next check search and scrape from scratch.") %}
+        <div class="sv3-actions">
+          <button class="btn btn-secondary" id="clearCompletenessCacheBtn" type="button" data-i18n="settings.clear_cache">
+            Clear completeness cache
+          </button>
+        </div>
+        {% endcall %}
+      </div>
+
+      <div class="sv3-col">
+        {% call card("h-autosync", "fa-rotate", "settings.autosync", "Auto-Sync", "settings.enable_autosync_hint", "Checks the newest aniworld.to episodes on a schedule and downloads what is missing for series you already have. Adds an admin-only Auto-Sync tab.") %}
+        <div class="sv3-toggles">
+          <label class="sv3-toggle">
+            <input type="checkbox" class="sv3-switch" role="switch" id="enableAutosync" data-setting="enable_autosync" data-reload="1"
+              aria-describedby="enableAutosyncHint" />
+            <span class="sv3-toggle-text">
+              <span class="sv3-toggle-title" data-i18n="settings.enable_autosync">Enable Auto-Sync</span>
+              <span class="sv3-toggle-hint" id="enableAutosyncHint" data-i18n="settings.v3.reload_hint">The page reloads to update the navigation.</span>
+            </span>
+          </label>
+          <label class="sv3-toggle">
+            <input type="checkbox" class="sv3-switch" role="switch" id="autosyncNewOnly" data-setting="autosync_new_only"
+              aria-describedby="autosyncNewOnlyHint" />
+            <span class="sv3-toggle-text">
+              <span class="sv3-toggle-title" data-i18n="settings.autosync_new_only">Auto-Sync: only the new episodes</span>
+              <span class="sv3-toggle-hint" id="autosyncNewOnlyHint" data-i18n="settings.autosync_new_only_hint">Queue only the episodes that just came out instead of filling in every episode of the series you are missing. Use this if you leave gaps on purpose.</span>
+            </span>
+          </label>
+          <label class="sv3-toggle">
+            <input type="checkbox" class="sv3-switch" role="switch" id="autosyncBackfill" data-setting="autosync_backfill"
+              aria-describedby="autosyncBackfillHint" />
+            <span class="sv3-toggle-text">
+              <span class="sv3-toggle-title" data-i18n="settings.autosync_backfill">Auto-Sync: also fill older gaps</span>
+              <span class="sv3-toggle-hint" id="autosyncBackfillHint" data-i18n="settings.autosync_backfill_hint">Also queue the episodes the library's completeness check found missing, for series without a new episode. Series you switched off with the cloud are left alone. The first run can queue a lot.</span>
+            </span>
+          </label>
+        </div>
+        <div class="sv3-sub-block">
           <h3 data-i18n="settings.autosync_schedule">Auto-Sync Schedule</h3>
           <div class="control-row">
             <label class="field">
@@ -488,82 +498,168 @@
             <button class="btn btn-primary" id="saveAutosyncScheduleBtn" data-i18n="common.save">Save</button>
             <span class="hint schedule-summary" id="autosyncScheduleSummary"></span>
           </div>
-        </section>
-      </section>
+        </div>
+        {% endcall %}
+      </div>
 
-      <section class="settings-pane" id="pane-appearance" role="tabpanel" aria-labelledby="tab-appearance" tabindex="-1"
-        hidden>
-        <section class="card">
-          <div class="card-head">
-            <h2 data-i18n="settings.language">Language</h2>
+      {% call card("h-paths", "fa-folder-tree", "settings.custom_paths", "Custom Paths", "settings.custom_paths_hint", "Give a folder a name and pick it as the download target from the download dialog.", wide=True) %}
+                    <div class="inline-form">
+            <input type="text" id="newPathName" placeholder="Name (e.g. NAS)" />
+            <input type="text" id="newPathValue" placeholder="/mnt/nas/anime" />
+            <button class="btn btn-primary" id="addPathBtn" data-i18n="common.add">Add</button>
           </div>
+          <table class="data-table stacked-table">
+            <thead>
+              <tr>
+                <th data-i18n="settings.name">Name</th>
+                <th data-i18n="settings.path">Path</th>
+                <th data-i18n="settings.default_for">Default for sites</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="customPathsBody"></tbody>
+          </table>
+          <p class="hint" data-i18n="settings.default_for_hint">
+            Tick the sites a path should be the pre-selected download folder for.
+          </p>
+      {% endcall %}
+    </div>
+  </section>
+
+  <section class="sv3-pane" id="pane-notifications" role="tabpanel" aria-labelledby="tab-notifications" tabindex="-1" hidden>
+    <div class="sv3-grid sv3-grid-cols">
+      {% call card("h-webhook", "fa-paper-plane", "settings.webhook", "Webhook", "settings.webhook.hint", "Sends one request when the download queue runs dry and at least one download finished, e.g. to start a Jellyfin or Plex library scan or to post a message to ntfy or Discord. Leave the URL empty to turn it off.") %}
           <div class="control-row">
-            <label class="field field-compact">
-              <span class="field-label" data-i18n="settings.ui_language">Interface Language</span>
-              <select id="uiLanguage">
+            <label class="field">
+              <span class="field-label" data-i18n="settings.webhook.url">URL</span>
+              <input type="text" id="webhookUrl" autocomplete="off" spellcheck="false"
+                placeholder="http://jellyfin:8096/Library/Refresh" />
+            </label>
+            <label class="field">
+              <span class="field-label" data-i18n="settings.webhook.method">Method</span>
+              <select id="webhookMethod">
+                <option value="POST">POST</option>
+                <option value="GET">GET</option>
+                <option value="PUT">PUT</option>
+                <option value="PATCH">PATCH</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="control-row">
+            <label class="field">
+              <span class="field-label" data-i18n="settings.webhook.headers">Headers (optional)</span>
+              <input type="text" id="webhookHeaders" autocomplete="off" spellcheck="false"
+                placeholder='Authorization: MediaBrowser Token="YOUR_API_KEY"' />
+            </label>
+          </div>
+          <p class="hint">
+            <span data-i18n="settings.webhook.headers_hint">Written as "Name: value", several separated by "|".
+              Jellyfin wants its API key (Dashboard, API Keys) exactly like this:</span><br />
+            <span data-i18n="settings.webhook.headers_example">Authorization: MediaBrowser Token="YOUR_API_KEY"</span>
+          </p>
+
+          <div class="control-row">
+            <label class="field">
+              <span class="field-label" data-i18n="settings.webhook.body">Body (optional)</span>
+              <input type="text" id="webhookBody" autocomplete="off" spellcheck="false"
+                placeholder='{"content": "New downloads are ready"}' />
+            </label>
+          </div>
+          <p class="hint" data-i18n="settings.webhook.body_hint">
+            Sent as it is. JSON goes out as application/json, anything else as plain text. Discord refuses a request
+            without one, ntfy shows it as the message.
+          </p>
+          <p class="hint" data-i18n="settings.webhook.secret_hint">
+            Saved to your .env, so it stays after a restart. The headers usually hold a token, so once saved they are
+            never shown again: leave the dots alone to keep them, or type over them to replace them.
+          </p>
+
+          <div class="action-row">
+            <button class="btn btn-primary" id="saveWebhookBtn" data-i18n="common.save">Save</button>
+            <button class="btn btn-secondary" id="testWebhookBtn" data-i18n="settings.webhook.test">
+              Save and send test
+            </button>
+            <span id="webhookStatus" class="status-pill"></span>
+          </div>
+          <p class="hint" id="webhookTestBody" hidden></p>
+      {% endcall %}
+
+      {% call card("h-discord", "fa-brands fa-discord", "settings.discord", "Discord Request Bot", "settings.discord.enable_hint", "Let users request movies and series from Discord. Requests are sent to you for approval.") %}
+        <div class="sv3-toggles">
+          <label class="sv3-toggle">
+            <input type="checkbox" class="sv3-switch" role="switch" id="discordEnabled" />
+            <span class="sv3-toggle-text">
+              <span class="sv3-toggle-title" data-i18n="settings.discord.enable">Enable Discord bot</span>
+              <span class="sv3-toggle-hint" data-i18n="settings.v3.discord_save_hint">Takes effect when you press Save below.</span>
+            </span>
+          </label>
+        </div>
+          <div class="control-row">
+            <label class="field">
+              <span class="field-label" data-i18n="settings.discord.token">Bot Token</span>
+              <input type="password" id="discordToken" autocomplete="new-password" />
+            </label>
+            <label class="field">
+              <span class="field-label" data-i18n="settings.discord.owner">Owner User ID</span>
+              <input type="text" id="discordOwner" placeholder="123456789012345678" />
+            </label>
+          </div>
+
+          <div class="control-row">
+            <label class="field">
+              <span class="field-label" data-i18n="settings.discord.mode">Mode</span>
+              <select id="discordMode">
+                <option value="standard" data-i18n="settings.discord.mode_standard">Standard (approve each request)
+                </option>
+                <option value="advanced" data-i18n="settings.discord.mode_advanced">Advanced (queue immediately)
+                </option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label" data-i18n="settings.discord.language">Bot Language</span>
+              <select id="discordLanguage">
                 <option value="en">English</option>
                 <option value="de">Deutsch</option>
               </select>
             </label>
           </div>
-        </section>
 
-        <section class="card">
-          <h2 data-i18n="settings.appearance">Appearance</h2>
-          <p class="hint" data-i18n="settings.custom_css_hint">
-            Custom CSS applied for everyone on this instance. Write your own rules, or pull in a
-            theme with a single import line. The sign-in screen is never themed.
-          </p>
-          {# The link sits outside the span, since data-i18n overwrites textContent. #}
-          <p class="hint">
-            <span data-i18n="settings.css_themes_hint">Ready made themes live in their own repositories, for
-              example</span>
-            <a href="https://github.com/SiroxCW/aniworld-themes" target="_blank" rel="noopener noreferrer">
-              SiroxCW/aniworld-themes</a>.
-          </p>
-          <textarea id="customCss" class="code-input" rows="14" spellcheck="false" autocomplete="off"
-            autocapitalize="off"
-            placeholder="@import url('https://cdn.jsdelivr.net/gh/user/repo@main/theme.css');"></textarea>
-          <div class="notice css-warning" id="cssWarning" hidden></div>
-          <div class="action-row">
-            <button class="btn btn-primary" id="saveCssBtn" data-i18n="common.save">Save</button>
-            <button class="btn btn-secondary" id="resetCssBtn" data-i18n="settings.css_clear">Clear</button>
-            <span class="hint" id="cssSize"></span>
+          <div class="control-row">
+            <label class="field">
+              <span class="field-label" data-i18n="settings.discord.role">Request Role ID (optional)</span>
+              <input type="text" id="discordRole" />
+            </label>
+            <label class="field">
+              <span class="field-label" data-i18n="settings.discord.guild">Server ID (optional)</span>
+              <input type="text" id="discordGuild" />
+            </label>
           </div>
-          <p class="hint" data-i18n="settings.css_recover">
-            Broke the layout? Open /settings?nocss=1 to load this page without custom CSS.
-          </p>
-          <p class="hint" data-i18n="settings.css_import_hint">
-            An imported theme is fetched by each visitor's browser, so the host it sits on sees
-            their IP and can change the theme at any time. Only import URLs you trust.
-          </p>
 
-          <h3 data-i18n="settings.shader">Background shader</h3>
-          <p class="hint" data-i18n="settings.shader_hint">
-            A GLSL fragment shader painted behind the whole page. Write the body of main() and
-            set fragColor. Available: u_resolution, u_time, and fragColor.
-          </p>
-          <textarea id="customShader" class="code-input code-input-short" rows="10" spellcheck="false"
-            autocomplete="off" autocapitalize="off"
-            placeholder="void main() {&#10;  vec2 uv = gl_FragCoord.xy / u_resolution;&#10;  fragColor = vec4(uv.x, uv.y, abs(sin(u_time)), 1.0);&#10;}"></textarea>
-          <div class="notice css-warning" id="shaderError" hidden></div>
-          <div class="action-row">
-            <button class="btn btn-primary" id="saveShaderBtn" data-i18n="common.save">Save</button>
-            <button class="btn btn-secondary" id="clearShaderBtn" data-i18n="settings.css_clear">Clear</button>
-            <span class="hint" id="shaderStatus"></span>
+          <div class="control-row">
+            <label class="field">
+              <span class="field-label" data-i18n="settings.discord.announce">Announce Channel ID (optional)</span>
+              <input type="text" id="discordAnnounce" />
+            </label>
           </div>
-          <p class="hint" data-i18n="settings.shader_safety">
-            Shaders run on the GPU and cannot reach your files, cookies or network. They are
-            checked in your browser before saving, paused when the tab is hidden, and skipped
-            entirely with /settings?nocss=1.
+          <p class="hint" data-i18n="settings.discord.announce_hint">
+            The requester is always DM'd when a download finishes. With an announce channel set, a "now available"
+            message
+            is posted there too.
           </p>
-        </section>
-      </section>
 
-      {% if auth_enabled %}
-      <section class="settings-pane" id="pane-users" role="tabpanel" aria-labelledby="tab-users" tabindex="-1" hidden>
-        <section class="card">
-          <h2 data-i18n="settings.users">User Management</h2>
+          <div class="action-row">
+            <button class="btn btn-primary" id="saveDiscordBtn" data-i18n="common.save">Save</button>
+            <span id="discordStatus" class="status-pill"></span>
+          </div>
+      {% endcall %}
+    </div>
+  </section>
+
+  <section class="sv3-pane" id="pane-advanced" role="tabpanel" aria-labelledby="tab-advanced" tabindex="-1" hidden>
+    <div class="sv3-grid">
+{% if auth_enabled %}
+      {% call card("h-users", "fa-users", "settings.users", "User Management", wide=True) %}
           {% if not force_sso %}
           <div class="inline-form">
             <input type="text" id="newUsername" placeholder="Username" autocomplete="off" />
@@ -587,17 +683,10 @@
             </thead>
             <tbody id="userTableBody"></tbody>
           </table>
-        </section>
-      </section>
-      {% endif %}
+      {% endcall %}
+{% endif %}
 
-      <section class="settings-pane" id="pane-api" role="tabpanel" aria-labelledby="tab-api" tabindex="-1" hidden>
-        <section class="card">
-          <h2 data-i18n="settings.api_keys">API Keys</h2>
-          <p class="hint" data-i18n="settings.api_keys_hint">
-            Keys let scripts and other tools use the JSON API without logging in. Send the key as an X-API-Key header.
-            A key is only shown once, right after you create it.
-          </p>
+      {% call card("h-api", "fa-key", "settings.api_keys", "API Keys", "settings.api_keys_hint", "Keys let scripts and other tools use the JSON API without logging in. Send the key as an X-API-Key header. A key is only shown once, right after you create it.", wide=True) %}
 
           {% if not auth_enabled %}
           <div class="notice" data-i18n="settings.api_keys_open">
@@ -803,148 +892,10 @@
               want. Add "custom_path_id" to send a download to one of your custom paths.
             </p>
           </details>
-        </section>
-      </section>
+      {% endcall %}
 
-      <section class="settings-pane" id="pane-integrations" role="tabpanel" aria-labelledby="tab-integrations"
-        tabindex="-1" hidden>
-        <section class="card">
-          <h2 data-i18n="settings.discord">Discord Request Bot</h2>
-          <label class="checkbox">
-            <input type="checkbox" id="discordEnabled" />
-            <span data-i18n="settings.discord.enable">Enable Discord bot</span>
-          </label>
-          <p class="hint" data-i18n="settings.discord.enable_hint">
-            Let users request movies and series from Discord. Requests are sent to you for approval.
-          </p>
-
-          <div class="control-row">
-            <label class="field">
-              <span class="field-label" data-i18n="settings.discord.token">Bot Token</span>
-              <input type="password" id="discordToken" autocomplete="new-password" />
-            </label>
-            <label class="field">
-              <span class="field-label" data-i18n="settings.discord.owner">Owner User ID</span>
-              <input type="text" id="discordOwner" placeholder="123456789012345678" />
-            </label>
-          </div>
-
-          <div class="control-row">
-            <label class="field">
-              <span class="field-label" data-i18n="settings.discord.mode">Mode</span>
-              <select id="discordMode">
-                <option value="standard" data-i18n="settings.discord.mode_standard">Standard (approve each request)
-                </option>
-                <option value="advanced" data-i18n="settings.discord.mode_advanced">Advanced (queue immediately)
-                </option>
-              </select>
-            </label>
-            <label class="field">
-              <span class="field-label" data-i18n="settings.discord.language">Bot Language</span>
-              <select id="discordLanguage">
-                <option value="en">English</option>
-                <option value="de">Deutsch</option>
-              </select>
-            </label>
-          </div>
-
-          <div class="control-row">
-            <label class="field">
-              <span class="field-label" data-i18n="settings.discord.role">Request Role ID (optional)</span>
-              <input type="text" id="discordRole" />
-            </label>
-            <label class="field">
-              <span class="field-label" data-i18n="settings.discord.guild">Server ID (optional)</span>
-              <input type="text" id="discordGuild" />
-            </label>
-          </div>
-
-          <div class="control-row">
-            <label class="field">
-              <span class="field-label" data-i18n="settings.discord.announce">Announce Channel ID (optional)</span>
-              <input type="text" id="discordAnnounce" />
-            </label>
-          </div>
-          <p class="hint" data-i18n="settings.discord.announce_hint">
-            The requester is always DM'd when a download finishes. With an announce channel set, a "now available"
-            message
-            is posted there too.
-          </p>
-
-          <div class="action-row">
-            <button class="btn btn-primary" id="saveDiscordBtn" data-i18n="common.save">Save</button>
-            <span id="discordStatus" class="status-pill"></span>
-          </div>
-        </section>
-
-        <section class="card">
-          <h2 data-i18n="settings.webhook">Webhook</h2>
-          <p class="hint" data-i18n="settings.webhook.hint">
-            Sends one request when the download queue runs dry and at least one download finished, e.g. to start a
-            Jellyfin or Plex library scan or to post a message to ntfy or Discord. Leave the URL empty to turn it off.
-          </p>
-
-          <div class="control-row">
-            <label class="field">
-              <span class="field-label" data-i18n="settings.webhook.url">URL</span>
-              <input type="text" id="webhookUrl" autocomplete="off" spellcheck="false"
-                placeholder="http://jellyfin:8096/Library/Refresh" />
-            </label>
-            <label class="field">
-              <span class="field-label" data-i18n="settings.webhook.method">Method</span>
-              <select id="webhookMethod">
-                <option value="POST">POST</option>
-                <option value="GET">GET</option>
-                <option value="PUT">PUT</option>
-                <option value="PATCH">PATCH</option>
-              </select>
-            </label>
-          </div>
-
-          <div class="control-row">
-            <label class="field">
-              <span class="field-label" data-i18n="settings.webhook.headers">Headers (optional)</span>
-              <input type="text" id="webhookHeaders" autocomplete="off" spellcheck="false"
-                placeholder='Authorization: MediaBrowser Token="YOUR_API_KEY"' />
-            </label>
-          </div>
-          <p class="hint">
-            <span data-i18n="settings.webhook.headers_hint">Written as "Name: value", several separated by "|".
-              Jellyfin wants its API key (Dashboard, API Keys) exactly like this:</span><br />
-            <span data-i18n="settings.webhook.headers_example">Authorization: MediaBrowser Token="YOUR_API_KEY"</span>
-          </p>
-
-          <div class="control-row">
-            <label class="field">
-              <span class="field-label" data-i18n="settings.webhook.body">Body (optional)</span>
-              <input type="text" id="webhookBody" autocomplete="off" spellcheck="false"
-                placeholder='{"content": "New downloads are ready"}' />
-            </label>
-          </div>
-          <p class="hint" data-i18n="settings.webhook.body_hint">
-            Sent as it is. JSON goes out as application/json, anything else as plain text. Discord refuses a request
-            without one, ntfy shows it as the message.
-          </p>
-          <p class="hint" data-i18n="settings.webhook.secret_hint">
-            Saved to your .env, so it stays after a restart. The headers usually hold a token, so once saved they are
-            never shown again: leave the dots alone to keep them, or type over them to replace them.
-          </p>
-
-          <div class="action-row">
-            <button class="btn btn-primary" id="saveWebhookBtn" data-i18n="common.save">Save</button>
-            <button class="btn btn-secondary" id="testWebhookBtn" data-i18n="settings.webhook.test">
-              Save and send test
-            </button>
-            <span id="webhookStatus" class="status-pill"></span>
-          </div>
-          <p class="hint" id="webhookTestBody" hidden></p>
-        </section>
-      </section>
-
-      <section class="settings-pane" id="pane-administration" role="tabpanel" aria-labelledby="tab-administration"
-        tabindex="-1" hidden>
-        <section class="card">
-          <h2 data-i18n="settings.export">Export settings</h2>
+      <div class="sv3-grid sv3-grid-cols sv3-card-wide">
+        {% call card("h-export", "fa-file-export", "settings.export", "Export settings") %}
           <p class="hint" data-i18n="settings.export_hint">
             Most settings live in memory and go back to their defaults when AniWorld Downloader restarts.
             This hands you a .env file holding what the instance is running right now, ready to save at the
@@ -954,19 +905,15 @@
             Passwords and tokens are left out on purpose: the Discord bot token, the webhook URL and headers,
             the OIDC client secret and any admin password stay where they are.
           </p>
-          <div class="action-row">
+          <div class="sv3-actions">
             <a class="btn btn-primary" href="{{ url_for('api.export_env') }}">
               <i class="fa-solid fa-file-export" aria-hidden="true"></i>
               <span data-i18n="settings.export_button">Download .env</span>
             </a>
           </div>
-        </section>
+        {% endcall %}
 
-        <section class="card">
-          <h2 data-i18n="settings.ip">IP Check</h2>
-          <p class="hint" data-i18n="settings.ip_hint">
-            Check this after connecting or disconnecting a VPN to confirm the outbound IP is what you expect.
-          </p>
+        {% call card("h-ip", "fa-network-wired", "settings.ip", "IP Check", "settings.ip_hint", "Check this after connecting or disconnecting a VPN to confirm the outbound IP is what you expect.") %}
           <div class="ip-card">
             <div>
               <div class="ip-label" data-i18n="settings.public_ip">Current public IP</div>
@@ -975,12 +922,60 @@
                 Nothing is requested until you press reveal.
               </div>
             </div>
-            <button class="btn btn-secondary" id="revealIpBtn" data-i18n="settings.reveal">Reveal</button>
+            <button class="btn btn-secondary" id="revealIpBtn" type="button" data-i18n="settings.reveal">Reveal</button>
           </div>
-        </section>
-      </section>
+        {% endcall %}
+      </div>
+
+      {% call card("h-appearance", "fa-palette", "settings.appearance", "Appearance", "settings.custom_css_hint", "Custom CSS applied for everyone on this instance. Write your own rules, or pull in a theme with a single import line. The sign-in screen is never themed.", wide=True) %}
+          {# The link sits outside the span, since data-i18n overwrites textContent. #}
+          <p class="hint">
+            <span data-i18n="settings.css_themes_hint">Ready made themes live in their own repositories, for
+              example</span>
+            <a href="https://github.com/SiroxCW/aniworld-themes" target="_blank" rel="noopener noreferrer">
+              SiroxCW/aniworld-themes</a>.
+          </p>
+          <textarea id="customCss" class="code-input" rows="14" spellcheck="false" autocomplete="off"
+            autocapitalize="off"
+            placeholder="@import url('https://cdn.jsdelivr.net/gh/user/repo@main/theme.css');"></textarea>
+          <div class="notice css-warning" id="cssWarning" hidden></div>
+          <div class="action-row">
+            <button class="btn btn-primary" id="saveCssBtn" data-i18n="common.save">Save</button>
+            <button class="btn btn-secondary" id="resetCssBtn" data-i18n="settings.css_clear">Clear</button>
+            <span class="hint" id="cssSize"></span>
+          </div>
+          <p class="hint" data-i18n="settings.css_recover">
+            Broke the layout? Open /settings?nocss=1 to load this page without custom CSS.
+          </p>
+          <p class="hint" data-i18n="settings.css_import_hint">
+            An imported theme is fetched by each visitor's browser, so the host it sits on sees
+            their IP and can change the theme at any time. Only import URLs you trust.
+          </p>
+
+          <h3 data-i18n="settings.shader">Background shader</h3>
+          <p class="hint" data-i18n="settings.shader_hint">
+            A GLSL fragment shader painted behind the whole page. Write the body of main() and
+            set fragColor. Available: u_resolution, u_time, and fragColor.
+          </p>
+          <textarea id="customShader" class="code-input code-input-short" rows="10" spellcheck="false"
+            autocomplete="off" autocapitalize="off"
+            placeholder="void main() {&#10;  vec2 uv = gl_FragCoord.xy / u_resolution;&#10;  fragColor = vec4(uv.x, uv.y, abs(sin(u_time)), 1.0);&#10;}"></textarea>
+          <div class="notice css-warning" id="shaderError" hidden></div>
+          <div class="action-row">
+            <button class="btn btn-primary" id="saveShaderBtn" data-i18n="common.save">Save</button>
+            <button class="btn btn-secondary" id="clearShaderBtn" data-i18n="settings.css_clear">Clear</button>
+            <span class="hint" id="shaderStatus"></span>
+          </div>
+          <p class="hint" data-i18n="settings.shader_safety">
+            Shaders run on the GPU and cannot reach your files, cookies or network. They are
+            checked in your browser before saving, paused when the tab is hidden, and skipped
+            entirely with /settings?nocss=1.
+          </p>
+      {% endcall %}
+
     </div>
-  </div>
+  </section>
+
 </div>
 {% endblock %}
 

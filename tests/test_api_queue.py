@@ -319,6 +319,28 @@ def test_clicking_without_a_session_is_a_404(client, queue_item):
     assert response.status_code == 404
 
 
+def test_skipping_without_a_session_is_a_404(client, queue_item):
+    response = client.post(f"/api/captcha/{queue_item()}/skip")
+    assert response.status_code == 404
+
+
+def test_skipping_tells_the_waiting_session_to_give_up(client, queue_item):
+    from aniworld.playwright import captcha
+
+    queue_id = queue_item()
+    session = captcha.CaptchaSession()
+    with captcha._active_sessions_lock:
+        captcha._active_sessions[queue_id] = session
+    try:
+        response = client.post(f"/api/captcha/{queue_id}/skip")
+        assert response.status_code == 200
+        assert response.get_json() == {"ok": True}
+        assert session.abandoned
+    finally:
+        with captcha._active_sessions_lock:
+            captcha._active_sessions.pop(queue_id, None)
+
+
 def test_a_click_needs_coordinates(client, queue_item):
     response = client.post(f"/api/captcha/{queue_item()}/click", json={"x": 1})
     assert response.status_code == 400

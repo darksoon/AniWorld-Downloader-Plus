@@ -1,4 +1,4 @@
-"""Homelab: writes from other websites are refused, the own UI works."""
+"""Writes from other websites are refused, the own UI works."""
 
 
 def test_same_origin_write_passes(client):

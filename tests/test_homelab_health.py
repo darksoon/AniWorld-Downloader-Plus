@@ -1,4 +1,4 @@
-"""Homelab: disk guard before downloads and the /api/health answer."""
+"""Disk guard before downloads and the /api/health answer."""
 
 from collections import namedtuple
 

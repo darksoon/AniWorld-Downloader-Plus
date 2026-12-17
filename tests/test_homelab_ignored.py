@@ -1,4 +1,4 @@
-"""Homelab: ignored episodes leave the missing list and are never queued."""
+"""Ignored episodes leave the missing list and are never queued."""
 
 from aniworld.web import ignored_episodes
 

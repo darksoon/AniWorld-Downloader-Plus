@@ -1,4 +1,4 @@
-"""Homelab: parked captcha episodes, queue everything missing, repair broken files."""
+"""Parked captcha episodes, queue everything missing, repair broken files."""
 
 import json
 import os

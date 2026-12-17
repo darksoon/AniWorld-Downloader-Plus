@@ -1,4 +1,4 @@
-"""Homelab: episode titles for the series page, cached on disk per series."""
+"""Episode titles for the series page, cached on disk per series."""
 
 import json
 import time

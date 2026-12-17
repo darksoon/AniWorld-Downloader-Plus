@@ -1,4 +1,4 @@
-"""Homelab: the bell in the app bar and its /api/notifications feed."""
+"""The bell in the app bar and its /api/notifications feed."""
 
 import json
 
@@ -318,3 +318,107 @@ def test_a_plain_user_gets_no_admin_links(auth_client):
     assert 'data-account-name="bob"' in html
     assert "/settings#api" not in html
     assert "/logout" in html
+
+
+# ---------------------------------------------------------------------------
+# /api/storage (sidebar widget)
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def fresh_storage(monkeypatch):
+    monkeypatch.setitem(api_notifications._storage_cache, "at", 0.0)
+
+
+def test_storage_reports_used_and_total_of_the_download_target(
+    client, fresh_storage, monkeypatch, tmp_path
+):
+    from collections import namedtuple
+
+    from aniworld.web import paths
+
+    usage = namedtuple("usage", "total used free")
+    seen = []
+
+    def fake_usage(path):
+        seen.append(path)
+        return usage(500 * 1024**3, 0, 75 * 1024**3)
+
+    monkeypatch.setattr(paths, "default_download_path", lambda: tmp_path / "new")
+    monkeypatch.setattr(api_notifications.shutil, "disk_usage", fake_usage)
+    body = client.get("/api/storage").get_json()
+    assert body["storage"] == {
+        "total_bytes": 500 * 1024**3,
+        "used_bytes": 425 * 1024**3,
+        "free_bytes": 75 * 1024**3,
+        "percent": 85.0,
+        "low": False,
+    }
+    # a target that does not exist yet is measured at its nearest parent
+    assert seen == [tmp_path]
+    assert "path" not in body["storage"]
+
+
+def test_storage_flags_low_space_with_the_min_free_setting(
+    client, fresh_storage, monkeypatch, tmp_path
+):
+    from collections import namedtuple
+
+    from aniworld.web import paths
+
+    usage = namedtuple("usage", "total used free")
+    monkeypatch.setattr(paths, "default_download_path", lambda: tmp_path)
+    monkeypatch.setattr(
+        api_notifications.shutil,
+        "disk_usage",
+        lambda path: usage(500 * 1024**3, 0, 20 * 1024**3),
+    )
+    monkeypatch.setenv("ANIWORLD_MIN_FREE_GB", "50")
+    assert client.get("/api/storage").get_json()["storage"]["low"] is True
+    api_notifications._storage_cache["at"] = 0.0
+    monkeypatch.setenv("ANIWORLD_MIN_FREE_GB", "10")
+    assert client.get("/api/storage").get_json()["storage"]["low"] is False
+    # 0 switches the guard off, so nothing is ever "low"
+    api_notifications._storage_cache["at"] = 0.0
+    monkeypatch.setenv("ANIWORLD_MIN_FREE_GB", "0")
+    assert client.get("/api/storage").get_json()["storage"]["low"] is False
+
+
+def test_storage_cache_follows_a_new_download_path(
+    client, fresh_storage, monkeypatch, tmp_path
+):
+    from collections import namedtuple
+
+    from aniworld.web import paths
+
+    usage = namedtuple("usage", "total used free")
+    first, second = tmp_path / "a", tmp_path / "b"
+    first.mkdir()
+    second.mkdir()
+    sizes = {str(first): 100 * 1024**3, str(second): 900 * 1024**3}
+    monkeypatch.setattr(
+        api_notifications.shutil,
+        "disk_usage",
+        lambda path: usage(sizes[str(path)], 0, 10 * 1024**3),
+    )
+    target = {"path": first}
+    monkeypatch.setattr(paths, "default_download_path", lambda: target["path"])
+    body = client.get("/api/storage").get_json()
+    assert body["storage"]["total_bytes"] == 100 * 1024**3
+    # a saved new path must not wait for the cache to run out
+    target["path"] = second
+    body = client.get("/api/storage").get_json()
+    assert body["storage"]["total_bytes"] == 900 * 1024**3
+
+
+def test_storage_is_none_when_the_disk_cannot_be_read(
+    client, fresh_storage, monkeypatch
+):
+    def broken(path):
+        raise OSError("stale file handle")
+
+    monkeypatch.setattr(api_notifications.shutil, "disk_usage", broken)
+    assert client.get("/api/storage").get_json() == {"storage": None}
+
+
+def test_storage_needs_a_login_when_auth_is_on(auth_client):
+    response = auth_client.get("/api/storage")
+    assert response.status_code in (401, 302)

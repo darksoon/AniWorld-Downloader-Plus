@@ -1,4 +1,4 @@
-"""Homelab: download history, statistics, AutoSync preview and the bell."""
+"""Download history, statistics, AutoSync preview and the bell."""
 
 import json
 import time
