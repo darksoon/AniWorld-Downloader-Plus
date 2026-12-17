@@ -54,6 +54,8 @@ window.addTranslations("de", {
   "series.reason_missing": "Nicht in der Bibliothek",
   "series.reason_unreleased": "Gelistet, noch nicht erschienen",
   "series.reason_waiting": "Noch nicht auf {lang} da",
+  "series.copy_lang": "Deine Kopie",
+  "series.col_languages": "Online auf",
   "series.recheck": "Bibliothek prüfen",
   "series.recheck_hint": "Prüft die ganze Bibliothek auf Vollständigkeit und zeigt danach diesen Titel neu an.",
   "series.redownload": "Neu laden",

@@ -1178,3 +1178,45 @@
     padding: 6px 8px;
   }
 }
+
+/* Language flags: the copy on disk in the season header, per episode in the table */
+.sv-copy-lang {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.sv-copy-lang .lang-badges {
+  margin: 0;
+}
+
+.sv-col-lang .lang-badges {
+  margin: 0;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  max-width: 9.5rem;
+}
+
+.sv-col-lang .lang-badge {
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  /* on the phone the episode number, status and flags say enough */
+  .sv-table .sv-col-title,
+  .sv-reason-sub {
+    display: none;
+  }
+}
+
+/* the reason sits under the status chip (the flags say the rest) */
+.sv-reason-sub {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  white-space: normal;
+}
