@@ -15,6 +15,22 @@ having the loop grind on through the rest of the season.
 from ...config import logger
 
 
+class EpisodesFailed(Exception):
+    """Some episodes of a season/series/URL failed; they were already reported.
+
+    Raised instead of a generic RuntimeError so callers can exit with status 1
+    without a traceback and without printing the same summary a second time.
+    """
+
+    def __init__(self, failures, total=None):
+        self.failures = list(failures or [])
+        self.total = total
+        message = f"{len(self.failures)} episode(s) failed"
+        if total:
+            message += f" (of {total})"
+        super().__init__(message)
+
+
 def _label(episode):
     """Something short and recognisable to print when an episode fails."""
     season = getattr(episode, "season", None)
@@ -58,6 +74,9 @@ def run_batch(items, action, run, label):
     for item in items:
         try:
             run(item)
+        except EpisodesFailed as exc:
+            # The episodes were logged and summarised where they failed.
+            failures.append((label(item), exc))
         except Exception as exc:
             # KeyboardInterrupt is not an Exception, so Ctrl+C still gets out
             # of here untouched and stops the whole run.
@@ -69,7 +88,13 @@ def run_batch(items, action, run, label):
             logger.debug("%s traceback", name, exc_info=True)
             failures.append((name, exc))
 
-    report(len(items), failures, action)
+    # A single item that only failed inside (a season whose episodes already
+    # printed their own summary) needs no second summary around it.
+    already_reported = len(items) == 1 and all(
+        isinstance(exc, EpisodesFailed) for _label_, exc in failures
+    )
+    if not already_reported:
+        report(len(items), failures, action)
     return failures
 
 
@@ -77,7 +102,12 @@ def report(total, failures, action="download"):
     """Print what happened, but only when there is something worth saying."""
     if not failures:
         return
+    from ...console_messages import result
+
     done = total - len(failures)
-    print(f"\n{action.capitalize()}ed {done} of {total}. {len(failures)} failed:")
-    for label, exc in failures:
-        print(f"  {label}: {exc}")
+    verb = {"download": "Downloaded", "watch": "Watched", "syncplay": "Played"}.get(
+        str(action).lower(), f"{str(action).capitalize()}ed"
+    )
+    lines = [f"\n{verb} {done} of {total}. {len(failures)} failed:"]
+    lines.extend(f"  {label}: {exc}" for label, exc in failures)
+    result("\n".join(lines))

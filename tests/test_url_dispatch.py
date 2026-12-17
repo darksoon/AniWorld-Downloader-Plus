@@ -141,7 +141,8 @@ def test_cli_dispatch_uses_normalized_urls(
     assert all(call.args == (expected,) for call in lookup.call_args_list)
     if mode == "interactive" and kind == "series":
         assert result == 130
-        show_menu.assert_called_once_with(url=expected)
+        show_menu.assert_called_once()
+        assert show_menu.call_args.kwargs["url"] == expected
     else:
         assert result == 0
         factory = getattr(sto_provider, kind)

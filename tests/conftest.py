@@ -123,6 +123,23 @@ def fresh_autosync_anchor(monkeypatch):
     monkeypatch.setattr(autosync, "_anchored_at", None)
 
 
+@pytest.fixture(autouse=True)
+def cli_terminal(monkeypatch):
+    """CLI runs behave as if started in a terminal, with default verbosity.
+
+    pytest's stdin is never a TTY, and entry refuses interactive search and
+    menus without one. Tests of that refusal patch is_interactive back.
+    """
+    from aniworld import console_messages, entry, logger
+
+    monkeypatch.setattr(entry, "is_interactive", lambda: True)
+    console_messages.set_verbosity()
+    yield
+    console_messages.set_verbosity()
+    logger.configure_console()
+    logger.use_log_file(logger.LOG_FILE_NAME)
+
+
 @pytest.fixture
 def downloads(clean_env):
     """The default download root for this test."""
