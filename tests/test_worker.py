@@ -11,6 +11,9 @@ import pytest
 
 from aniworld.web import db, worker
 
+# conftest stubs ensure_started for every test; keep the real one for its test
+REAL_ENSURE_STARTED = worker.ensure_started
+
 
 class FakeEpisode:
     """Stands in for a real episode. Records what it was asked to download."""
@@ -700,3 +703,30 @@ def test_removing_or_cancelling_settles_repairs(
         response = client.post(f"/api/queue/{queue_id}/force-cancel")
     assert response.status_code == 200, response.get_json()
     assert calls == [1]
+
+
+def test_a_failed_start_can_be_tried_again(monkeypatch):
+    started = []
+    monkeypatch.setattr(worker, "_started", False)
+
+    def broken():
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(db, "reset_stale_running", broken)
+    with pytest.raises(RuntimeError):
+        REAL_ENSURE_STARTED()
+    assert worker._started is False
+
+    class FakeThread:
+        def __init__(self, target, name, daemon):
+            started.append(name)
+
+        def start(self):
+            pass
+
+    monkeypatch.setattr(db, "reset_stale_running", lambda: None)
+    monkeypatch.setattr(worker.threading, "Thread", FakeThread)
+    REAL_ENSURE_STARTED()
+    REAL_ENSURE_STARTED()
+    assert started == ["aniworld-queue"]
+    assert worker._started is True

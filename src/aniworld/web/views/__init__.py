@@ -40,6 +40,7 @@ ADMIN_ENDPOINTS = {
     "api.delete_library_item",
     "api.library_check",
     "api.library_check_status",
+    "api.library_check_ignore",
     "api.library_cache_clear",
     "api.library_match",
     "api.library_match_clear",

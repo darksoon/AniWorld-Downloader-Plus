@@ -14,6 +14,7 @@ next download simply finds out again.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import threading
@@ -57,12 +58,18 @@ def _load() -> dict:
     if not isinstance(data, dict):
         data = {}
     window = data.get("window") or ""
+    try:
+        override_until = float(data.get("override_until") or 0)
+    except (TypeError, ValueError, OverflowError):
+        override_until = 0.0  # a hand-edited or damaged file must not stop the queue
+    if not math.isfinite(override_until):
+        override_until = 0.0
     return {
         "paused": bool(data.get("paused")),
         "window": window
         if isinstance(window, str) and _WINDOW_RE.match(window)
         else "",
-        "override_until": float(data.get("override_until") or 0),
+        "override_until": override_until,
     }
 
 

@@ -130,3 +130,13 @@ def test_429_counts_as_an_http_status(text):
 )
 def test_429_inside_a_title_or_url_is_not_throttling(text):
     assert not queue_pause.is_throttle_error(text)
+
+
+@pytest.mark.parametrize("value", ["soon", [], {"a": 1}, "nan"])
+def test_a_broken_override_in_the_file_is_ignored(tmp_path, value):
+    import json
+
+    (tmp_path / "pause.json").write_text(
+        json.dumps({"paused": False, "window": "", "override_until": value})
+    )
+    assert queue_pause.state()["blocked"] is None

@@ -40,9 +40,11 @@ def ensure_started():
     with _start_lock:
         if _started:
             return
+        # only marked started once it worked: a failing database at startup
+        # must not leave the process without a worker for good
+        db.reset_stale_running()
+        threading.Thread(target=_run, name="aniworld-queue", daemon=True).start()
         _started = True
-    db.reset_stale_running()
-    threading.Thread(target=_run, name="aniworld-queue", daemon=True).start()
 
 
 def _claim_next():
