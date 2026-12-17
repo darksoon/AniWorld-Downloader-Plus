@@ -361,6 +361,43 @@ def _system_events():
 
 
 # ---------------------------------------------------------------------------
+# Saved site logins that stopped working
+# ---------------------------------------------------------------------------
+_LOGIN_WINDOW = 86400  # a fallback older than a day is no longer news
+
+
+def _login_events(now=None):
+    """A saved login (remember token) that no longer gives hosters.
+
+    Downloads still work through the normal route, so nothing fails and this
+    would go unnoticed. The id carries the day, so the bell shows it as new
+    at most once a day while it keeps happening.
+    """
+    from ...models.common.http import PLAYER_ACCOUNT_SETTINGS, saved_login_fallbacks
+
+    now = time.time() if now is None else now
+    events = []
+    for host, entry in sorted(saved_login_fallbacks().items()):
+        last = entry.get("last") or 0
+        if now - last > _LOGIN_WINDOW:
+            continue
+        day = datetime.fromtimestamp(last, UTC).strftime("%Y-%m-%d")
+        setting = PLAYER_ACCOUNT_SETTINGS.get(host, "")
+        events.append(
+            _event(
+                f"login:{host}:{day}",
+                "login",
+                f"The saved login for {host} no longer gives hosters. "
+                f"Renew the token ({setting}).",
+                time_=_iso(last),
+                link="/settings",
+                params={"host": host, "setting": setting, "count": entry["count"]},
+            )
+        )
+    return events
+
+
+# ---------------------------------------------------------------------------
 # Library check
 # ---------------------------------------------------------------------------
 def _library_events():
@@ -431,6 +468,7 @@ def build(limit=DEFAULT_LIMIT, admin=True):
     if admin:
         # the library report is an admin page; plain users do not see it
         events += _library_events()
+        events += _login_events()
 
     seen = set()
     unique = []

@@ -65,7 +65,8 @@ def test_run_now_overrides_window_until_it_opens(monkeypatch):
 
 
 def test_throttle_detection_and_backoff():
-    assert queue_pause.is_throttle_error(
+    # the saved-login fallback is reported in the bell, it is not throttling
+    assert not queue_pause.is_throttle_error(
         "VOE: serienstream.to did not return a hoster for the saved login."
     )
     assert queue_pause.is_throttle_error("HTTP 429 Too Many Requests")
@@ -102,3 +103,30 @@ def test_worker_does_not_claim_while_paused(client, monkeypatch):
     with pytest.raises(SystemExit):
         worker._run()
     assert calls == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "HTTP 429",
+        "Server answered status 429",
+        "status_code=429",
+        "429 Client Error: Too Many Requests for url: https://x",
+        "HTTP/1.1 429",
+        "error 429 from hoster",
+    ],
+)
+def test_429_counts_as_an_http_status(text):
+    assert queue_pause.is_throttle_error(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Failed for https://s.to/serie/x/staffel-1/episode-429",
+        "File one-piece-s01e429.mkv not found",
+        "id 14290 failed",
+    ],
+)
+def test_429_inside_a_title_or_url_is_not_throttling(text):
+    assert not queue_pause.is_throttle_error(text)

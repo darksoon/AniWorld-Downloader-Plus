@@ -47,6 +47,8 @@ window.addTranslations("de", {
   "shell.notif.t_disk_low": "Wenig Speicherplatz",
   "shell.notif.t_disk_gone": "Speicher nicht erreichbar",
   "shell.notif.t_worker": "Download-Dienst gestoppt",
+  "shell.notif.t_login": "Gespeicherter Login wirkt nicht mehr",
+  "shell.notif.login": "Der gespeicherte Login für {host} liefert keine Hoster mehr. Token erneuern ({setting}).",
   "shell.notif.t_problem": "Problem",
   "shell.notif.t_library_missing": "Bibliotheksprüfung: {n} Titel unvollständig",
   "shell.notif.t_library_missing_one": "Bibliotheksprüfung: 1 Titel unvollständig",

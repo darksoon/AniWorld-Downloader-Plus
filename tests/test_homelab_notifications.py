@@ -422,3 +422,52 @@ def test_storage_is_none_when_the_disk_cannot_be_read(
 def test_storage_needs_a_login_when_auth_is_on(auth_client):
     response = auth_client.get("/api/storage")
     assert response.status_code in (401, 302)
+
+
+def test_a_saved_login_without_hosters_is_reported_once_a_day(client, monkeypatch):
+    from aniworld.models.common import http
+
+    monkeypatch.setattr(http, "_saved_login_fallbacks", {})
+    assert not [e for e in _events(client) if e["kind"] == "login"]
+
+    http._record_saved_login_fallback("serienstream.to")
+    http._record_saved_login_fallback("serienstream.to")
+    events = [e for e in _events(client) if e["kind"] == "login"]
+    assert len(events) == 1
+    event = events[0]
+    assert event["id"].startswith("login:serienstream.to:")
+    assert event["params"]["setting"] == "ANIWORLD_SERIENSTREAM_REMEMBER_TOKEN"
+    assert event["params"]["count"] == 2
+    assert "Renew the token" in event["text"]
+
+
+def test_an_old_saved_login_fallback_is_no_longer_news(monkeypatch):
+    from aniworld.models.common import http
+
+    monkeypatch.setattr(
+        http,
+        "_saved_login_fallbacks",
+        {"aniworld.to": {"count": 1, "first": 1000.0, "last": 1000.0}},
+    )
+    assert api_notifications._login_events(now=1000.0 + 3600)
+    assert not api_notifications._login_events(now=1000.0 + 2 * 86400)
+
+
+def test_the_saved_login_fallback_is_recorded(monkeypatch):
+    from unittest.mock import MagicMock
+
+    from aniworld.models.common import http
+
+    monkeypatch.setattr(http, "_saved_login_fallbacks", {})
+    monkeypatch.setenv("ANIWORLD_SERIENSTREAM_REMEMBER_TOKEN", "tok")
+    response = MagicMock(status_code=200, is_redirect=False, headers={})
+    session = MagicMock()
+    session.__enter__.return_value.get.return_value = response
+    monkeypatch.setattr(http, "new_http_session", lambda headers: session)
+    with pytest.raises(http.CaptchaRequired):
+        http.get_saved_login_player(
+            "https://serienstream.to/r?t=1",
+            host="serienstream.to",
+            site_hosts=("serienstream.to",),
+        )
+    assert http.saved_login_fallbacks()["serienstream.to"]["count"] == 1

@@ -27,7 +27,8 @@
     disk: "fa-database",
     problem: "fa-circle-exclamation",
     library: "fa-list-check",
-    library_missing: "fa-list-check"
+    library_missing: "fa-list-check",
+    login: "fa-key"
   };
   var TONES = {
     done: "ok",
@@ -38,6 +39,7 @@
     throttle: "warn",
     disk: "bad",
     problem: "bad",
+    login: "warn",
     library: "info",
     library_missing: "info"
   };
@@ -234,6 +236,8 @@
           : t("shell.notif.t_library_missing", "Library check: {n} titles incomplete", { n: p.titles });
       case "library":
         return t("shell.notif.t_library", "Library check complete");
+      case "login":
+        return t("shell.notif.t_login", "Saved login no longer works");
       default:
         return t("shell.notif.title", "Notifications");
     }
@@ -282,6 +286,12 @@
         });
       case "library":
         return t("shell.notif.library_ok_text", "All {n} titles are complete.", { n: p.checked });
+      case "login":
+        return t(
+          "shell.notif.login",
+          "The saved login for {host} no longer gives hosters. Renew the token ({setting}).",
+          { host: p.host, setting: p.setting }
+        );
       default:
         return ev.text;
     }

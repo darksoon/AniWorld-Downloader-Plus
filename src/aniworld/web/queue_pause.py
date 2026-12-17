@@ -30,10 +30,14 @@ _WINDOW_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$"
 # What a throttled site answers. Captcha timeouts and dropped connections are
 # not in here on purpose: waiting does not help with those.
 _THROTTLE_MARKS = (
-    "did not return a hoster for the saved login",
     "too many requests",
     "rate limit",
-    "429",
+)
+# 429 only as an HTTP status, never as part of a title or URL ("episode-429")
+_THROTTLE_STATUS_RE = re.compile(
+    r"(?:\bhttp(?:/[\d.]+)?|\bstatus(?:[ _]code)?|\berror(?: code)?)[\s:=]*429\b"
+    r"|\b429 (?:client error|too many)",
+    re.IGNORECASE,
 )
 THROTTLE_STREAK = 2  # this many throttled episodes in a row trigger a pause
 THROTTLE_STEPS = (300, 600, 1200)  # seconds, one step further per pause in an item
@@ -92,7 +96,9 @@ def _window_state(window: str, now: datetime):
 
 def is_throttle_error(text) -> bool:
     low = str(text or "").lower()
-    return any(mark in low for mark in _THROTTLE_MARKS)
+    return any(mark in low for mark in _THROTTLE_MARKS) or bool(
+        _THROTTLE_STATUS_RE.search(low)
+    )
 
 
 def throttle(step: int, site: str = "") -> float:

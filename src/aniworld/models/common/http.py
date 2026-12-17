@@ -8,6 +8,8 @@ page.
 
 import os
 import re
+import threading
+import time
 from urllib.parse import urljoin, urlsplit
 
 try:
@@ -28,6 +30,29 @@ PLAYER_ACCOUNT_SETTINGS = {
     "aniworld.to": "ANIWORLD_ANIWORLD_REMEMBER_TOKEN",
     "serienstream.to": "ANIWORLD_SERIENSTREAM_REMEMBER_TOKEN",
 }
+
+
+# host -> {"count", "first", "last"} (epoch seconds) of saved logins that no
+# longer led to a hoster. The download falls back to the normal route, so
+# nothing fails; the web UI reads this to tell the user to renew the token.
+_saved_login_fallbacks = {}
+_saved_login_lock = threading.Lock()
+
+
+def _record_saved_login_fallback(host):
+    now = time.time()
+    with _saved_login_lock:
+        entry = _saved_login_fallbacks.setdefault(
+            host, {"count": 0, "first": now, "last": now}
+        )
+        entry["count"] += 1
+        entry["last"] = now
+
+
+def saved_login_fallbacks():
+    """A copy of the saved-login fallbacks seen since the process started."""
+    with _saved_login_lock:
+        return {host: dict(entry) for host, entry in _saved_login_fallbacks.items()}
 
 
 class CaptchaRequired(RuntimeError):
@@ -109,6 +134,7 @@ def get_saved_login_player(redirect_url, *, host, site_hosts, hoster_timeout=15)
             else:
                 response.raise_for_status()
             return response
+    _record_saved_login_fallback(host)
     raise CaptchaRequired(
         f"{host} did not return a hoster for the saved login. "
         f"Sign in again and update {setting}."
