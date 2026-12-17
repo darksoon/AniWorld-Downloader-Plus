@@ -1,6 +1,7 @@
 """Offline regression checks for site parsing, search and CLI dispatch."""
 
 import json
+import sys
 import threading
 from pathlib import Path
 from types import SimpleNamespace
@@ -387,13 +388,7 @@ def test_haven_search_filters_and_paginates(monkeypatch):
 )
 @pytest.mark.parametrize("no_menu", [False, True])
 def test_cli_download_dispatch(monkeypatch, url, cls, no_menu):
-    monkeypatch.setattr(
-        entry,
-        "parse_args",
-        lambda: SimpleNamespace(
-            url=[url], action=None, web_ui=False, episode_file=None
-        ),
-    )
+    monkeypatch.setattr(sys, "argv", ["aniworld", url])
     monkeypatch.setattr(entry, "set_terminal_title", lambda: None)
     monkeypatch.setenv("ANIWORLD_NO_MENU", "1" if no_menu else "0")
     calls = []

@@ -10,35 +10,24 @@ from urllib.parse import quote, quote_plus, unquote, urljoin
 
 import niquests
 
+from . import console_messages as msg
+from .ascii import display_ascii_art
 from .common.search import (
     limit_reached,
     limit_results,
     optional_filters,
     validate_limit,
 )
-
-try:
-    from .ascii import display_ascii_art
-    from .config import (
-        ANIWORLD_EPISODE_PATTERN,
-        ANIWORLD_SERIES_PATTERN,
-        DEFAULT_USER_AGENT,
-        GLOBAL_SESSION,
-        logger,
-        normalize_aniworld_url,
-    )
-    from .models.aniworld_to.markup import attributes, class_content, text
-except ImportError:
-    from aniworld.ascii import display_ascii_art
-    from aniworld.config import (
-        ANIWORLD_EPISODE_PATTERN,
-        ANIWORLD_SERIES_PATTERN,
-        DEFAULT_USER_AGENT,
-        GLOBAL_SESSION,
-        logger,
-        normalize_aniworld_url,
-    )
-    from aniworld.models.aniworld_to.markup import attributes, class_content, text
+from .config import (
+    ANIWORLD_EPISODE_PATTERN,
+    ANIWORLD_SERIES_PATTERN,
+    DEFAULT_USER_AGENT,
+    GLOBAL_SESSION,
+    logger,
+    normalize_aniworld_url,
+)
+from .errors import OperationCancelled
+from .models.aniworld_to.markup import attributes, class_content, text
 
 SEARCH_URL = "https://aniworld.to/suche"
 RANDOM_URL = "https://aniworld.to/random"
@@ -781,21 +770,34 @@ def fetch_popular_series():
     )
 
 
+MENU_HINT = "Up/Down: select   Enter: open   q/Esc: cancel"
+
+
 def _curses_menu(stdscr, options):
-    """Display a simple curses menu to select an option with scrolling support."""
+    """Pick one search result; returns None when cancelled with q or Esc."""
     import curses
 
-    curses.curs_set(0)
+    try:
+        curses.curs_set(0)
+    except curses.error:
+        pass
     curses.start_color()
     curses.init_pair(1, curses.COLOR_BLACK, curses.COLOR_CYAN)
 
     selected = 0
     top = 0
 
+    def put(y, x, text, attr=0):
+        try:
+            stdscr.addstr(y, x, text, attr)
+        except curses.error:
+            # Writing into the last cell or a tiny window; skip that line.
+            pass
+
     while True:
         stdscr.clear()
         h, w = stdscr.getmaxyx()
-        display_height = h - 2  # leave room for borders
+        display_height = max(1, h - 3)  # borders + hint line
 
         # Adjust top for scrolling
         if selected < top:
@@ -811,15 +813,13 @@ def _curses_menu(stdscr, options):
                 .replace("<em>", "")
                 .replace("</em>", "")
             )
-            title = title[: w - 4]  # clip to width
+            title = title[: max(0, w - 4)]  # clip to width
             y = idx - top + 1
-            x = 2
             if idx == selected:
-                stdscr.attron(curses.color_pair(1))
-                stdscr.addstr(y, x, title)
-                stdscr.attroff(curses.color_pair(1))
+                put(y, 2, title, curses.color_pair(1))
             else:
-                stdscr.addstr(y, x, title)
+                put(y, 2, title)
+        put(h - 1, 2, MENU_HINT[: max(0, w - 4)], curses.A_DIM)
 
         stdscr.refresh()
         key = stdscr.getch()
@@ -828,8 +828,10 @@ def _curses_menu(stdscr, options):
             selected = (selected - 1) % len(options)
         elif key in [curses.KEY_DOWN, ord("j")]:
             selected = (selected + 1) % len(options)
-        elif key in [curses.KEY_ENTER, ord("\n")]:
+        elif key in [curses.KEY_ENTER, ord("\n"), ord("\r")]:
             return options[selected]
+        elif key in [ord("q"), ord("Q"), 27, 3]:  # q, Esc, Ctrl-C
+            return None
 
 
 def _normalize_s_to_link(link: str) -> str:
@@ -1665,8 +1667,6 @@ def search(is_aniworld=None):
     if is_aniworld is None:
         is_aniworld = os.getenv("ANIWORLD_USE_STO_SEARCH", "0") != "1"
 
-    # print(f"Using {'Aniworld' if is_aniworld else 'serienstream.to'} for search results.\n")
-
     base_url = "https://aniworld.to" if is_aniworld else "https://serienstream.to"
     query_fn = query if is_aniworld else query_s_to
 
@@ -1675,23 +1675,30 @@ def search(is_aniworld=None):
         if result:
             logger.debug(f"Random anime selected: {result}")
             return result
-        else:
-            logger.error("Failed to get random anime. Please try again.")
-            return None
+        msg.error("Could not get a random anime from aniworld.to.", msg.log_hint())
+        return None
 
+    site = "aniworld.to" if is_aniworld else "serienstream.to"
     while True:
         try:
-            keyword = input("\nSearch for a series: ").strip()
+            keyword = input("\nSearch for a series (empty to cancel): ").strip()
         except EOFError:
-            return None
+            raise OperationCancelled() from None
         if not keyword:
-            logger.error("No keyword entered, aborting search.")
-            return None
+            raise OperationCancelled()
 
-        results = query_fn(keyword)
+        try:
+            results = query_fn(keyword)
+        except Exception as exc:
+            logger.debug("Search on %s failed", site, exc_info=True)
+            msg.error(
+                f"Search on {site} failed: {exc}",
+                hint="Check your connection and try again, or press Enter to quit.",
+            )
+            continue
 
         if not results:
-            logger.error("No results found. Please try again.")
+            msg.warn("No results found. Please try again.")
             continue
 
         if isinstance(results, dict):
@@ -1715,7 +1722,7 @@ def search(is_aniworld=None):
         ]
 
         if not stream_results:
-            logger.error("No streamable series found. Please try again.")
+            msg.warn("No streamable series found. Please try again.")
             continue
 
         if len(stream_results) == 1:
@@ -1727,12 +1734,12 @@ def search(is_aniworld=None):
             return f"{base_url}{selected_item['link']}"
 
         def menu_wrapper(stdscr, stream_results=stream_results):
-            curses.start_color()
-            curses.init_pair(1, curses.COLOR_BLACK, curses.COLOR_CYAN)
-            selected_item = _curses_menu(stdscr, stream_results)
-            return f"{base_url}{selected_item['link']}"
+            return _curses_menu(stdscr, stream_results)
 
-        return curses.wrapper(menu_wrapper)
+        selected_item = curses.wrapper(menu_wrapper)
+        if selected_item is None:
+            raise OperationCancelled()
+        return f"{base_url}{selected_item['link']}"
 
 
 def _moflix_json(endpoint):
@@ -1955,8 +1962,3 @@ def query_hentaihaven(keyword, *, limit=30):
         if not fresh or page >= payload.get("totalPages", 1):
             break
     return results
-
-
-if __name__ == "__main__":
-    print("New series:", fetch_new_series())
-    print("Popular series:", fetch_popular_series())

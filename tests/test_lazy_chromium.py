@@ -1,6 +1,7 @@
 """Browser setup follows browser use, independently of download destinations."""
 
 import subprocess
+import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
 
@@ -20,11 +21,7 @@ def test_http_only_actions_do_not_prepare_browser(monkeypatch, path, action):
     monkeypatch.setenv("ANIWORLD_NO_MENU", "1")
     monkeypatch.setattr(entry, "set_terminal_title", Mock())
     monkeypatch.setattr(
-        entry,
-        "parse_args",
-        lambda: SimpleNamespace(
-            web_ui=False, action=action, url=["https://example.test/video"]
-        ),
+        sys, "argv", ["aniworld", "--action", action, "https://example.test/video"]
     )
     operation = Mock()
     model = SimpleNamespace(**{action.lower(): operation})
@@ -41,19 +38,7 @@ def test_web_startup_does_not_prepare_browser(monkeypatch):
     monkeypatch.setattr(autodeps, "ensure_patchright_chromium", ensure)
     monkeypatch.setattr(entry, "ensure_patchright_chromium", ensure, raising=False)
     monkeypatch.setattr(entry, "set_terminal_title", Mock())
-    monkeypatch.setattr(
-        entry,
-        "parse_args",
-        lambda: SimpleNamespace(
-            web_ui=True,
-            web_expose=False,
-            web_port=8080,
-            no_browser=True,
-            web_force_sso=False,
-            web_sso=False,
-            web_auth=False,
-        ),
-    )
+    monkeypatch.setattr(sys, "argv", ["aniworld", "--web-ui", "--no-browser"])
     start = Mock()
     monkeypatch.setattr(web, "start_web_ui", start)
     assert entry.aniworld() == 0

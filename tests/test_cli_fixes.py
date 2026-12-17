@@ -31,8 +31,9 @@ def test_search_eof_exits_cleanly(monkeypatch, capsys):
 
     monkeypatch.setattr(sys, "argv", ["aniworld"])
     monkeypatch.setattr("builtins.input", eof)
-    assert entry.aniworld() == 1
-    assert "unexpected error" not in capsys.readouterr().err
+    # Ctrl-D at the search prompt cancels: exit 130 like q and Ctrl-C.
+    assert entry.aniworld() == 130
+    assert "unexpected error" not in capsys.readouterr().err.lower()
 
 
 def test_player_timeout_exits_without_an_unexpected_error(monkeypatch, capsys):
@@ -195,9 +196,7 @@ def test_provider_extraction_failure_reports_clean_cli_error(monkeypatch, caplog
             "https://vidoza.net/embed-x.html",
         ],
     )
-    with pytest.raises(SystemExit) as exc:
-        entry.aniworld()
-    assert exc.value.code == 1
+    assert entry.aniworld() == 1
     assert "No Vidoza stream URL found" in caplog.text
     assert all(record.exc_info is None for record in caplog.records)
 
