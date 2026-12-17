@@ -81,10 +81,10 @@ def run_batch(items, action, run, label):
             # KeyboardInterrupt is not an Exception, so Ctrl+C still gets out
             # of here untouched and stops the whole run.
             name = label(item)
-            # Logged as it happens, then listed again in the summary. The
-            # traceback is debug only, or a season with three dead links buries
-            # the summary under three of them.
-            logger.error("%s failed: %s", name, exc)
+            # The terminal gets it once, in the summary below; the log file
+            # keeps a line per failure. The traceback is debug only, or a
+            # season with three dead links buries the summary under three.
+            logger.info("%s failed: %s", name, exc)
             logger.debug("%s traceback", name, exc_info=True)
             failures.append((name, exc))
 
