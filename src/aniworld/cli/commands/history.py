@@ -96,33 +96,69 @@ def cmd_list(ctx):
             + (" match." if args.search or args.status else " yet.")
         )
         return EXIT_OK
-    table = out.table(
-        ("When", {"style": "faint", "no_wrap": True}),
+    # Narrow terminals lose Took, Size and Hoster before the title shrinks
+    width = out.console.width
+    columns = [
+        (
+            "When",
+            {"style": "faint", "no_wrap": True},
+            lambda r, t: ago(r.get("finished_at")),
+        ),
         (
             "Title",
             {"ratio": 1, "no_wrap": True, "overflow": "ellipsis", "min_width": 16},
+            lambda r, t: t,
         ),
-        ("Episode", {"no_wrap": True, "style": "key"}),
-        ("Status", {"no_wrap": True}),
-        ("Hoster", {"no_wrap": True, "style": "muted"}),
-        ("Size", {"justify": "right", "no_wrap": True}),
-        ("Took", {"justify": "right", "no_wrap": True, "style": "muted"}),
-        expand=True,
-    )
+        (
+            "Episode",
+            {"no_wrap": True, "style": "key"},
+            lambda r, t: r.get("label") or "",
+        ),
+        (
+            "Status",
+            {"no_wrap": True},
+            lambda r, t: out.chip(
+                CHIP_FOR.get(r.get("status") or "", r.get("status") or ""),
+                LABEL_FOR.get(r.get("status") or "", r.get("status") or ""),
+            ),
+        ),
+    ]
+    if width >= 72:
+        columns.append(
+            (
+                "Hoster",
+                {
+                    "no_wrap": True,
+                    "style": "muted",
+                    "overflow": "ellipsis",
+                    "max_width": 12,
+                },
+                lambda r, t: r.get("hoster") or "–",
+            )
+        )
+    if width >= 86:
+        columns.append(
+            (
+                "Size",
+                {"justify": "right", "no_wrap": True},
+                lambda r, t: size(r.get("size")) if r.get("size") else "–",
+            )
+        )
+    if width >= 100:
+        columns.append(
+            (
+                "Took",
+                {"justify": "right", "no_wrap": True, "style": "muted"},
+                lambda r, t: duration(r.get("seconds")) if r.get("seconds") else "–",
+            )
+        )
+    table = out.table(*((name, options) for name, options, _ in columns), expand=True)
     for row in items:
         status = row.get("status") or ""
         title = row.get("title") or "?"
         if status == "failed" and row.get("error"):
             title = out.text((title, ""), ("  " + str(row["error"])[:80], "error"))
-        table.add_row(
-            ago(row.get("finished_at")),
-            title,
-            row.get("label") or "",
-            out.chip(CHIP_FOR.get(status, status), LABEL_FOR.get(status, status)),
-            row.get("hoster") or "–",
-            size(row.get("size")) if row.get("size") else "–",
-            duration(row.get("seconds")) if row.get("seconds") else "–",
-        )
+        table.add_row(*(cell(row, title) for _, _, cell in columns))
     out.print(table)
     total = data.get("total")
     if total and total > len(items):
