@@ -701,6 +701,12 @@
     });
   }
 
+  // Page scripts loaded after this file add their own strings (one call per
+  // language), so features keep their texts next to their code.
+  window.addTranslations = function (lang, strings) {
+    if (lang === language && strings) Object.assign(dictionary, strings);
+  };
+
   window.applyTranslations = apply;
   document.addEventListener("DOMContentLoaded", function () {
     apply(document);
