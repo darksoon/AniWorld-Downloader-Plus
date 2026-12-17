@@ -327,7 +327,8 @@ def start_web_ui(
         threading.Timer(0.5, webbrowser.open, args=(url,)).start()
 
     if debug:
-        app.run(host=host, port=port, debug=True)
+        # Only with --debug on the command line, never in normal runs
+        app.run(host=host, port=port, debug=True)  # nosec B201
     else:
         from waitress import serve
 

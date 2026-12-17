@@ -57,7 +57,7 @@ def find_poster(folder: Path) -> Path | None:
 def _thumb_path(source: Path) -> Path:
     stat = source.stat()
     key = hashlib.sha1(
-        f"{source}|{stat.st_size}|{stat.st_mtime_ns}".encode()
+        f"{source}|{stat.st_size}|{stat.st_mtime_ns}".encode(), usedforsecurity=False
     ).hexdigest()
     return THUMB_DIR / key[:2] / f"{key}.jpg"
 

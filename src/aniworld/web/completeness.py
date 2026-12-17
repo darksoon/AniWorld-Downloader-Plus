@@ -58,7 +58,7 @@ def _cache_ttl():
 def _have_signature(have):
     """Stable fingerprint of the (season, episode) numbers already on disk."""
     keys = sorted(have.keys()) if hasattr(have, "keys") else sorted(have)
-    return hashlib.sha1(repr(keys).encode("utf-8")).hexdigest()
+    return hashlib.sha1(repr(keys).encode("utf-8"), usedforsecurity=False).hexdigest()
 
 
 # Trailing decoration the naming template appends: "(2026)", "[imdbid-tt...]".
@@ -430,7 +430,7 @@ def _titles_dir():
 
 
 def _titles_file(series_url):
-    name = hashlib.sha1(series_url.encode("utf-8")).hexdigest()
+    name = hashlib.sha1(series_url.encode("utf-8"), usedforsecurity=False).hexdigest()
     return _titles_dir() / f"{name}.json"
 
 
