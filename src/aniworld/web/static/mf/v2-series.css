@@ -1205,9 +1205,8 @@
 }
 
 @media (max-width: 720px) {
-  /* on the phone the episode number, status and flags say enough */
-  .sv-table .sv-col-title,
-  .sv-reason-sub {
+  /* on the phone the title column goes; the short reason under the status stays */
+  .sv-table .sv-col-title {
     display: none;
   }
 }

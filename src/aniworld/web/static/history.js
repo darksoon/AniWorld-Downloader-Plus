@@ -295,7 +295,7 @@
         .join("")}</tbody></table>`;
   }
 
-  async function loadRange() {
+  async function loadRange(live) {
     const token = ++rangeToken;
     const cards = [el("histChart"), el("histHosters")];
     cards.forEach((node) => node.setAttribute("aria-busy", "true"));
@@ -307,7 +307,7 @@
       renderChart(data);
       renderHosters(data);
     } catch (error) {
-      if (token !== rangeToken) return;
+      if (token !== rangeToken || live) return;
       el("histChart").innerHTML = empty(error.message);
       el("histHosters").innerHTML = "";
     } finally {
@@ -315,12 +315,12 @@
     }
   }
 
-  async function loadHevc() {
+  async function loadHevc(live) {
     try {
       const data = await apiFetch("/api/history/stats?weeks=1");
       renderHevc(data.hevc);
     } catch (error) {
-      renderHevc(null);
+      if (!live) renderHevc(null);
     }
   }
 
@@ -654,17 +654,18 @@
   }
 
   const REASONS = [
-    [/no \S+ video source|no video source|video not found|file was deleted|deleted/i, "history.v2.reason.gone", "video removed"],
-    [/\b404\b|not found/i, "history.v2.reason.gone", "video removed"],
+    [/language|sprache/i, "history.v2.reason.language", "language missing"],
+    [/captcha/i, "history.v2.reason.captcha", "captcha"],
+    [/no \S+ video source|no video source|video not found|file not found|file was deleted|404 client error|\b404\b/i, "history.v2.reason.gone", "video removed"],
     [/\b403\b|forbidden|blocked/i, "history.v2.reason.blocked", "blocked"],
     [/\b429\b|too many requests|rate.?limit/i, "history.v2.reason.throttled", "throttled"],
-    [/captcha/i, "history.v2.reason.captcha", "captcha"],
-    [/timed? ?out|timeout/i, "history.v2.reason.timeout", "timed out"],
-    [/language|sprache/i, "history.v2.reason.language", "language missing"]
+    [/timed? ?out|timeout/i, "history.v2.reason.timeout", "timed out"]
   ];
 
   function reasonOf(text) {
-    for (const [re, key, fallback] of REASONS) if (re.test(text)) return t(key, fallback);
+    // numbers inside URLs ("?id=404") must not decide the reason
+    const plain = String(text || "").replace(/https?:\/\/\S+/g, "");
+    for (const [re, key, fallback] of REASONS) if (re.test(plain)) return t(key, fallback);
     return "";
   }
 
@@ -673,7 +674,7 @@
     if (!err) return { text: "", hosters: [] };
     const m = err.match(/failed for all providers\.?\s*(.*)$/is);
     if (m) {
-      const parts = m[1].split(/;\s*(?=[A-Za-z0-9 ]{2,20}:)/).map((p) => {
+      const parts = m[1].split(/;\s+(?=[A-Z][A-Za-z0-9.]{1,19}:\s)/).map((p) => {
         const i = p.indexOf(":");
         const name = i > 0 ? p.slice(0, i).trim() : "";
         return { name: name, why: reasonOf(i > 0 ? p.slice(i + 1) : p) };
@@ -686,13 +687,15 @@
       }
     }
     const why = reasonOf(err);
-    const first = err.split(/[.\n]/)[0].trim();
+    const first = err.replace(/https?:\/\/\S+/g, "").split(/\.\s|\n/)[0].trim();
     return { text: why || (first.length > 70 ? first.slice(0, 68) + "…" : first), hosters: [] };
   }
 
   function renderList(total) {
     closeMenu(false);
-    el("histCount").textContent = total ? `(${items.length < total ? items.length + " / " : ""}${total})` : "";
+    // shown rows are folded: count those, "+" while the server has more
+    const visible = el("histStatus").value === "retry" ? items.length : foldAttempts(items).length;
+    el("histCount").textContent = total ? `(${visible}${items.length < total ? "+" : ""})` : "";
     if (!items.length) {
       el("histList").innerHTML = empty(t("history.empty", "Nothing here yet. New downloads show up as they finish."));
       el("histMore").hidden = true;
@@ -742,8 +745,10 @@
     el("histMore").hidden = items.length >= total;
   }
 
-  async function loadList(reset) {
+  let listLoading = false;
+  async function loadList(reset, live) {
     const token = ++listToken;
+    listLoading = true;
     const start = reset ? 0 : offset;
     const params = new URLSearchParams({
       limit: PAGE,
@@ -755,15 +760,26 @@
     try {
       const data = await apiFetch("/api/history?" + params);
       if (token !== listToken) return;
+      // the user started something while the live refresh was on its way
+      if (live && busy(true)) return;
+      const before = reset ? 0 : foldAttempts(items).length;
       items = (reset ? [] : items).concat(data.items || []);
       offset = items.length;
       renderList(data.total || 0);
+      // "load more" folded entirely into rows already shown: fetch the next page
+      if (!reset && !live && foldAttempts(items).length === before && items.length < (data.total || 0) && (data.items || []).length) {
+        listLoading = false;
+        loadList(false);
+        return;
+      }
     } catch (error) {
       if (token !== listToken) return;
+      if (live) return; // keep what is shown, the next tick tries again
       // "Load more" failing keeps what is already listed
       if (reset || !items.length) el("histList").innerHTML = empty(error.message);
       else showToast(error.message);
     } finally {
+      if (token === listToken) listLoading = false;
       el("histMore").disabled = false;
     }
   }
@@ -806,8 +822,11 @@
   // Keep an open page current: new downloads show up without a reload.
   // Skips while the user is busy (menu, error dialog, typing, paged further).
   const LIVE_MS = 30000;
-  function busy() {
+  function busy(afterFetch) {
     if (document.hidden || menuTrigger) return true;
+    if (!afterFetch && listLoading) return true;
+    // a focused control in the list would lose focus when the rows are redrawn
+    if (el("histList").contains(document.activeElement)) return true;
     const overlay = el("histErrorOverlay");
     if (overlay && overlay.classList.contains("open")) return true;
     if (document.activeElement === el("histSearch")) return true;
@@ -815,9 +834,9 @@
   }
   function liveRefresh() {
     if (busy()) return;
-    loadRange();
-    loadHevc();
-    loadList(true);
+    loadRange(true);
+    loadHevc(true);
+    loadList(true, true);
   }
   setInterval(liveRefresh, LIVE_MS);
   document.addEventListener("visibilitychange", () => {

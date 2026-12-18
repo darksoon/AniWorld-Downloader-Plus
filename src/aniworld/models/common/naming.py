@@ -239,14 +239,16 @@ def template_path(root, template, values, *, is_series, movie_folder=True):
     if extension:
         parts[-1] = f"{stem}.{extension}"
     formatted = []
-    for part in parts:
+    last = len(parts) - 1
+    for index, part in enumerate(parts):
         part = part.format(**values)
         part = re.sub(r"\s*\[imdbid-\]\s*", " ", part)
         part = part.replace("()", "")
         part = clean_title(part)
         part = re.sub(r"\s+", " ", part).strip(" .")
         # an empty field before the extension ("Title ().mkv") left "Title .mkv"
-        part = re.sub(r" +\.([A-Za-z0-9]{1,5})$", r".\1", part)
+        if extension and index == last:
+            part = re.sub(r" +\.([A-Za-z0-9]{1,5})$", r".\1", part)
         if part in {"", ".", ".."}:
             continue
         formatted.append(part)
