@@ -716,7 +716,7 @@
         const took = duration(r.seconds);
         const short = shortError(r.error);
         const err = r.error
-          ? `<button type="button" class="hv2-error" data-error-index="${index}" title="${esc(t("history.v2.menu.error", "Show error"))}"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i><span>${esc(short.text)}</span></button>`
+          ? `<button type="button" class="hv2-error" data-error-index="${index}" title="${esc(short.text)}"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i><span>${esc(short.text)}</span></button>`
           : "";
         const hosterCell = r.status === "failed" && short.hosters.length > 1 ? short.hosters.join(", ") : r.hoster || "–";
         const tries = r._attempts > 1 ? `<small class="hv2-sub-note">${esc(t("history.v2.attempts", "{n} attempts", { n: r._attempts }))}</small>` : "";

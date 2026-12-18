@@ -381,14 +381,16 @@
   object-fit: cover;
 }
 
-.hv2-title-text { display: flex; flex-direction: column; min-width: 0; }
+.hv2-title-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .hv2-title { font-weight: 600; overflow-wrap: anywhere; }
 
 .hv2-error {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 6px;
-  max-width: min(26rem, 30vw);
+  /* no intrinsic width: the line takes what the title column has, then ellipsis */
+  width: 0;
+  min-width: 100%;
   margin-top: 3px;
   padding: 0;
   border: 0;
@@ -586,7 +588,6 @@
 
   /* the recent table becomes stacked cards */
   .hv2-list { overflow: visible; }
-  .hv2-error { max-width: 100%; }
   .hv2-recent thead { display: none; }
   .hv2-recent, .hv2-recent tbody { display: block; }
   .hv2-recent tr {
