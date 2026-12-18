@@ -802,4 +802,25 @@
   selectRange(saved);
   loadHevc();
   loadList(true);
+
+  // Keep an open page current: new downloads show up without a reload.
+  // Skips while the user is busy (menu, error dialog, typing, paged further).
+  const LIVE_MS = 30000;
+  function busy() {
+    if (document.hidden || menuTrigger) return true;
+    const overlay = el("histErrorOverlay");
+    if (overlay && overlay.classList.contains("open")) return true;
+    if (document.activeElement === el("histSearch")) return true;
+    return items.length > PAGE;
+  }
+  function liveRefresh() {
+    if (busy()) return;
+    loadRange();
+    loadHevc();
+    loadList(true);
+  }
+  setInterval(liveRefresh, LIVE_MS);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) liveRefresh();
+  });
 })();
