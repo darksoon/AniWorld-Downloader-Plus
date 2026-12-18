@@ -8,6 +8,7 @@
   const lang = document.documentElement.lang || undefined;
   let offset = 0;
   let items = [];
+  let shown = [];
   let searchTimer = null;
   let range = "week";
   let rangeData = null;
@@ -407,7 +408,7 @@
   }
 
   function openMenu(button, focusLast) {
-    const row = items[Number(button.dataset.row)];
+    const row = shown[Number(button.dataset.row)];
     if (!row) return;
     if (menuTrigger === button) {
       closeMenu(true);
@@ -454,6 +455,11 @@
   el("histList").addEventListener("click", (event) => {
     const button = event.target.closest(".hv2-menu-btn");
     if (button) openMenu(button, false);
+    const errButton = event.target.closest(".hv2-error[data-error-index]");
+    if (errButton) {
+      const row = shown[Number(errButton.dataset.errorIndex)];
+      if (row) showError(row, errButton);
+    }
   });
   el("histList").addEventListener("keydown", (event) => {
     const button = event.target.closest(".hv2-menu-btn");
@@ -627,6 +633,63 @@
     }
   });
 
+
+  // A dead episode used to fill the list: every round of the worker writes a
+  // "retry" row before the final one. Fold those into the final row.
+  function foldAttempts(list) {
+    const out = [];
+    const byKey = new Map();
+    list.forEach((r) => {
+      const key = r.queue_id && r.episode_url ? r.queue_id + "|" + r.episode_url : null;
+      const prev = key ? byKey.get(key) : null;
+      if (prev && r.status === "retry") {
+        prev._attempts = (prev._attempts || 1) + 1;
+        return;
+      }
+      const row = Object.assign({}, r, { _attempts: 1 });
+      if (key && r.status !== "retry") byKey.set(key, row);
+      out.push(row);
+    });
+    return out;
+  }
+
+  const REASONS = [
+    [/no \S+ video source|no video source|video not found|file was deleted|deleted/i, "history.v2.reason.gone", "video removed"],
+    [/\b404\b|not found/i, "history.v2.reason.gone", "video removed"],
+    [/\b403\b|forbidden|blocked/i, "history.v2.reason.blocked", "blocked"],
+    [/\b429\b|too many requests|rate.?limit/i, "history.v2.reason.throttled", "throttled"],
+    [/captcha/i, "history.v2.reason.captcha", "captcha"],
+    [/timed? ?out|timeout/i, "history.v2.reason.timeout", "timed out"],
+    [/language|sprache/i, "history.v2.reason.language", "language missing"]
+  ];
+
+  function reasonOf(text) {
+    for (const [re, key, fallback] of REASONS) if (re.test(text)) return t(key, fallback);
+    return "";
+  }
+
+  // "Download failed for all providers. VOE: …; Filemoon: 404 …" -> per hoster
+  function shortError(err) {
+    if (!err) return { text: "", hosters: [] };
+    const m = err.match(/failed for all providers\.?\s*(.*)$/is);
+    if (m) {
+      const parts = m[1].split(/;\s*(?=[A-Za-z0-9 ]{2,20}:)/).map((p) => {
+        const i = p.indexOf(":");
+        const name = i > 0 ? p.slice(0, i).trim() : "";
+        return { name: name, why: reasonOf(i > 0 ? p.slice(i + 1) : p) };
+      }).filter((p) => p.name);
+      if (parts.length) {
+        return {
+          text: parts.map((p) => p.name + (p.why ? ": " + p.why : "")).join(" · "),
+          hosters: parts.map((p) => p.name)
+        };
+      }
+    }
+    const why = reasonOf(err);
+    const first = err.split(/[.\n]/)[0].trim();
+    return { text: why || (first.length > 70 ? first.slice(0, 68) + "…" : first), hosters: [] };
+  }
+
   function renderList(total) {
     closeMenu(false);
     el("histCount").textContent = total ? `(${items.length < total ? items.length + " / " : ""}${total})` : "";
@@ -645,21 +708,28 @@
       t("history.v2.speed", "Speed"),
       t("history.v2.finished", "Finished")
     ];
-    const rows = items
+    const folded = el("histStatus").value === "retry" ? items.map((r) => Object.assign({}, r, { _attempts: 1 })) : foldAttempts(items);
+    shown = folded;
+    const rows = folded
       .map((r, index) => {
         const rowSpeed = r.size && r.seconds ? speed(r.size / r.seconds) : "";
         const took = duration(r.seconds);
-        const err = r.error ? `<span class="hv2-error" title="${esc(r.error)}">${esc(r.error)}</span>` : "";
+        const short = shortError(r.error);
+        const err = r.error
+          ? `<button type="button" class="hv2-error" data-error-index="${index}" title="${esc(t("history.v2.menu.error", "Show error"))}"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i><span>${esc(short.text)}</span></button>`
+          : "";
+        const hosterCell = r.status === "failed" && short.hosters.length > 1 ? short.hosters.join(", ") : r.hoster || "–";
+        const tries = r._attempts > 1 ? `<small class="hv2-sub-note">${esc(t("history.v2.attempts", "{n} attempts", { n: r._attempts }))}</small>` : "";
         return `<tr class="hv2-row hv2-status-${esc(r.status)}">
           <td class="hv2-cell-title" data-label="${esc(head[0])}">
             ${thumb(r)}
             <span class="hv2-title-text"><span class="hv2-title">${esc(r.title)}</span>${err}</span>
           </td>
           <td class="hv2-cell-ep" data-label="${esc(head[1])}"><span class="hv2-ep">${esc(episodeText(r.label))}</span>${r.language ? `<small class="hv2-sub-note">${esc(r.language)}</small>` : ""}</td>
-          <td data-label="${esc(head[2])}">${esc(r.hoster || "–")}</td>
+          <td data-label="${esc(head[2])}">${esc(hosterCell)}</td>
           <td data-label="${esc(head[3])}">${formatCell(r)}</td>
           <td data-label="${esc(head[4])}">${r.size ? esc(formatSize(r.size)) : "–"}</td>
-          <td class="hv2-cell-status" data-label="${esc(head[5])}"><span class="status-pill ${STATUS_CLASS[r.status] || "status-queued"}"><i class="fa-solid ${STATUS_ICON[r.status] || "fa-circle"}" aria-hidden="true"></i>${esc(statusLabel(r.status))}</span></td>
+          <td class="hv2-cell-status" data-label="${esc(head[5])}"><span class="status-pill ${STATUS_CLASS[r.status] || "status-queued"}"><i class="fa-solid ${STATUS_ICON[r.status] || "fa-circle"}" aria-hidden="true"></i>${esc(statusLabel(r.status))}</span>${tries}</td>
           <td data-label="${esc(head[6])}">${esc(rowSpeed || "–")}${took ? `<small class="hv2-sub-note">${esc(took)}</small>` : ""}</td>
           <td class="hv2-cell-when" data-label="${esc(head[7])}"><time datetime="${esc((r.finished_at || "").replace(" ", "T") + "Z")}">${esc(when(r.finished_at))}</time></td>
           <td class="hv2-cell-menu">${menuButton(r, index)}</td>

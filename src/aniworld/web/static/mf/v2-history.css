@@ -383,15 +383,23 @@
 .hv2-title { font-weight: 600; overflow-wrap: anywhere; }
 
 .hv2-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin-top: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
   font-size: 0.76rem;
-  color: var(--error);
-  margin-top: 2px;
-  white-space: normal;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-align: left;
 }
+.hv2-error i { color: var(--error); flex: none; }
+.hv2-error span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hv2-error:hover span, .hv2-error:focus-visible span { color: var(--text-primary); text-decoration: underline; }
 
 .hv2-ep { font-variant-numeric: tabular-nums; }
 
