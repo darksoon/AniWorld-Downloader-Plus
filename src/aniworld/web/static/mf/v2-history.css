@@ -347,6 +347,8 @@
 .hv2-tools { flex-wrap: wrap; }
 
 .hv2-recent td { white-space: nowrap; }
+/* never push the table past its card */
+.hv2-list { overflow-x: auto; }
 
 .hv2-cell-title {
   display: flex;
@@ -386,7 +388,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  max-width: 100%;
+  max-width: min(26rem, 30vw);
   margin-top: 3px;
   padding: 0;
   border: 0;
@@ -398,7 +400,7 @@
   text-align: left;
 }
 .hv2-error i { color: var(--error); flex: none; }
-.hv2-error span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hv2-error span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hv2-error:hover span, .hv2-error:focus-visible span { color: var(--text-primary); text-decoration: underline; }
 
 .hv2-ep { font-variant-numeric: tabular-nums; }
@@ -584,6 +586,7 @@
 
   /* the recent table becomes stacked cards */
   .hv2-list { overflow: visible; }
+  .hv2-error { max-width: 100%; }
   .hv2-recent thead { display: none; }
   .hv2-recent, .hv2-recent tbody { display: block; }
   .hv2-recent tr {
