@@ -4,6 +4,7 @@ import _socket
 import json
 import re
 import socket
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import ClassVar
@@ -330,11 +331,9 @@ def test_rewrite_keeps_a_value_with_a_unicode_separator_on_its_line(tmp_path):
     from aniworld.env import persist_env_values
 
     env_file = tmp_path / ".env"
-    env_file.write_text(
-        "ANIWORLD_A='one ANIWORLD_EVIL=1'\r\nANIWORLD_B=2\n", encoding="utf-8"
-    )
+    env_file.write_bytes("ANIWORLD_A='one ANIWORLD_EVIL=1'\r\nANIWORLD_B=2\n".encode())
     persist_env_values(env_file, {"ANIWORLD_B": "3"})
-    lines = env_file.read_text(encoding="utf-8").split("\n")
+    lines = env_file.read_bytes().decode("utf-8").split("\n")
     assert lines == ["ANIWORLD_A='one ANIWORLD_EVIL=1'", "ANIWORLD_B=3", ""]
     assert "ANIWORLD_EVIL" not in dotenv_values(env_file)
 
@@ -366,6 +365,7 @@ def test_settings_api_refuses_line_breaks(char):
         update_settings({"download_path": f"/tmp/x{char}ANIWORLD_EVIL=1"})
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
 def test_unchanged_env_is_still_made_private(tmp_path):
     from aniworld.env import persist_env_values
 
@@ -376,6 +376,7 @@ def test_unchanged_env_is_still_made_private(tmp_path):
     assert env_file.stat().st_mode & 0o777 == 0o600
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
 def test_new_database_is_private(tmp_path, monkeypatch):
     from aniworld.web import db
 
