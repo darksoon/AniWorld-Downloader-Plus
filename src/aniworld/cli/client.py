@@ -259,7 +259,8 @@ def _tls_mismatch(reason) -> bool:
 
     if not isinstance(reason, ssl.SSLError):
         return False
-    text = str(reason).upper()
+    # OpenSSL words it either way: "RECORD_LAYER_FAILURE" or "record layer failure"
+    text = str(reason).upper().replace(" ", "_")
     return any(
         mark in text
         for mark in ("WRONG_VERSION_NUMBER", "RECORD_LAYER_FAILURE", "HTTP_REQUEST")
