@@ -34,3 +34,20 @@ def test_year_present_keeps_the_usual_name(tmp_path):
         movie_folder=True,
     )
     assert path.name == "Sonne und Beton (2023).mkv"
+
+
+def test_folder_names_keep_a_space_before_a_dot(tmp_path):
+    path = template_path(
+        tmp_path,
+        "{title}/Season {season}/{title} S{season}E{episode}.mkv",
+        {
+            "title": "Re Zero .hack",
+            "year": "",
+            "imdbid": "",
+            "season": "01",
+            "episode": "001",
+        },
+        is_series=True,
+        movie_folder=True,
+    )
+    assert path.parts[-3] == "Re Zero .hack"
