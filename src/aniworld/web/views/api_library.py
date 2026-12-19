@@ -115,7 +115,8 @@ def library_poster():
         # cacheable too: the grid would ask again on every repaint otherwise
         response = jsonify({"error": "no poster"})
         response.status_code = 404
-        response.headers["Cache-Control"] = "private, max-age=600"
+        # short: an online poster may arrive in the background meanwhile
+        response.headers["Cache-Control"] = "private, max-age=120"
         return response
     # the original only comes back while all thumbnail slots are busy:
     # let the browser ask again soon instead of keeping the big file a day
@@ -232,10 +233,17 @@ def library_bulk_toggle():
     if kind not in ("cloud", "bell"):
         return jsonify({"error": "kind must be cloud or bell"}), 400
     where = data.get("where")
+    enabled = data.get("enabled")
+    if not isinstance(enabled, bool) or (
+        where is not None and not isinstance(where, str)
+    ):
+        return jsonify(
+            {"error": "enabled must be true/false, where a library name"}
+        ), 400
     rows = (completeness.state().get("report") or {}).get("results") or []
-    if isinstance(where, str):
+    if where is not None:
         rows = [r for r in rows if (r.get("where") or "") == where]
-    count = completeness.set_many(rows, kind, data.get("enabled") is True)
+    count = completeness.set_many(rows, kind, enabled)
     return jsonify({"ok": True, "changed": count})
 
 

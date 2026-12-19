@@ -46,3 +46,39 @@ def test_only_episode_sites_supported():
     assert watchlist.supported(SERIES)
     assert watchlist.supported("https://s.to/serie/stream/pippi")
     assert not watchlist.supported("https://megakino.to/film/x")
+
+
+def test_rejects_urls_that_only_mention_a_site():
+    assert not watchlist.supported("https://example.com/?aniworld.to/")
+    assert not watchlist.supported("ftp://aniworld.to/anime/stream/x")
+
+
+def test_language_is_always_the_german_dub(monkeypatch):
+    monkeypatch.setenv("ANIWORLD_LANGUAGE", "German Sub")
+    assert watchlist.add(SERIES)["language"] == "German Dub"
+    watchlist.remove(series_url=SERIES)
+
+
+def test_a_sub_copy_does_not_count_as_downloaded(monkeypatch):
+    from aniworld.web import history
+
+    item = {
+        "title": "Witch",
+        "series_url": SERIES,
+        "language": "German Sub",
+        "source": "manual",
+    }
+    history.record(queue_id=1, item=item, episode_url=EP1, status="ok", hoster="VOE")
+    assert watchlist._downloaded_urls(SERIES, "German Dub") == set()
+    assert EP1 in watchlist._downloaded_urls(SERIES, "German Sub")
+
+
+def test_removed_during_a_run_queues_nothing(monkeypatch):
+    queued = []
+    monkeypatch.setattr("aniworld.web.completeness._pace", lambda: None)
+    monkeypatch.setattr(db, "add_to_queue", lambda **kw: queued.append(kw) or 1)
+    monkeypatch.setattr(watchlist, "available_episodes", _fake([EP1]))
+    entry = watchlist.add(SERIES)
+    watchlist.remove(entry_id=entry["id"])
+    assert watchlist.check_entry(entry).get("removed") is True
+    assert not queued

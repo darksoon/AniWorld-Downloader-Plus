@@ -141,7 +141,7 @@ Listen on all interfaces on port 8081, enable local accounts, and skip opening a
 aniworldplus --web-ui --web-port 8081 --web-expose --web-auth --no-browser
 
 Example 15: Enable Web UI SSO
-Install the optional SSO dependency with: python -m pip install "aniworld[sso]"
+Install the optional SSO dependency with: python -m pip install "aniworld-plus[sso]"
 Set ANIWORLD_OIDC_ISSUER_URL, ANIWORLD_OIDC_CLIENT_ID, and
 ANIWORLD_OIDC_CLIENT_SECRET in your .env first.
 Enable local accounts and OIDC login:

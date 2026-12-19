@@ -35,7 +35,7 @@ def get_version():
             installed = _package_version("aniworld")
             if installed:
                 return installed
-        except PackageNotFoundError:
+        except Exception:
             pass
     except Exception:
         pass

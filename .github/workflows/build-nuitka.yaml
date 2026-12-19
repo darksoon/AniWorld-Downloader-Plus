@@ -70,7 +70,7 @@ jobs:
               ;;
           esac
 
-          version=$(python -c 'from importlib.metadata import version; print(version("aniworld"))')
+          version=$(python -c 'from importlib.metadata import version; print(version("aniworld-plus"))')
           "./$binary" --version | grep -F "AniWorld-Downloader v.$version "
           if [[ "$RUNNER_OS" == macOS ]]; then
             tar -czf "$ASSET" aniworld.app

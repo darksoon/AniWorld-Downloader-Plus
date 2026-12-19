@@ -818,7 +818,6 @@ def run_check(limit=None, refresh=False, path_ids=None):
     if not _run_lock.acquire(blocking=False):
         raise RuntimeError("A completeness check is already running")
 
-    _cancel.clear()
     try:
         # A library that is not mounted right now (NFS down, drive missing)
         # must not wipe its rows from the report: they are carried over
@@ -865,6 +864,12 @@ def run_check(limit=None, refresh=False, path_ids=None):
                 key = (old.get("folder"), old.get("where") or "")
                 if key in have or key in checked_keys or key not in all_keys:
                     continue
+                if old.get("unavailable") and not any(
+                    (old.get("where") or "") == name
+                    or (old.get("where") or "").startswith(f"{name} / ")
+                    for name in unavailable
+                ):
+                    old = {k: v for k, v in old.items() if k != "unavailable"}
                 rows.append(old)
                 have.add(key)
             rows.sort(
@@ -949,6 +954,7 @@ def mark_started():
     with _state_lock:
         _state["running"] = True
         _state["progress"] = {"done": 0, "total": 0}
+    _cancel.clear()  # a stop from before this run must not end it
 
 
 def is_running():
@@ -966,12 +972,22 @@ def state():
     # restart or while a check runs; the report itself is not rewritten
     if report and report.get("results"):
         muted = notify_prefs.muted()
+        # Homelab: the cloud too, a bulk switch during a run must show at once
+        try:
+            excluded = set(db.excluded_series_urls())
+        except Exception:  # pragma: no cover - fall back to the stored value
+            excluded = None
         report = {
             **report,
             "results": [
                 {
                     **row,
                     "notify": notify_prefs._norm(row.get("series_url")) not in muted,
+                    **(
+                        {"autosync": normalize_url(row["series_url"]) not in excluded}
+                        if excluded is not None
+                        else {}
+                    ),
                 }
                 if row.get("series_url")
                 else row
@@ -995,22 +1011,22 @@ def state():
 
 
 def _queued_by_series():
-    """Homelab: {series url: episode URLs queued or running}, all normalized."""
+    """Homelab: {(series url, language, path id): episode URLs queued or running}."""
     import json as _json
 
     out = {}
     try:
         with db.session() as conn:
             rows = conn.execute(
-                "SELECT series_url, episodes FROM download_queue "
+                "SELECT series_url, episodes, language, custom_path_id FROM download_queue "
                 "WHERE status IN ('queued', 'running')"
             ).fetchall()
     except Exception:  # pragma: no cover - the report matters more
         return out
-    for series_url, episodes in rows:
+    for series_url, episodes, language, path_id in rows:
         try:
             items = _json.loads(episodes or "[]")
-            key = normalize_url(series_url or "")
+            key = (normalize_url(series_url or ""), language, path_id)
         except Exception:  # noqa: S112 - one odd row must not hide the rest
             continue
         urls = out.setdefault(key, set())
@@ -1022,17 +1038,35 @@ def _queued_by_series():
 
 
 def _with_queued(rows):
-    """Homelab: mark missing episodes that already wait in the queue (#4)."""
+    """Homelab: mark missing episodes that already wait in the queue (#4).
+
+    Per copy like db.active_episode_urls: same series, same library and one of
+    the languages of the folder.
+    """
     queued = _queued_by_series()
     if not queued:
         return rows
+    path_of = {}
+    try:
+        for name, path_id, _root in paths.download_roots():
+            path_of[name] = path_id
+    except Exception:  # pragma: no cover - no roots, no match
+        logger.debug("completeness: could not list the download roots")
     out = []
     for row in rows:
-        urls = (
-            queued.get(normalize_url(row.get("series_url") or ""))
-            if row.get("series_url")
-            else None
-        )
+        urls = None
+        if row.get("series_url"):
+            where = (row.get("where") or "").split(" / ")[0]
+            langs = set(row.get("languages") or ())
+            urls = set()
+            for (series, language, path_id), items in queued.items():
+                if series != normalize_url(row["series_url"]):
+                    continue
+                if where in path_of and path_id != path_of[where]:
+                    continue
+                if langs and language not in langs:
+                    continue
+                urls |= items
         if urls:
             picked = [
                 u

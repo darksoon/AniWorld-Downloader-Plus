@@ -497,7 +497,7 @@ class MangaFireToChapter:
                     raise
                 raise RuntimeError(
                     "EPUB output requires Pillow. Install it with: "
-                    'python -m pip install "aniworld[epub]"'
+                    'python -m pip install "aniworld-plus[epub]"'
                 ) from exc
 
         self.__load_volume_metadata()

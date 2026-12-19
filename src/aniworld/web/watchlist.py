@@ -22,7 +22,12 @@ from . import db
 
 logger = get_logger(__name__)
 
-CHECK_HOURS = float(os.getenv("ANIWORLD_WATCHLIST_HOURS", "4") or 4)
+try:
+    CHECK_HOURS = float(os.getenv("ANIWORLD_WATCHLIST_HOURS", "4") or 4)
+except ValueError:
+    CHECK_HOURS = 4.0
+# The page, the push and the bell all promise German, so it is fixed
+WATCH_LANGUAGE = "German Dub"
 # Only the episode sites carry per-episode language badges
 SUPPORTED_HOSTS = ("aniworld.to/", "s.to/", "serienstream.to/")
 
@@ -49,6 +54,7 @@ _run_lock = threading.Lock()
 _started = False
 _running = False
 _last_run = None
+_rerun = None  # an entry starred while a run was busy, checked right after
 
 
 def _now():
@@ -60,7 +66,22 @@ def _ensure(conn):
 
 
 def supported(url):
-    return isinstance(url, str) and any(host in url for host in SUPPORTED_HOSTS)
+    """Only series pages of the episode sites (not a URL that merely mentions one)."""
+    from urllib.parse import urlparse
+
+    if not isinstance(url, str):
+        return False
+    try:
+        parsed = urlparse(url.strip())
+        host = (parsed.hostname or "").lower().removeprefix("www.")
+        if parsed.scheme not in ("http", "https"):
+            return False
+        if host not in {h.rstrip("/") for h in SUPPORTED_HOSTS}:
+            return False
+        resolve_provider(url)
+    except Exception:
+        return False
+    return True
 
 
 def _row(row):
@@ -90,10 +111,8 @@ def get(series_url):
 
 
 def add(series_url, title="", poster_url="", language=None, custom_path_id=None):
-    from .settings_store import default_language
-
     url = normalize_url(series_url)
-    language = language or default_language()
+    language = language or WATCH_LANGUAGE
     with _lock, db.session() as conn:
         _ensure(conn)
         conn.execute(
@@ -138,17 +157,22 @@ def _update(entry_id, **values):
         )
 
 
-def _downloaded_urls(series_url):
-    """Episode URLs of this series that finished fine at some point."""
+def _downloaded_urls(series_url, language):
+    """Episode URLs of this series that finished fine in ``language``.
+
+    A copy with subtitles does not count: the entry waits for the dub.
+    """
+    target = normalize_url(series_url)
+    slug = target.rstrip("/").rsplit("/", 1)[-1]
     with db.session() as conn:
         try:
             rows = conn.execute(
                 "SELECT episode_url, series_url FROM homelab_download_history "
-                "WHERE status = 'ok'"
+                "WHERE status = 'ok' AND language = ? AND series_url LIKE ?",
+                (language, f"%{slug}%"),
             ).fetchall()
         except Exception:  # history table not there yet
             return set()
-    target = normalize_url(series_url)
     done = set()
     for episode_url, row_series in rows:
         try:
@@ -213,11 +237,13 @@ def check_entry(entry, dry=False):
         raw = conn.execute(
             "SELECT queued_urls FROM homelab_watchlist WHERE id = ?", (entry["id"],)
         ).fetchone()
+    if raw is None:  # removed from the list while this run was busy
+        return {"title": title, "available": len(found), "new": 0, "removed": True}
     try:
-        queued = set(json.loads((raw[0] if raw else None) or "[]"))
+        queued = set(json.loads(raw[0] or "[]"))
     except ValueError:
         queued = set()
-    skip = queued | _downloaded_urls(url)
+    skip = queued | _downloaded_urls(url, language)
     skip |= db.active_episode_urls(url, language, entry.get("custom_path_id"))
     from . import ignored_episodes
 
@@ -246,6 +272,8 @@ def check_entry(entry, dry=False):
             last_queue_id=queue_id,
         )
         result["queue_id"] = queue_id
+        _update(entry["id"], **updates)  # remember before the push can fail
+        updates = {}
         base = os.getenv("ANIWORLD_PUBLIC_URL", "http://aniworld.lan").rstrip("/")
         n = len(fresh)
         folgen = "1 Folge" if n == 1 else f"{n} Folgen"
@@ -258,7 +286,7 @@ def check_entry(entry, dry=False):
         logger.info("watchlist: %s, queued %d episode(s)", title, n)
     elif not dry:
         updates["found_count"] = len(found)
-    if not dry:
+    if not dry and updates:
         _update(entry["id"], **updates)
     return result
 
@@ -287,6 +315,15 @@ def run_check(only_id=None):
     finally:
         _running = False
         _run_lock.release()
+        _after_run()
+
+
+def _after_run():
+    """Check what was starred while the last run was busy."""
+    global _rerun
+    pending, _rerun = _rerun, None
+    if pending is not None:
+        start_check(None if pending == "all" else pending)
 
 
 def is_running():
@@ -298,7 +335,9 @@ def last_run():
 
 
 def start_check(only_id=None):
-    if _running:
+    global _rerun
+    if _running or _run_lock.locked():
+        _rerun = only_id if _rerun in (None, only_id) else "all"
         return False
     threading.Thread(
         target=run_check, args=(only_id,), name="aniworld-watchlist-now", daemon=True

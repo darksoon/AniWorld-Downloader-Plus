@@ -72,6 +72,7 @@ ADMIN_ENDPOINTS = {
     "api.create_api_key",
     "api.delete_api_key",
     "api.watchlist_list",
+    "api.watchlist_state",
     "api.watchlist_add",
     "api.watchlist_delete",
     "api.watchlist_check",

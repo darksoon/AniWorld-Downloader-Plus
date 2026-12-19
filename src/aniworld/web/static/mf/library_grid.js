@@ -153,8 +153,9 @@
     }
     try {
       const data = await apiFetch(`/api/library/titles?${locQuery(loc)}`);
+      storeTitles(loc, data.titles || []);
+      if (current() !== loc) return; // another library was picked meanwhile
       titles = data.titles || [];
-      storeTitles(loc, titles);
     } catch (e) {
       if (cached) return; // keep showing what we had
       titles = [];

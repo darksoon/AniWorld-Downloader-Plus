@@ -63,7 +63,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     pip install .[all]
 
 # Prepare the optional browser extension in the image, outside the user's config volume.
-RUN ANIWORLD_INSTALL_FOLDER=/tmp/aniworld-ublock-setup aniworld --setup-ublock && \
+RUN ANIWORLD_INSTALL_FOLDER=/tmp/aniworld-ublock-setup aniworldplus --setup-ublock && \
     package_dir="$(python -c 'from sysconfig import get_path; print(get_path("purelib"))')/aniworld" && \
     mv /tmp/aniworld-ublock-setup/ublock-lite "$package_dir/ublock-lite" && \
     chmod -R a+rX "$package_dir/ublock-lite" && \

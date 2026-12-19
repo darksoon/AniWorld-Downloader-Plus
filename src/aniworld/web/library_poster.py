@@ -161,7 +161,6 @@ def _series_url_of(folder_name, custom_path_id):
 def online_poster(folder_name, custom_path_id=None):
     """The matched series' poster from the site, downloaded once and kept."""
     import time
-    import urllib.request
 
     url = _series_url_of(folder_name, custom_path_id)
     if not url:
@@ -171,11 +170,29 @@ def online_poster(folder_name, custom_path_id=None):
     target = ONLINE_DIR / f"{key}.jpg"
     miss = ONLINE_DIR / f"{key}.none"
     if target.is_file() and target.stat().st_size:
-        return target
+        return thumbnail(target)
     if miss.is_file() and time.time() - miss.stat().st_mtime < _RETRY_SECONDS:
         return None
-    if not _online_slots.acquire(timeout=30):
-        return None
+    # never hold the request: the download runs in the background and the
+    # poster shows up on the next visit
+    with _pending_lock:
+        if key in _pending:
+            return None
+        _pending.add(key)
+    threading.Thread(
+        target=_fetch_online, args=(folder_name, url, target, miss, key), daemon=True
+    ).start()
+    return None
+
+
+_pending = set()
+_pending_lock = threading.Lock()
+
+
+def _fetch_online(folder_name, url, target, miss, key):
+    import urllib.request
+
+    _online_slots.acquire()
     try:
         if target.is_file() and target.stat().st_size:  # another request was faster
             return target
@@ -209,3 +226,5 @@ def online_poster(folder_name, custom_path_id=None):
         return None
     finally:
         _online_slots.release()
+        with _pending_lock:
+            _pending.discard(key)
