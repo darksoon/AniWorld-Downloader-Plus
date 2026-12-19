@@ -24,3 +24,4 @@
 .wl-meta { font-size: 0.75rem; color: var(--text-muted, #9aa3b2); min-height: 1em; }
 .wl-remove { align-self: flex-start; margin-top: 2px; }
 @media (max-width: 560px) { .wl-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; } }
+.wl-last:empty { display: none; }
