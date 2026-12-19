@@ -114,26 +114,44 @@
     }
   }
 
-  /* The last list of a location is kept in the tab, so going
-     back to the library paints at once; the fresh list follows quietly. */
-  const CACHE_PREFIX = "aw-lib-titles:";
+  /* The last list of each location is kept in the browser (all tabs, and
+     across restarts), so the library paints at once; the fresh list from
+     the server follows quietly and replaces it. */
+  const CACHE_PREFIX = "aw-lib-titles:v2:";
+  const CACHE_MAX_AGE = 30 * 24 * 3600 * 1000; // a month-old list is not worth showing
   function cachedTitles(loc) {
     try {
-      const raw = sessionStorage.getItem(CACHE_PREFIX + locKey(loc));
-      return raw ? JSON.parse(raw) : null;
+      const raw = localStorage.getItem(CACHE_PREFIX + locKey(loc));
+      if (!raw) return null;
+      const entry = JSON.parse(raw);
+      if (!entry || !Array.isArray(entry.titles)) return null;
+      if (Date.now() - (entry.saved || 0) > CACHE_MAX_AGE) return null;
+      return entry.titles;
     } catch (e) {
       return null;
     }
   }
   function storeTitles(loc, list) {
+    const key = CACHE_PREFIX + locKey(loc);
+    const value = JSON.stringify({ saved: Date.now(), titles: list });
     try {
-      sessionStorage.setItem(CACHE_PREFIX + locKey(loc), JSON.stringify(list));
-    } catch (e) {}
+      localStorage.setItem(key, value);
+    } catch (e) {
+      // Storage full: drop our old lists and try once more
+      dropCachedTitles();
+      try {
+        localStorage.setItem(key, value);
+      } catch (e2) {}
+    }
   }
   function dropCachedTitles() {
     try {
+      Object.keys(localStorage)
+        .filter((key) => key.startsWith("aw-lib-titles:"))
+        .forEach((key) => localStorage.removeItem(key));
+      // lists from older versions lived in the tab only
       Object.keys(sessionStorage)
-        .filter((key) => key.startsWith(CACHE_PREFIX))
+        .filter((key) => key.startsWith("aw-lib-titles:"))
         .forEach((key) => sessionStorage.removeItem(key));
     } catch (e) {}
   }
