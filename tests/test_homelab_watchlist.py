@@ -31,12 +31,22 @@ def test_waits_then_queues_once(monkeypatch):
     assert queued[0]["episodes"] == [EP1] and queued[0]["source"] == "watchlist"
     assert "gibt es jetzt auf Deutsch" in pushes[0]
 
-    # the same episode is never queued twice, a new one is
+    # an episode still waiting in the queue is not queued twice, a new one is
+    from aniworld.providers import normalize_url
+
+    monkeypatch.setattr(db, "active_episode_urls", lambda *a, **k: {normalize_url(EP1)})
     monkeypatch.setattr(watchlist, "available_episodes", _fake([EP1, EP2]))
     res = watchlist.check_entry(watchlist.get(SERIES))
     assert res["new"] == 1 and queued[1]["episodes"] == [EP2]
     assert pushes[1].startswith("⭐")
     assert watchlist.get(SERIES)["queued_count"] == 2
+
+    # a download that failed (not on disk, no longer queued) is tried again,
+    # quietly: it is no news
+    monkeypatch.setattr(db, "active_episode_urls", lambda *a, **k: set())
+    res = watchlist.check_entry(watchlist.get(SERIES))
+    assert res["new"] == 2 and queued[2]["episodes"] == [EP1, EP2]
+    assert len(pushes) == 2
 
     watchlist.remove(entry_id=entry["id"])
     assert watchlist.get(SERIES) is None

@@ -743,6 +743,7 @@
     });
   }
 
+  let watchPoll = null;
   async function loadWatchlist() {
     if (!watchBody) return;
     let data;
@@ -752,6 +753,8 @@
       return;
     }
     const rows = data.entries || [];
+    clearTimeout(watchPoll);
+    if (data.running) watchPoll = setTimeout(loadWatchlist, 4000); // follow a running check
     el("watchCount").textContent = rows.length ? `(${rows.length})` : "";
     if (!rows.length) {
       watchBody.innerHTML = `<tr class="empty-row"><td colspan="4">${esc(t("autosync.watch_empty", "Nothing on the watch list. Star a series in its download dialog."))}</td></tr>`;
@@ -791,7 +794,7 @@
         showToast(data.started
           ? t("autosync.watch_check_started", "Checking the watch list…")
           : t("autosync.watch_check_running", "A check is already running"));
-        setTimeout(loadWatchlist, 15000);
+        setTimeout(loadWatchlist, 1500);
       } catch (error) {
         showToast(error.message);
       }

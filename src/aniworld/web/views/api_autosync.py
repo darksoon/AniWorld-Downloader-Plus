@@ -104,7 +104,7 @@ def autosync_series():
         )
 
     # the exclusions are the truth: the report only mirrors the cloud
-    excluded = {e["series_url"] for e in db.get_autosync_exclusions()}
+    excluded = db.excluded_series_urls()
     series = []
     for row in report.get("results") or []:
         url = row.get("series_url")
@@ -119,7 +119,7 @@ def autosync_series():
                 "title": row.get("matched_title") or row.get("folder"),
                 "series_url": url,
                 "site": row.get("site"),
-                "autosync": url not in excluded,
+                "autosync": db._excl_norm(url) not in excluded,
                 "status": row.get("status"),
                 "missing": row.get("missing") or 0,
                 "waiting": row.get("waiting") or 0,

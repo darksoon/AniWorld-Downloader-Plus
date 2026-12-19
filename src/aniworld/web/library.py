@@ -9,6 +9,7 @@ import hashlib
 import os
 import shutil
 import threading
+import time
 
 from ..logger import get_logger
 from . import db, paths
@@ -179,8 +180,13 @@ def _signature(target):
         return None
 
 
+_CLASSIFY_MAX_AGE = 600  # deeper changes (below the season folders) show up after this
+
+
 def _classify_cached(target):
     sig = _signature(target)
+    if sig is not None:
+        sig = sig + (int(time.time() // _CLASSIFY_MAX_AGE),)
     key = str(target)
     with _classify_lock:
         hit = _classify_cache.get(key)

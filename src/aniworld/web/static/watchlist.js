@@ -4,6 +4,7 @@
   const count = document.getElementById("wlCount");
   const last = document.getElementById("wlLast");
   const checkBtn = document.getElementById("wlCheck");
+  let pollTimer = null;
 
   function when(value) {
     if (!value) return "";
@@ -63,6 +64,8 @@
     count.textContent = rows.length ? `(${rows.length})` : "";
     last.textContent = data.last_run ? t("watchlist.last_run", "Last check {when}", { when: when(data.last_run) }) : "";
     checkBtn.disabled = Boolean(data.running);
+    clearTimeout(pollTimer);
+    if (data.running) pollTimer = setTimeout(load, 4000); // follow a running check
     if (!rows.length) {
       grid.innerHTML = `<div class="empty-state wl-empty"><i class="fa-regular fa-star" aria-hidden="true"></i>
         <p>${esc(t("watchlist.empty", "Nothing on the watch list yet."))}</p></div>`;
@@ -98,7 +101,7 @@
     } catch (error) {
       showToast(error.message);
     }
-    setTimeout(load, 12000);
+    setTimeout(load, 1500);
   });
 
   load();

@@ -340,7 +340,7 @@ def find_candidates():
         if not title:
             continue
         series_url = _series_url(entry["url"])
-        if series_url in excluded:
+        if db._excl_norm(series_url) in excluded:
             continue
 
         labels = {
