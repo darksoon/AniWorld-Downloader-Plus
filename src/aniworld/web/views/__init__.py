@@ -40,6 +40,8 @@ ADMIN_ENDPOINTS = {
     "api.delete_custom_path",
     "api.delete_library_item",
     "api.library_check",
+    "api.library_check_cancel",
+    "api.library_bulk_toggle",
     "api.library_check_status",
     "api.library_check_ignore",
     "api.library_cache_clear",

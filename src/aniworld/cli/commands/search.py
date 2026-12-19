@@ -1,4 +1,4 @@
-"""aniworld search: a site search on this machine, no web UI needed."""
+"""aniworldplus search: a site search on this machine, no web UI needed."""
 
 from __future__ import annotations
 
@@ -141,7 +141,7 @@ def cmd_search(ctx):
     out.print(
         out.text(
             ("queue one: ", "faint"),
-            out.cmd("aniworld queue add URL"),
+            out.cmd("aniworldplus queue add URL"),
             ("   watch/download classic: ", "faint"),
             out.cmd("aniworld URL"),
         )

@@ -1,7 +1,7 @@
-"""The command overview appended to the classic ``aniworld --help``.
+"""The command overview appended to the classic ``aniworldplus --help``.
 
 Plain strings and ANSI codes only: importing rich here would slow down every
-``aniworld --help``.
+``aniworldplus --help``.
 """
 
 from __future__ import annotations
@@ -21,10 +21,10 @@ COMMANDS = (
 )
 
 EXAMPLES = (
-    "aniworld queue --watch",
-    "aniworld queue add https://aniworld.to/anime/stream/frieren-beyond-journeys-end",
-    "aniworld library check --wait",
-    "aniworld history stats --range month",
+    "aniworldplus queue --watch",
+    "aniworldplus queue add https://aniworld.to/anime/stream/frieren-beyond-journeys-end",
+    "aniworldplus library check --wait",
+    "aniworldplus history stats --range month",
 )
 
 
@@ -44,7 +44,7 @@ def overview(color: bool = False) -> str:
         lines.append(f"  {_style(name.ljust(width), '1;38;5;141', color)}  {text}")
     lines.append("")
     lines.append(
-        'Every command takes --json. Run "aniworld <command> --help" for details,'
+        'Every command takes --json. Run "aniworldplus <command> --help" for details,'
     )
     lines.append("for example:")
     for example in EXAMPLES:

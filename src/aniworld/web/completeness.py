@@ -81,6 +81,8 @@ _last_request = 0.0
 _run_lock = threading.Lock()
 _state_lock = threading.Lock()
 _state = {"running": False, "report": None, "progress": None}
+# Homelab: stop a running check, what was checked so far is kept
+_cancel = threading.Event()
 # A folder no search found is searched again after this long, not on every run
 _MISS_TTL = 24 * 60 * 60
 # The last report survives a restart of the web UI
@@ -783,15 +785,40 @@ def _check_folder(folder, where, refresh=False, sites=None, cached_files=False):
     }
 
 
-def run_check(limit=None, refresh=False):
+def _name(folder):
+    return getattr(folder, "name", folder)
+
+
+def cancel_check():
+    """Homelab: ask a running check to stop after the current title."""
+    if is_running():
+        _cancel.set()
+        return True
+    return False
+
+
+def _previous_rows():
+    with _state_lock:
+        previous = _state.get("report")
+    if previous is None:
+        previous = _load_report()
+    return list((previous or {}).get("results") or [])
+
+
+def run_check(limit=None, refresh=False, path_ids=None):
     """Walk the library once and return a report dict. Read-only, no queueing.
 
     Uses the cached matches and coverage unless ``refresh`` is set, which forces
     a fresh search and scrape for every folder.
+
+    Homelab: ``path_ids`` checks only those libraries, and a cancelled run
+    stops early. In both cases the rows of every title that was not checked
+    this time are carried over from the last report, so nothing is lost.
     """
     if not _run_lock.acquire(blocking=False):
         raise RuntimeError("A completeness check is already running")
 
+    _cancel.clear()
     try:
         # A library that is not mounted right now (NFS down, drive missing)
         # must not wipe its rows from the report: they are carried over
@@ -799,8 +826,14 @@ def run_check(limit=None, refresh=False):
             name for name, _path_id, root in paths.download_roots() if not root.is_dir()
         ]
         folders = _title_folders()
+        all_keys = {(_name(folder), where or "") for folder, where, _pid in folders}
+        if path_ids:
+            wanted = {None if pid in (None, "", 0) else int(pid) for pid in path_ids}
+            folders = [f for f in folders if f[2] in wanted]
         if limit:
             folders = folders[:limit]
+        checked_keys = set()
+        cancelled = False
 
         with _state_lock:
             _state["running"] = True
@@ -809,9 +842,14 @@ def run_check(limit=None, refresh=False):
         rows = []
         sites = _root_sites()
         for index, (folder, where, path_id) in enumerate(folders, start=1):
+            if _cancel.is_set():
+                cancelled = True
+                logger.info("Completeness check cancelled after %d title(s)", index - 1)
+                break
             row = _check_folder(
                 folder, where, refresh=refresh, sites=sites_for_path(path_id, sites)
             )
+            checked_keys.add((_name(folder), where or ""))
             if row is not None:
                 rows.append(row)
             with _state_lock:
@@ -819,6 +857,22 @@ def run_check(limit=None, refresh=False):
 
         kept = _rows_of_unavailable_roots(unavailable) if not limit else []
         rows.extend(kept)
+        partial = bool(path_ids) or cancelled
+        if partial and not limit:
+            # titles not checked this time keep their row from the last report
+            have = {(r.get("folder"), r.get("where") or "") for r in rows}
+            for old in _previous_rows():
+                key = (old.get("folder"), old.get("where") or "")
+                if key in have or key in checked_keys or key not in all_keys:
+                    continue
+                rows.append(old)
+                have.add(key)
+            rows.sort(
+                key=lambda r: (
+                    (r.get("where") or "").lower(),
+                    str(r.get("folder") or "").lower(),
+                )
+            )
         report = {
             "finished_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "checked": len(rows),
@@ -831,6 +885,10 @@ def run_check(limit=None, refresh=False):
             ),
             "results": rows,
         }
+        if cancelled:
+            report["cancelled"] = True
+        if path_ids:
+            report["partial"] = True
         if unavailable:
             report["unavailable_roots"] = unavailable
             report["kept_rows"] = len(kept)
@@ -857,6 +915,7 @@ def run_check(limit=None, refresh=False):
         )
         return report
     finally:
+        _cancel.clear()
         with _state_lock:
             _state["running"] = False
         _run_lock.release()
@@ -919,6 +978,8 @@ def state():
                 for row in report["results"]
             ],
         }
+    if report and report.get("results"):
+        report = {**report, "results": _with_queued(report["results"])}
     repairs = _load_repairs()
     with _state_lock:
         return {
@@ -931,6 +992,86 @@ def state():
                 for r in repairs["pending"]
             ],
         }
+
+
+def _queued_by_series():
+    """Homelab: {series url: episode URLs queued or running}, all normalized."""
+    import json as _json
+
+    out = {}
+    try:
+        with db.session() as conn:
+            rows = conn.execute(
+                "SELECT series_url, episodes FROM download_queue "
+                "WHERE status IN ('queued', 'running')"
+            ).fetchall()
+    except Exception:  # pragma: no cover - the report matters more
+        return out
+    for series_url, episodes in rows:
+        try:
+            items = _json.loads(episodes or "[]")
+            key = normalize_url(series_url or "")
+        except Exception:  # noqa: S112 - one odd row must not hide the rest
+            continue
+        urls = out.setdefault(key, set())
+        for item in items:
+            url = item.get("url") if isinstance(item, dict) else item
+            if isinstance(url, str):
+                urls.add(normalize_url(url))
+    return out
+
+
+def _with_queued(rows):
+    """Homelab: mark missing episodes that already wait in the queue (#4)."""
+    queued = _queued_by_series()
+    if not queued:
+        return rows
+    out = []
+    for row in rows:
+        urls = (
+            queued.get(normalize_url(row.get("series_url") or ""))
+            if row.get("series_url")
+            else None
+        )
+        if urls:
+            picked = [
+                u
+                for u in (row.get("missing_episodes") or []) + (row.get("extras") or [])
+                if normalize_url(u) in urls
+            ]
+            if picked:
+                row = {**row, "queued_episodes": picked}
+        out.append(row)
+    return out
+
+
+def set_many(rows, kind, enabled):
+    """Homelab: the cloud or the bell for many series at once (#3)."""
+    urls = {}
+    for row in rows:
+        url = row.get("series_url")
+        if url:
+            urls[normalize_url(url)] = (
+                row.get("matched_title") or row.get("folder") or ""
+            )
+    if kind == "cloud":
+        for url, title in urls.items():
+            if enabled:
+                db.remove_autosync_exclusion(series_url=url)
+            else:
+                db.add_autosync_exclusion(url, title)
+        field = "autosync"
+    else:
+        notify_prefs.set_many(urls, enabled)
+        field = "notify"
+    with _state_lock:
+        report = _state.get("report") or {}
+        for row in report.get("results") or []:
+            if row.get("series_url") and normalize_url(row["series_url"]) in urls:
+                row[field] = bool(enabled)
+    if report:
+        _save_report(report)
+    return len(urls)
 
 
 def clear_cache():

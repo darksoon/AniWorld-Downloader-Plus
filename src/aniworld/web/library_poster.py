@@ -136,4 +136,76 @@ def poster_for(folder_name: str, custom_path_id=None, lang_folder=None) -> Path 
     if target is None or not target.is_dir():
         return None
     source = find_poster(target)
-    return thumbnail(source) if source else None
+    if source:
+        return thumbnail(source)
+    return online_poster(folder_name, custom_path_id)
+
+
+# ---------------------------------------------------------------------------
+# Homelab (#5): no poster file in the folder, use the one of the matched series
+# ---------------------------------------------------------------------------
+ONLINE_DIR = THUMB_DIR / "online"
+_online_slots = threading.BoundedSemaphore(2)
+_RETRY_SECONDS = 24 * 3600
+
+
+def _series_url_of(folder_name, custom_path_id):
+    try:
+        from .autosync import _folder_series_url
+
+        return _folder_series_url(folder_name, custom_path_id)[0]
+    except Exception:  # pragma: no cover - no match, no poster
+        return None
+
+
+def online_poster(folder_name, custom_path_id=None):
+    """The matched series' poster from the site, downloaded once and kept."""
+    import time
+    import urllib.request
+
+    url = _series_url_of(folder_name, custom_path_id)
+    if not url:
+        return None
+    key = hashlib.sha1(url.encode("utf-8"), usedforsecurity=False).hexdigest()
+    ONLINE_DIR.mkdir(parents=True, exist_ok=True)
+    target = ONLINE_DIR / f"{key}.jpg"
+    miss = ONLINE_DIR / f"{key}.none"
+    if target.is_file() and target.stat().st_size:
+        return target
+    if miss.is_file() and time.time() - miss.stat().st_mtime < _RETRY_SECONDS:
+        return None
+    if not _online_slots.acquire(timeout=30):
+        return None
+    try:
+        if target.is_file() and target.stat().st_size:  # another request was faster
+            return target
+        from ..providers import resolve_provider
+        from .completeness import _pace
+
+        _pace()
+        series = resolve_provider(url).series_cls(url=url)
+        image = getattr(series, "poster_url", "") or ""
+        if not image.startswith("http"):
+            miss.touch()
+            return None
+        request = urllib.request.Request(image, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(request, timeout=20) as response:
+            data = response.read(5 * 1024 * 1024)
+        if len(data) < 500:
+            miss.touch()
+            return None
+        tmp = target.with_suffix(".part")
+        tmp.write_bytes(data)
+        tmp.replace(target)
+        small = thumbnail(target)
+        if small is None:  # not an image after all
+            target.unlink(missing_ok=True)
+            miss.touch()
+            return None
+        return small
+    except Exception as exc:
+        logger.debug("online poster for %s failed: %s", folder_name, exc)
+        miss.touch()
+        return None
+    finally:
+        _online_slots.release()

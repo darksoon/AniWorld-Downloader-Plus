@@ -19,6 +19,14 @@ def register(bp):
     bp.add_url_rule("/library/poster", view_func=library_poster)
     bp.add_url_rule("/library/delete", view_func=delete_library_item, methods=["POST"])
     bp.add_url_rule("/library/check", view_func=library_check, methods=["POST"])
+    # Homelab: stop a running check, keep what it found so far (#6)
+    bp.add_url_rule(
+        "/library/check/cancel", view_func=library_check_cancel, methods=["POST"]
+    )
+    # Homelab: cloud or bell for a whole library at once (#3)
+    bp.add_url_rule(
+        "/library/bulk-toggle", view_func=library_bulk_toggle, methods=["POST"]
+    )
     bp.add_url_rule(
         "/library/check/ignore", view_func=library_check_ignore, methods=["POST"]
     )
@@ -178,11 +186,19 @@ def library_check():
 
     data = request.get_json(silent=True) or {}
     refresh = _truthy(data.get("refresh"))
+    # Homelab: check only some libraries; "default" is the default download dir
+    raw = data.get("path_ids")
+    path_ids = None
+    if isinstance(raw, list) and raw:
+        try:
+            path_ids = [None if v in (None, "", "default") else int(v) for v in raw]
+        except (TypeError, ValueError):
+            return jsonify({"error": "path_ids must be numbers"}), 400
 
     completeness.mark_started()
     threading.Thread(
         target=_run_check_quietly,
-        args=(refresh,),
+        args=(refresh, path_ids),
         name="aniworld-completeness",
         daemon=True,
     ).start()
@@ -203,9 +219,29 @@ def _truthy(value):
     return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _run_check_quietly(refresh=False):
+def library_check_cancel():
+    _guard()
+    return jsonify({"ok": True, "cancelled": completeness.cancel_check()})
+
+
+def library_bulk_toggle():
+    """Homelab: the cloud or the bell for every matched title of one library."""
+    _guard()
+    data = _json_body()
+    kind = data.get("kind")
+    if kind not in ("cloud", "bell"):
+        return jsonify({"error": "kind must be cloud or bell"}), 400
+    where = data.get("where")
+    rows = (completeness.state().get("report") or {}).get("results") or []
+    if isinstance(where, str):
+        rows = [r for r in rows if (r.get("where") or "") == where]
+    count = completeness.set_many(rows, kind, data.get("enabled") is True)
+    return jsonify({"ok": True, "changed": count})
+
+
+def _run_check_quietly(refresh=False, path_ids=None):
     try:
-        completeness.run_check(refresh=refresh)
+        completeness.run_check(refresh=refresh, path_ids=path_ids)
     except RuntimeError as exc:
         logger.info("Completeness check skipped: %s", exc)
     except Exception:
@@ -214,7 +250,11 @@ def _run_check_quietly(refresh=False):
 
 def library_check_status():
     _guard()
-    return jsonify(completeness.state())
+    from ..settings_store import autosync_enabled
+
+    data = completeness.state()
+    data["autosync_enabled"] = autosync_enabled()
+    return jsonify(data)
 
 
 def library_series():

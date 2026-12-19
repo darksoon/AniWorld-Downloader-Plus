@@ -153,7 +153,7 @@ EXPOSE 8080
 
 # Wait for a working display before starting the app, including custom commands.
 ENTRYPOINT ["tini", "-g", "--", "xvfb-run", "-a", "-s", "-screen 0 1280x720x24"]
-CMD ["aniworld", "--web-ui", "--web-expose", "--no-browser", "--web-port", "8080"]
+CMD ["aniworldplus", "--web-ui", "--web-expose", "--no-browser", "--web-port", "8080"]
 
 # Squash the runtime filesystem into the final image.
 FROM scratch AS final
@@ -177,4 +177,4 @@ USER aniworld
 EXPOSE 8080
 
 ENTRYPOINT ["tini", "-g", "--", "xvfb-run", "-a", "-s", "-screen 0 1280x720x24"]
-CMD ["aniworld", "--web-ui", "--web-expose", "--no-browser", "--web-port", "8080"]
+CMD ["aniworldplus", "--web-ui", "--web-expose", "--no-browser", "--web-port", "8080"]

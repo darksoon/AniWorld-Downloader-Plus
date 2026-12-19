@@ -126,7 +126,7 @@ def log_file_path():
 class AppLogFileHandler(RotatingFileHandler):
     """Appending, size-rotated log file that is only created on first use.
 
-    Nothing is opened until a record is written, so ``aniworld --help`` does
+    Nothing is opened until a record is written, so ``aniworldplus --help`` does
     not create or touch a file. If the config dir cannot be written the log
     falls back to the temp dir, and if that fails too logging to file is
     skipped instead of breaking the program.

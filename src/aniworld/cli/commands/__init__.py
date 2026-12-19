@@ -217,13 +217,13 @@ def build_parser():
     )
 
     parser = _Parser(
-        prog="aniworld",
+        prog="aniworldplus",
         description=(
             "AniWorld-Downloader Plus commands. Most of them talk to the running "
             "web UI, so downloads go through its queue, pause window and history."
         ),
-        epilog='The classic CLI still works: "aniworld URL", "aniworld -w", '
-        '"aniworld --help".',
+        epilog='The classic CLI still works: "aniworld URL", "aniworldplus -w", '
+        '"aniworldplus --help".',
         parents=[_common_options(False)],
         formatter_class=argparse.RawDescriptionHelpFormatter,
         allow_abbrev=False,
@@ -282,7 +282,7 @@ def run(argv, *, output=None, client_factory=None) -> int:
         out.json_mode = bool(getattr(args, "json", False)) or out.json_mode
     ctx = Context(args, out, client_factory)
     handler = getattr(args, "handler", None)
-    if handler is None:  # a group without its action, e.g. "aniworld queue window"
+    if handler is None:  # a group without its action, e.g. "aniworldplus queue window"
         parser.parse_args([*argv, "--help"])
         return EXIT_USAGE
     if client_factory is None:
@@ -307,14 +307,14 @@ def _call(handler, ctx, out) -> int:
         out.print("")
         return 130
     except BrokenPipeError:
-        # "aniworld config show | head -1": the reader is gone, that is fine.
+        # "aniworldplus config show | head -1": the reader is gone, that is fine.
         _silence_stdout(out.file)
         return EXIT_OK
     except ServerUnreachable as exc:
         server = redact(exc.server)
         out.error(
             f"The web UI at {server} is not reachable ({exc.reason or 'no answer'}).",
-            "Start it with 'aniworld -w', or point --server / ANIWORLD_SERVER at it.",
+            "Start it with 'aniworldplus -w', or point --server / ANIWORLD_SERVER at it.",
         )
         return EXIT_UNREACHABLE
     except ApiError as exc:

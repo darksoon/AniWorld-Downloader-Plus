@@ -57,3 +57,18 @@ def set_on(series_url: str, on: bool) -> bool:
         tmp.write_text(json.dumps(sorted(current)), encoding="utf-8")
         tmp.replace(path)
     return on
+
+
+def set_many(series_urls, on: bool) -> int:
+    """Homelab: switch the bell for many series in one write."""
+    urls = {_norm(u) for u in series_urls if u}
+    urls.discard("")
+    with _lock:
+        current = muted()
+        current = (current - urls) if on else (current | urls)
+        path = _path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(sorted(current)), encoding="utf-8")
+        tmp.replace(path)
+    return len(urls)

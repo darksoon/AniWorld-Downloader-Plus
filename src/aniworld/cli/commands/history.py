@@ -1,4 +1,4 @@
-"""aniworld history: finished downloads and the statistics page."""
+"""aniworldplus history: finished downloads and the statistics page."""
 
 from __future__ import annotations
 

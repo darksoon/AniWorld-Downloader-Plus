@@ -1,5 +1,5 @@
 [project]
-name = "aniworld"
+name = "aniworld-plus"
 version = "5.8.4"
 description = "AniWorld-Downloader is a command-line tool for downloading and streaming movies and series."
 readme = "README.md"
@@ -62,7 +62,9 @@ donate = "https://github.com/sponsors/phoenixthrush"
 discord = "https://discord.com/invite/BfDvrKd8V5"
 
 [project.scripts]
-aniworld = "aniworld.__main__:main"
+# Plus has its own command, so it installs next to the original aniworld (#9)
+aniworldplus = "aniworld.__main__:main"
+aniworld-plus = "aniworld.__main__:main"
 
 [tool.setuptools.package-data]
 aniworld = [

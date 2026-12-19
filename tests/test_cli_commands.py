@@ -169,7 +169,7 @@ def test_queue_lists_groups_like_the_web_ui(api, queue_item):
     assert out.index("Waiting") < out.index("Needs attention") < out.index("Done")
     assert "Waiting Show" in out
     assert "2 episodes" in out
-    assert f"aniworld queue unpark {parked}" in out
+    assert f"aniworldplus queue unpark {parked}" in out
     assert "[parked]" in out  # plain chips when not a terminal
     assert not ANSI.search(out)
 
@@ -379,7 +379,7 @@ def test_server_unreachable_exits_3():
     code, _, err = run_cli(["queue"], down)
     assert code == 3
     assert "not reachable" in err
-    assert "aniworld -w" in err
+    assert "aniworldplus -w" in err
     code, out, _ = run_cli(["queue"], down, json_mode=True)
     assert code == 3
     assert json.loads(out)["ok"] is False

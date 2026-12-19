@@ -1,7 +1,7 @@
 """Version of this build and the update check against its GitHub releases.
 
 Importing this module has no side effects. Only ``check_for_update`` goes to
-the network, and only when it is called (``aniworld --check-update``).
+the network, and only when it is called (``aniworldplus --check-update``).
 """
 
 import json
@@ -18,7 +18,7 @@ PROJECT_REPO = "darksoon/AniWorld-Downloader-Plus"
 RELEASES_API = f"https://api.github.com/repos/{PROJECT_REPO}/releases/latest"
 RELEASES_PAGE = f"https://github.com/{PROJECT_REPO}/releases"
 
-# Exit codes of "aniworld --check-update" and "aniworld version --check"
+# Exit codes of "aniworldplus --check-update" and "aniworldplus version --check"
 EXIT_UP_TO_DATE = 0
 EXIT_UPDATE_AVAILABLE = 1
 EXIT_CHECK_FAILED = 3
@@ -27,11 +27,16 @@ EXIT_CHECK_FAILED = 3
 def get_version():
     """Installed package version, falling back to pyproject when run from source."""
     try:
-        installed = _package_version("aniworld")
+        installed = _package_version("aniworld-plus")
         if installed:
             return installed
     except PackageNotFoundError:
-        pass
+        try:  # an install from before the rename
+            installed = _package_version("aniworld")
+            if installed:
+                return installed
+        except PackageNotFoundError:
+            pass
     except Exception:
         pass
 

@@ -25,6 +25,9 @@
         </div>
         <button type="button" class="v2lib-icon-btn" id="libraryRefresh" data-i18n-aria="common.refresh" aria-label="Refresh" data-i18n-title="common.refresh" title="Refresh"><i class="fa-solid fa-rotate-right" aria-hidden="true"></i></button>
       </div>
+      <select class="v2lib-scope" id="libraryCheckScope" hidden data-i18n-aria="library.check_scope" aria-label="Check which library">
+        <option value="" data-i18n="library.bulk_all">All libraries</option>
+      </select>
       <button type="button" class="btn btn-secondary v2lib-btn" id="libraryCheckBtn"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i><span data-check-label data-i18n="library.v2.run_check">Run check</span></button>
       <button type="button" class="btn btn-primary v2lib-btn" id="libraryQueueAllBtn" data-action="queue-all" disabled><i class="fa-solid fa-download" aria-hidden="true"></i><span data-i18n="library.v2.download_all">Download all missing</span></button>
     </div>

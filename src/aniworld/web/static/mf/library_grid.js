@@ -114,17 +114,49 @@
     }
   }
 
-  async function loadTitles() {
+  /* Homelab (#7): the last list of a location is kept in the tab, so going
+     back to the library paints at once; the fresh list follows quietly. */
+  const CACHE_PREFIX = "aw-lib-titles:";
+  function cachedTitles(loc) {
+    try {
+      const raw = sessionStorage.getItem(CACHE_PREFIX + locKey(loc));
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  function storeTitles(loc, list) {
+    try {
+      sessionStorage.setItem(CACHE_PREFIX + locKey(loc), JSON.stringify(list));
+    } catch (e) {}
+  }
+  function dropCachedTitles() {
+    try {
+      Object.keys(sessionStorage)
+        .filter((key) => key.startsWith(CACHE_PREFIX))
+        .forEach((key) => sessionStorage.removeItem(key));
+    } catch (e) {}
+  }
+
+  async function loadTitles(useCache = true) {
     const loc = current();
     if (!loc) {
       titles = [];
       return;
     }
-    if (window.MFSkeleton) window.MFSkeleton.show(grid, "cards", 12);
+    const cached = useCache ? cachedTitles(loc) : null;
+    if (cached) {
+      titles = cached;
+      renderGrid();
+    } else if (window.MFSkeleton) {
+      window.MFSkeleton.show(grid, "cards", 12);
+    }
     try {
       const data = await apiFetch(`/api/library/titles?${locQuery(loc)}`);
       titles = data.titles || [];
+      storeTitles(loc, titles);
     } catch (e) {
+      if (cached) return; // keep showing what we had
       titles = [];
       grid.innerHTML = `<div class="empty-state">${esc(t("library.load_failed", "Failed to load library."))}</div>`;
       throw e;
@@ -143,11 +175,20 @@
 
   function renderFilters() {
     const counts = { all: 0, incomplete: 0, complete: 0, problem: 0, unmatched: 0 };
-    titles.forEach((entry) => {
-      counts.all += 1;
-      const flag = flagOf(reportRow(entry.folder));
-      if (flag in counts) counts[flag] += 1;
-    });
+    if (state.view === "list") {
+      // Homelab (#5): the list shows every library, so count the whole report
+      report.forEach((row) => {
+        counts.all += 1;
+        const flag = flagOf(row);
+        if (flag in counts) counts[flag] += 1;
+      });
+    } else {
+      titles.forEach((entry) => {
+        counts.all += 1;
+        const flag = flagOf(reportRow(entry.folder));
+        if (flag in counts) counts[flag] += 1;
+      });
+    }
     if (state.filter !== "all" && !counts[state.filter]) state.filter = "all";
     filterChips.querySelectorAll("[data-filter]").forEach((chip) => {
       chip.classList.toggle("is-active", chip.dataset.filter === state.filter);
@@ -371,12 +412,27 @@
   });
   setCollapsed(store.get("aw-lib-check-collapsed", "1") === "1");
 
+  /* Homelab (#5): the list view filters by the same chips */
+  window.LibFilter = function (where, folder) {
+    const q = state.q.toLowerCase();
+    if (q && !String(folder).toLowerCase().includes(q)) return false;
+    if (state.filter === "all") return true;
+    return flagOf(report.get(`${where}|${folder}`)) === state.filter;
+  };
+  function filterChanged() {
+    document.dispatchEvent(new CustomEvent("library-filter-changed"));
+  }
+
   /* ===== Ansicht ===== */
   function applyView() {
     const grid_ = state.view === "grid";
     root.querySelector("[data-lib-body]").hidden = !grid_;
-    toolbar.hidden = !grid_;
+    toolbar.hidden = false;
+    locationChips.hidden = !grid_;
+    sortSelect.hidden = !grid_;
     if (tree) tree.hidden = grid_;
+    renderFilters();
+    filterChanged();
     viewSwitch.querySelectorAll("[data-view]").forEach((btn) => {
       btn.classList.toggle("is-active", btn.dataset.view === state.view);
       btn.setAttribute("aria-pressed", btn.dataset.view === state.view ? "true" : "false");
@@ -414,6 +470,7 @@
     state.filter = chip.dataset.filter;
     store.set("aw-lib-filter", state.filter);
     renderGrid();
+    filterChanged();
   });
 
   let searchTimer = null;
@@ -422,6 +479,7 @@
     searchTimer = setTimeout(() => {
       state.q = searchInput.value.trim();
       renderGrid();
+      filterChanged();
     }, 150);
   });
 
@@ -447,6 +505,20 @@
   document.addEventListener("library-check-updated", (event) => {
     setReport(event.detail);
     if (titles.length) renderGrid();
+    else renderFilters();
+    filterChanged();
+  });
+
+  // Homelab (#5): the refresh button reads the folders again, no cache
+  document.addEventListener("library-refresh", async () => {
+    dropCachedTitles();
+    try {
+      await loadLocations();
+      renderLocations();
+      await loadTitles(false);
+      renderGrid();
+    } catch (e) {}
+    document.dispatchEvent(new CustomEvent("library-refreshed"));
   });
 
   // aria-labels follow the UI language (i18n.js only does text/title/placeholder)
