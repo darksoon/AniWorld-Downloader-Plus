@@ -624,6 +624,7 @@
     }
     loadCustomPaths();
     loadAutosyncExclusion(url);
+    loadWatchState(url);
 
     try {
       const [series, seasonData] = await Promise.all([
@@ -667,6 +668,70 @@
   el("mangaFireFormat").addEventListener("change", () => {
     if (isMangaFire(seriesUrl)) openSeries(seriesUrl);
   });
+
+  // Homelab: watch list, a star that waits for the German dub
+  const watchBtn = el("watchBtn");
+  const watchNote = el("watchNote");
+  let watched = false;
+
+  function paintWatch(entry) {
+    if (!watchBtn) return;
+    watchBtn.setAttribute("aria-pressed", watched ? "true" : "false");
+    watchBtn.classList.toggle("is-on", watched);
+    watchBtn.querySelector("i").className = watched ? "fa-solid fa-star" : "fa-regular fa-star";
+    el("watchLabel").textContent = watched
+      ? t("index.watching", "On the watch list")
+      : t("index.watch", "Notify me when it is out in German");
+    let note = "";
+    if (watched && entry) {
+      note = entry.found_at
+        ? t("index.watch_found", "Out in German, {n} episodes queued. New ones follow on their own.", { n: entry.queued_count })
+        : t("index.watch_waiting", "Checked every few hours. As soon as episodes are out in German, you get a push and they are downloaded.");
+    }
+    watchNote.textContent = note;
+    watchNote.hidden = !note;
+  }
+
+  async function loadWatchState(url) {
+    if (!watchBtn) return;
+    watchBtn.hidden = true;
+    watchNote.hidden = true;
+    try {
+      const data = await apiFetch(`/api/watchlist/state?url=${encodeURIComponent(url)}`);
+      if (url !== seriesUrl || !data.supported) return;
+      watched = Boolean(data.watched);
+      paintWatch(data.entry);
+      watchBtn.hidden = false;
+    } catch (e) {
+      watchBtn.hidden = true;
+    }
+  }
+
+  if (watchBtn) {
+    watchBtn.addEventListener("click", async () => {
+      watchBtn.disabled = true;
+      try {
+        const data = await apiSend("/api/watchlist", "POST", {
+          series_url: seriesUrl,
+          title: seriesTitle,
+          poster_url: el("seriesPoster").getAttribute("src") || "",
+          custom_path_id: customPathSelect.value || null,
+          watched: !watched
+        });
+        watched = Boolean(data.watched);
+        paintWatch(data.entry);
+        showToast(
+          watched
+            ? t("index.watch_added", "Watching. You get a push once it is out in German.")
+            : t("index.watch_removed", "Removed from the watch list")
+        );
+      } catch (error) {
+        showToast(error.message);
+      } finally {
+        watchBtn.disabled = false;
+      }
+    });
+  }
 
   // Only meaningful for aniworld titles, that is all Auto-Sync looks at
   async function loadAutosyncExclusion(url) {

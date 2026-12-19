@@ -135,6 +135,30 @@
     <div id="previewReport" class="sync-report"></div>
   </details>
 
+  <details class="as-fold" id="foldWatch" open>
+    <summary><i class="fa-solid fa-star" aria-hidden="true"></i>
+      <span data-i18n="autosync.watch_title">Watch list</span>
+      <span class="as-fold-note" id="watchCount"></span></summary>
+    <p class="hint" data-i18n="autosync.watch_hint">
+      Series you starred in the download dialog. They are checked every few hours; once episodes are out in
+      German you get a push and they are downloaded. New episodes after that follow on their own.
+    </p>
+    <div class="inline-form">
+      <button class="btn btn-ghost" id="watchCheckBtn" data-i18n="autosync.watch_check">Check now</button>
+    </div>
+    <table class="data-table stacked-table">
+      <thead>
+        <tr>
+          <th data-i18n="autosync.title_column">Title</th>
+          <th data-i18n="autosync.watch_state">State</th>
+          <th data-i18n="autosync.watch_checked">Last checked</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="watchBody"></tbody>
+    </table>
+  </details>
+
   <details class="as-fold" id="foldExclusions">
     <summary><i class="fa-solid fa-ban" aria-hidden="true"></i>
       <span data-i18n="autosync.excluded_title">Excluded titles</span>

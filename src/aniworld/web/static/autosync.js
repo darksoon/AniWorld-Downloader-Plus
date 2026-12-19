@@ -732,6 +732,72 @@
   });
 
   /* ===== Exclusions ===== */
+  /* Homelab: watch list, series waiting for the German dub */
+  const watchBody = el("watchBody");
+
+  function whenLocal(value) {
+    if (!value) return "-";
+    const d = new Date(String(value).replace(" ", "T") + "Z");
+    return isNaN(d.getTime()) ? value : d.toLocaleString(window.UI_LANGUAGE || undefined, {
+      day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
+    });
+  }
+
+  async function loadWatchlist() {
+    if (!watchBody) return;
+    let data;
+    try {
+      data = await apiFetch("/api/watchlist");
+    } catch (error) {
+      return;
+    }
+    const rows = data.entries || [];
+    el("watchCount").textContent = rows.length ? `(${rows.length})` : "";
+    if (!rows.length) {
+      watchBody.innerHTML = `<tr class="empty-row"><td colspan="4">${esc(t("autosync.watch_empty", "Nothing on the watch list. Star a series in its download dialog."))}</td></tr>`;
+      return;
+    }
+    watchBody.innerHTML = rows.map((row) => {
+      let state;
+      if (row.last_error) state = t("autosync.watch_error", "Check failed");
+      else if (row.found_at) state = t("autosync.watch_found", "Out in German · {n} queued", { n: row.queued_count });
+      else if (row.checked_at) state = t("autosync.watch_waiting", "Waiting for German");
+      else state = t("autosync.watch_pending", "Not checked yet");
+      return `
+        <tr>
+          <td><a href="${esc(row.series_url)}" target="_blank" rel="noopener noreferrer">${esc(row.title || row.series_url)}</a></td>
+          <td title="${esc(row.last_error || "")}">${esc(state)}</td>
+          <td>${esc(whenLocal(row.checked_at))}</td>
+          <td><button class="btn btn-danger" data-unwatch="${esc(row.id)}">${esc(t("common.remove", "Remove"))}</button></td>
+        </tr>`;
+    }).join("");
+  }
+
+  if (watchBody) {
+    watchBody.addEventListener("click", async (event) => {
+      const btn = event.target.closest("[data-unwatch]");
+      if (!btn) return;
+      btn.disabled = true;
+      try {
+        await apiSend(`/api/watchlist/${btn.dataset.unwatch}`, "DELETE");
+      } catch (error) {
+        showToast(error.message);
+      }
+      loadWatchlist();
+    });
+    el("watchCheckBtn").addEventListener("click", async () => {
+      try {
+        const data = await apiSend("/api/watchlist/check", "POST", {});
+        showToast(data.started
+          ? t("autosync.watch_check_started", "Checking the watch list…")
+          : t("autosync.watch_check_running", "A check is already running"));
+        setTimeout(loadWatchlist, 15000);
+      } catch (error) {
+        showToast(error.message);
+      }
+    });
+  }
+
   async function loadExclusions() {
     let data;
     try {
@@ -846,4 +912,5 @@
   load();
   loadSeries();
   loadExclusions();
+  loadWatchlist();
 })();

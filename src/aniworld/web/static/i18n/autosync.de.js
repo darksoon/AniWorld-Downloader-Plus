@@ -48,5 +48,18 @@ window.addTranslations("de", {
   "autosync.v3.run_now": "Jetzt ausführen",
   "autosync.v3.run_hint": "Führt Auto-Sync für alle verfolgten Serien aus.",
   "autosync.v3.also_runs": "Läuft außerdem automatisch: {when}.",
-  "autosync.v3.turn_off_confirm": "Auto-Sync ausschalten? Dann wird nichts mehr von selbst eingereiht. Wieder einschalten kannst du es in den Einstellungen."
+  "autosync.v3.turn_off_confirm": "Auto-Sync ausschalten? Dann wird nichts mehr von selbst eingereiht. Wieder einschalten kannst du es in den Einstellungen.",
+  "autosync.watch_title": "Merkliste",
+  "autosync.watch_hint": "Serien, die du im Download-Dialog mit dem Stern gemerkt hast. Sie werden alle paar Stunden geprüft. Sobald es Folgen auf Deutsch gibt, kommt ein Push und sie werden geladen. Neue Folgen danach kommen von selbst.",
+  "autosync.watch_check": "Jetzt prüfen",
+  "autosync.watch_state": "Stand",
+  "autosync.watch_checked": "Zuletzt geprüft",
+  "autosync.watch_empty": "Noch nichts gemerkt. Im Download-Dialog einer Serie auf den Stern tippen.",
+  "autosync.watch_error": "Prüfung fehlgeschlagen",
+  "autosync.watch_found": "Auf Deutsch da · {n} eingereiht",
+  "autosync.watch_waiting": "Wartet auf Deutsch",
+  "autosync.watch_pending": "Noch nicht geprüft",
+  "autosync.watch_check_started": "Merkliste wird geprüft …",
+  "autosync.watch_check_running": "Eine Prüfung läuft schon"
+
 });

@@ -28,7 +28,8 @@
     problem: "fa-circle-exclamation",
     library: "fa-list-check",
     library_missing: "fa-list-check",
-    login: "fa-key"
+    login: "fa-key",
+    watch: "fa-star"
   };
   var TONES = {
     done: "ok",
@@ -41,7 +42,8 @@
     problem: "bad",
     login: "warn",
     library: "info",
-    library_missing: "info"
+    library_missing: "info",
+    watch: "ok"
   };
 
   var escHtml =
@@ -238,6 +240,8 @@
         return t("shell.notif.t_library", "Library check complete");
       case "login":
         return t("shell.notif.t_login", "Saved login no longer works");
+      case "watch":
+        return t("shell.notif.t_watch", "Watched series is out");
       default:
         return t("shell.notif.title", "Notifications");
     }
@@ -292,6 +296,8 @@
           "The saved login for {host} no longer gives hosters. Renew the token ({setting}).",
           { host: p.host, setting: p.setting }
         );
+      case "watch":
+        return t("shell.notif.watch", ev.text, { title: title });
       default:
         return ev.text;
     }

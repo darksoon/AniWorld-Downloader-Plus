@@ -234,6 +234,13 @@
           <div class="series-genres" id="seriesGenres"></div>
           <div class="series-year" id="seriesYear"></div>
           <div class="series-desc" id="seriesDesc"></div>
+          {% if is_admin %}
+          <button type="button" class="btn btn-ghost watch-btn" id="watchBtn" hidden aria-pressed="false">
+            <i class="fa-regular fa-star" aria-hidden="true"></i>
+            <span id="watchLabel" data-i18n="index.watch">Notify me when it is out in German</span>
+          </button>
+          <p class="watch-note" id="watchNote" hidden></p>
+          {% endif %}
         </div>
       </div>
 

@@ -15,6 +15,7 @@ from . import (
     api_notifications,
     api_queue,
     api_settings,
+    api_watchlist,
     pages,
 )
 
@@ -68,6 +69,10 @@ ADMIN_ENDPOINTS = {
     "api.list_api_keys",
     "api.create_api_key",
     "api.delete_api_key",
+    "api.watchlist_list",
+    "api.watchlist_add",
+    "api.watchlist_delete",
+    "api.watchlist_check",
 }
 
 
@@ -84,6 +89,7 @@ def register_blueprints(app):
         api_keys,
         api_history,
         api_notifications,
+        api_watchlist,
     ):
         module.register(api)
     app.register_blueprint(api)

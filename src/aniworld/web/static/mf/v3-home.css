@@ -900,3 +900,9 @@ html[data-theme="light"] .v3home-hero-art {
   object-fit: cover;
   mask-image: radial-gradient(circle, #000 55%, transparent 72%);
 }
+
+/* Homelab: watch list star in the series dialog */
+.watch-btn { margin-top: 12px; display: inline-flex; align-items: center; gap: 8px; }
+.watch-btn.is-on { color: #f5c542; border-color: rgba(245, 197, 66, 0.45); }
+.watch-btn.is-on span { color: var(--text, inherit); }
+.watch-note { margin: 6px 0 0; font-size: 0.85rem; color: var(--text-muted, #9aa3b2); }
