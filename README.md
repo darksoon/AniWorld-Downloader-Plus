@@ -24,6 +24,8 @@ Plus is a fork of [AniWorld-Downloader](https://github.com/phoenixthrush/AniWorl
 and keeps its downloader, site support and CLI. Everything below was added on
 top. Fixes that fit the original are offered there as pull requests too.
 
+> 📖 **[Wiki: installation, first setup, every screen, CLI and all options](docs/README.md)** – in English and German, with screenshots.
+
 ## A look inside
 
 <table>

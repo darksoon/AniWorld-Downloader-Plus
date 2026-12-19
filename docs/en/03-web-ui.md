@@ -1,0 +1,82 @@
+# Web UI tour
+
+[← First setup](02-first-setup.md) · **Deutsch:** [Rundgang](../de/03-web-ui.md)
+
+## Home
+
+<img src="../images/en/home.webp" width="820">
+
+- **Search** across the site you pick below the field (AniWorld, SerienStream, MegaKino, FilmPalast, Filmo, MangaFire …). **Random** suggests a title.
+- The **status line** under the search shows the queue (waiting, needs a look), whether downloads are paused and how much disk space is left. Tap it to open the queue.
+- **Your library** shows titles you already have, with a badge when new episodes are available online.
+- Further down: new this week, genres, and per-site rows.
+
+### Search results
+
+<img src="../images/en/search.webp" width="820">
+
+A small mark on a poster means you already have this title in a library.
+
+## Download dialog
+
+<img src="../images/en/download-dialog.webp" width="820">
+
+- **Notify me when it is out in German** – the star puts the series on the [watch list](05-autosync-watchlist.md#watch-list).
+- **Language / Provider** – what to download and from which hoster. The flags next to each episode show which languages exist online for it (🇩🇪 Dub, 🇯🇵🇩🇪 Sub, 🇯🇵🇬🇧 Sub).
+- **Target** – the library the files go to (only shown when you have more than one).
+- **Exclude from Auto-Sync** – Auto-Sync will never queue this series by itself.
+- **Episodes** – tick single episodes, a whole season (**All**) or everything (**Select all**). Episodes already in the queue are marked and cannot be picked twice.
+
+## Queue
+
+<img src="../images/en/queue.webp" width="820">
+
+Grouped into **Downloading**, **Waiting**, **Needs a look** and **Done**.
+
+- **Pause / Resume** the whole queue, or **Run now** to ignore the download window once.
+- The **download window bar** shows when downloads are allowed.
+- Per entry: progress, speed, hoster, current episode. The menu offers **Retry**, **Resume missing** (only the episodes that failed), **Cancel** and **Remove**.
+- **Needs a look** collects entries with problems: a hoster that failed, a missing language, a captcha nobody solved.
+
+### Captchas
+
+AniWorld and SerienStream sometimes ask for a captcha. Plus then opens the page in its own browser and shows it live in the queue:
+
+1. Click **Solve captcha** on the entry.
+2. Solve it in the window that opens (tick the box, pick images …) and press **Continue**.
+3. The download continues by itself.
+
+**Later (park)** sets the episode aside so the rest of the queue keeps running; a parked episode starts again with **Solve** on its entry. If nobody reacts within the timeout, Plus parks it by itself. With Telegram set up you get a push with a link the moment a captcha waits – see [Notifications](06-notifications-integrations.md#telegram).
+
+Plus never solves captchas for you.
+
+## History
+
+<img src="../images/en/history.webp" width="820">
+
+Every finished and failed episode with time, size, hoster and language. On top: statistics (today, this week, success rate, favourite hosters, disk usage). Failed rows show a short reason ("Hoster offline", "Language missing", "Video removed …"); click it for the full message. Several attempts of the same episode are combined into one row.
+
+## Notifications (bell)
+
+<img src="../images/en/bell.webp" width="820">
+
+The bell collects what happened while you were away: finished and failed downloads, waiting captchas, finished library checks, watch-list hits, expired logins. **Mark all as read** clears the badge.
+
+## Keyboard
+
+| Key | Action |
+| --- | --- |
+| `Ctrl + K` (`⌘ K`) | Jump to the search |
+| `Esc` | Close dialogs |
+
+## On the phone
+
+| Home | Watch list | Library |
+| --- | --- | --- |
+| <img src="../images/en/mobile-home.webp" width="250"> | <img src="../images/en/mobile-watchlist.webp" width="250"> | <img src="../images/en/mobile-library.webp" width="250"> |
+
+The tab bar at the bottom gives one-thumb access to Home, Library, Queue, History and Settings. In the browser menu choose **Add to Home Screen** to install Plus as an app with its own icon.
+
+To reach Plus from outside your home network, use a VPN (WireGuard, Tailscale, NetBird …) or a reverse proxy with login – see [Troubleshooting](09-troubleshooting.md#reverse-proxy-and-other-host-names).
+
+Next: **[Library & completeness check →](04-library.md)**

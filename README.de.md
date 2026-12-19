@@ -17,6 +17,8 @@ Plus ist ein Fork von [AniWorld-Downloader](https://github.com/phoenixthrush/Ani
 und übernimmt dessen Downloader, Seiten-Unterstützung und CLI. Alles Weitere
 kommt obendrauf. Was auch ins Original passt, geht dort als Pull Request hin.
 
+> 📖 **[Wiki: Installation, Einrichtung, alle Seiten, CLI und alle Einstellungen](docs/de/README.md)** – mit Screenshots.
+
 ## Was Plus dazu bringt
 
 - **Vollständigkeits-Check:** jede Serie gegen AniWorld bzw. SerienStream, Folge

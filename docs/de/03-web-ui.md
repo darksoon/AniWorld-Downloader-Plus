@@ -1,0 +1,82 @@
+# Rundgang Weboberfläche
+
+[← Einrichtung](02-first-setup.md) · **English:** [Web UI tour](../en/03-web-ui.md)
+
+## Startseite
+
+<img src="../images/de/home.webp" width="820">
+
+- **Suche** auf der Seite, die du unter dem Feld auswählst (AniWorld, SerienStream, MegaKino, FilmPalast, Filmo, MangaFire …). **Zufall** schlägt einen Titel vor.
+- Die **Statuszeile** unter der Suche zeigt die Warteschlange (wartend, braucht einen Blick), ob Downloads pausiert sind und wie viel Platz frei ist. Ein Tipp darauf öffnet die Warteschlange.
+- **Deine Bibliothek** zeigt Titel, die du schon hast, mit Hinweis, wenn online neue Folgen da sind.
+- Weiter unten: Neu diese Woche, Genres und Reihen pro Seite.
+
+### Suchergebnisse
+
+<img src="../images/de/search.webp" width="820">
+
+Ein kleines Zeichen am Poster heißt: Diesen Titel hast du schon in einer Bibliothek.
+
+## Download-Dialog
+
+<img src="../images/de/download-dialog.webp" width="820">
+
+- **Benachrichtigen, sobald es auf Deutsch kommt** – der Stern setzt die Serie auf die [Merkliste](05-autosync-watchlist.md#merkliste).
+- **Sprache / Hoster** – was geladen wird und woher. Die Flaggen neben jeder Folge zeigen, in welchen Sprachen es sie online gibt (🇩🇪 Dub, 🇯🇵🇩🇪 Sub, 🇯🇵🇬🇧 Sub).
+- **Ziel** – die Bibliothek, in die die Dateien kommen (nur sichtbar, wenn du mehrere hast).
+- **Von Auto-Sync ausschließen** – Auto-Sync reiht diese Serie nie von selbst ein.
+- **Folgen** – einzelne Folgen, eine ganze Staffel (**Alle**) oder alles (**Alle auswählen**). Folgen, die schon in der Warteschlange stehen, sind markiert und lassen sich nicht doppelt wählen.
+
+## Warteschlange
+
+<img src="../images/de/queue.webp" width="820">
+
+Gruppiert in **Lädt**, **Wartet**, **Braucht einen Blick** und **Fertig**.
+
+- **Pause / Fortsetzen** für die ganze Warteschlange, oder **Jetzt ausführen**, um das Zeitfenster einmal zu übergehen.
+- Der **Zeitfenster-Balken** zeigt, wann geladen werden darf.
+- Pro Eintrag: Fortschritt, Geschwindigkeit, Hoster, aktuelle Folge. Im Menü: **Erneut versuchen**, **Fehlende nachladen** (nur die fehlgeschlagenen Folgen), **Abbrechen** und **Entfernen**.
+- **Braucht einen Blick** sammelt Einträge mit Problemen: ein ausgefallener Hoster, eine fehlende Sprache, ein ungelöstes Captcha.
+
+### Captchas
+
+AniWorld und SerienStream verlangen manchmal ein Captcha. Plus öffnet die Seite dann im eigenen Browser und zeigt sie live in der Warteschlange:
+
+1. Klick am Eintrag auf **Captcha lösen**.
+2. Lös es im Fenster (Häkchen setzen, Bilder auswählen …) und drück **Weiter**.
+3. Der Download läuft von selbst weiter.
+
+**Später (parken)** stellt die Folge zurück, damit der Rest weiterläuft; mit **Lösen** am geparkten Eintrag startet sie wieder. Reagiert niemand innerhalb der Wartezeit, parkt Plus sie selbst. Mit Telegram bekommst du sofort einen Push mit Link, wenn ein Captcha wartet – siehe [Benachrichtigungen](06-notifications-integrations.md#telegram).
+
+Plus löst Captchas nie selbst.
+
+## Verlauf
+
+<img src="../images/de/history.webp" width="820">
+
+Jede fertige und fehlgeschlagene Folge mit Zeit, Größe, Hoster und Sprache. Oben Statistiken (heute, diese Woche, Erfolgsquote, häufigste Hoster, Speicher). Fehlgeschlagene Zeilen zeigen einen kurzen Grund („Hoster offline“, „Sprache fehlt“, „Video entfernt“ …); ein Klick zeigt die ganze Meldung. Mehrere Versuche derselben Folge werden zu einer Zeile zusammengefasst.
+
+## Glocke
+
+<img src="../images/de/bell.webp" width="820">
+
+Die Glocke sammelt, was passiert ist, während du weg warst: fertige und fehlgeschlagene Downloads, wartende Captchas, abgeschlossene Bibliotheksprüfungen, Treffer der Merkliste, abgelaufene Anmeldungen. **Alle als gelesen markieren** leert den Zähler.
+
+## Tastatur
+
+| Taste | Wirkung |
+| --- | --- |
+| `Strg + K` (`⌘ K`) | Zur Suche springen |
+| `Esc` | Dialoge schließen |
+
+## Am Handy
+
+| Start | Merkliste | Bibliothek |
+| --- | --- | --- |
+| <img src="../images/de/mobile-home.webp" width="250"> | <img src="../images/de/mobile-watchlist.webp" width="250"> | <img src="../images/de/mobile-library.webp" width="250"> |
+
+Die Leiste unten bringt Start, Bibliothek, Warteschlange, Verlauf und Einstellungen unter den Daumen. Über das Browsermenü **Zum Startbildschirm hinzufügen** installierst du Plus als App mit eigenem Symbol.
+
+Von unterwegs erreichst du Plus über ein VPN (WireGuard, Tailscale, NetBird …) oder einen Reverse Proxy mit Anmeldung – siehe [Probleme & FAQ](09-troubleshooting.md#reverse-proxy-und-andere-hostnamen).
+
+Weiter: **[Bibliothek & Vollständigkeit →](04-library.md)**

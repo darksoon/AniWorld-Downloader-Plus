@@ -1,0 +1,74 @@
+# Library & completeness check
+
+[← Web UI tour](03-web-ui.md) · **Deutsch:** [Bibliothek](../de/04-library.md)
+
+## How Plus reads your folders
+
+Plus expects the layout media servers use:
+
+```
+Downloads/
+└── Frieren - Beyond Journey's End (2023) [imdbid-tt22248376]/
+    ├── poster.jpg                      (optional, from Jellyfin/Sonarr)
+    ├── Season 01/
+    │   ├── Frieren - Beyond Journey's End S01E001.mkv
+    │   └── ...
+    └── Season 00/                      (specials, OVAs)
+```
+
+- Episodes are recognised by `S01E001`, `S1E1`, `1x01` and similar patterns.
+- Existing libraries from Sonarr or Jellyfin work as they are; with **Reuse existing folder** (Settings → Downloads) new episodes go into the folder that is already there instead of a second one.
+- Language subfolders (`german-dub/`, `german-sub/` …) are supported when **language separation** is switched on.
+
+## Library page
+
+### Grid
+
+<img src="../images/en/library-grid.webp" width="820">
+
+- One card per title with its poster and state (*Complete*, *n missing*, *broken file*, *Dub pending*).
+- **Posters:** the `poster.jpg` / `folder.jpg` inside the folder. If there is none, Plus uses the poster of the matched series from the site (after the first completeness check, fetched in the background).
+- **Filters:** All, Incomplete, File problems, Complete – they work in both views.
+- **Refresh** re-reads the folders. Plus caches the folder scan and only reads a title again when something in its folder changed, so coming back to the page is instant.
+
+### List / folder view
+
+<img src="../images/en/library-list.webp" width="820">
+
+The folder tree, with the same filters. Click a title for its series page.
+
+## Completeness check
+
+**Run check** compares every title with the episode list online:
+
+- *Complete* – everything that exists in your language is there.
+- *n missing* – episodes that exist online in your language but not on disk.
+- *Waiting for language* – episodes that exist online, but not yet in your language (e.g. the German dub is still coming). They are listed separately and not counted as missing.
+- *Not found online* – the title could not be matched to a series. Press **Match** on the row, type a few letters and pick the right series from the suggestions; the row then shows *Matched by hand*.
+
+Episodes you never want (e.g. specials you do not care about) can be ticked and hidden with **Ignore n picked**; **Show again** under *Ignored* brings them back.
+
+Options:
+
+- **Scope** – check every library or just one.
+- **Stop check** – stops a running check; everything checked so far is kept, the rows of other libraries stay from the last run.
+- **Download all missing** – queues every missing episode in one go (runs in the background, also when the phone screen turns off).
+- Per title: **Download missing**, or open the title and tick single episodes.
+- **Cloud / bell switches** per series: include it in Auto-Sync, send Telegram pushes. **All on / all off** sets them for a whole library.
+
+The result is cached (`ANIWORLD_COMPLETENESS_CACHE_TTL`), so the next check only asks the site for what changed. **Settings → Library → Clear completeness cache** forces a full re-scan.
+
+## Broken and duplicate files
+
+With `ANIWORLD_CHECK_FILE_HEALTH=1` (default) the check also probes every video file once (cached) and reports:
+
+- **Broken** – unreadable, no sound, or cut off.
+- **Duplicate** – the same episode twice (e.g. `S01E003.mkv` and `S01E003 (1).mkv`).
+
+On the series page each problem file has a button to delete it and queue the episode again. **Replace all broken files (n)** does that for every broken file at once. A replacement first downloads to a temporary name, the old file is only removed when the new one is complete.
+
+## Series page
+
+Click a title to see it season by season: what you have (with flags for the language of your copy), what is missing, what is online in which language ("Online on"), and the reason for each gap. From here you can download single episodes, replace a file, or remove a duplicate.
+
+Next: **[Auto-Sync & watch list →](05-autosync-watchlist.md)**
