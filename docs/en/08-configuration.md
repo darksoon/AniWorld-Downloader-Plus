@@ -21,7 +21,7 @@ Toggles: `1` = on, `0` = off. Secrets (tokens, passwords, API keys) are left emp
 | `ANIWORLD_DOWNLOAD_PATH` | `Downloads` | Relative paths are resolved from your home directory. The Docker image uses /app/Downloads. Keep Docker path overrides aligned with the volume mounts. |
 | `ANIWORLD_INSTALL_FOLDER` | `.aniworld` | App data directory for the database, .env, and custom themes. |
 
-## Commands (aniworld queue / library / history …)
+## Commands (aniworldplus queue / library / history …)
 
 | Setting | Default | What it does |
 | --- | --- | --- |

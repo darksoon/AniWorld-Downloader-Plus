@@ -67,7 +67,7 @@ Ohne Anmeldung (`--web-auth`) ist die API für jeden offen, der die Seite erreic
 
 Plus legt Dateien so ab, wie diese Programme es erwarten (siehe [Bibliothek](04-library.md)). Zwei Tipps:
 
-- Lass den Download-Ordner von Plus (oder eine weitere Bibliothek) auf denselben Ordner zeigen, den Jellyfin/Sonarr nutzen, und schalte **Vorhandenen Ordner weiterbenutzen** ein, damit Plus in die Ordner von Sonarr schreibt.
+- Lass den Download-Ordner von Plus (oder eine weitere Bibliothek) auf denselben Ordner zeigen, den Jellyfin/Sonarr nutzen, und schalte **In vorhandenen Bibliotheksordner einsortieren** ein, damit Plus in die Ordner von Sonarr schreibt.
 - Richte den Webhook oben ein, damit Jellyfin neue Dateien sofort einliest.
 
 Weiter: **[CLI →](07-cli.md)**

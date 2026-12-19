@@ -17,7 +17,7 @@ Downloads/
 ```
 
 - Folgen werden an `S01E001`, `S1E1`, `1x01` und ähnlichen Mustern erkannt.
-- Bibliotheken von Sonarr oder Jellyfin funktionieren, wie sie sind. Mit **Vorhandenen Ordner weiterbenutzen** (Einstellungen → Downloads) kommen neue Folgen in den vorhandenen Ordner statt in einen zweiten.
+- Bibliotheken von Sonarr oder Jellyfin funktionieren, wie sie sind. Mit **In vorhandenen Bibliotheksordner einsortieren** (Einstellungen → Downloads) kommen neue Folgen in den vorhandenen Ordner statt in einen zweiten.
 - Sprach-Unterordner (`german-dub/`, `german-sub/` …) werden unterstützt, wenn die **Sprachtrennung** an ist.
 
 ## Seite Bibliothek
@@ -43,7 +43,7 @@ Der Ordnerbaum mit denselben Filtern. Ein Klick auf einen Titel öffnet seine Se
 
 - *Vollständig* – alles, was es in deiner Sprache gibt, ist da.
 - *n fehlen* – Folgen, die es online in deiner Sprache gibt, aber nicht auf der Platte.
-- *Wartet auf Sprache* – Folgen, die es online gibt, aber noch nicht in deiner Sprache (z. B. die deutsche Synchro kommt noch). Sie stehen getrennt und zählen nicht als fehlend.
+- *n noch nicht auf German Dub* (auf der Karte *Synchro kommt noch*) – Folgen, die es online gibt, aber noch nicht in deiner Sprache (z. B. die deutsche Synchro kommt noch). Sie stehen getrennt und zählen nicht als fehlend.
 - *Online nicht gefunden* – der Titel ließ sich keiner Serie zuordnen. Drück **Zuordnen** an der Zeile, tipp ein paar Buchstaben und wähl die richtige Serie aus den Vorschlägen; die Zeile zeigt dann *Von Hand zugeordnet*.
 
 Folgen, die du nie haben willst (z. B. Specials), hakst du an und blendest sie mit **n ignorieren** aus; **Wieder anzeigen** unter *Ignoriert* holt sie zurück.

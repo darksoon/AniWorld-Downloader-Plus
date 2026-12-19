@@ -7,10 +7,10 @@
 ## Downloads
 
 **"Hoster offline" / "Video removed" / 404**
-The site still lists the episode, but the file at that hoster is gone. Plus tries the next hoster from the fallback order (Settings → Downloads). If every hoster for your language is broken, only the site can fix it – wait a few days, the watch list or Auto-Sync picks it up once it is re-uploaded, or download it in another language.
+The site still lists the episode, but the file at that hoster is gone. Plus tries the next hoster from the fallback order (Settings → Downloads). If every hoster for your language is broken, only the site can fix it: wait a few days and retry (Auto-Sync and the watch list try such episodes again on their next run), or download it in another language.
 
 **"Language missing"**
-The episode does not exist (yet) in the language you chose. The completeness check lists such episodes as *waiting for language*. Star the series to get it automatically once the dub is out.
+The episode does not exist (yet) in the language you chose. The completeness check lists such episodes as *not out in … yet*. Star the series to get it automatically once the dub is out.
 
 **A download sits at "waiting for captcha" but the window is empty**
 The captcha has already timed out and the episode was parked. Press **Solve** on the parked entry – it starts again and opens the captcha – or set up Telegram so you are told in time.
@@ -39,7 +39,10 @@ The first scan reads every folder. After that the scan is cached per title and o
 
 ### Reverse proxy and other host names
 
-If you open Plus via a domain or another host name (reverse proxy, VPN name), add it to `ANIWORLD_WEB_ALLOWED_HOSTS` (comma separated). Behind a proxy also set `ANIWORLD_WEB_TRUSTED_PROXY=1` and, for a sub-path, `ANIWORLD_WEB_BASE_URL=/aniworld`.
+If you open Plus via a domain or another host name (reverse proxy, VPN name), add it to `ANIWORLD_WEB_ALLOWED_HOSTS` (comma separated; names ending in `.lan`, `.local`, `.home.arpa`, `.internal` and IP addresses are always allowed). Behind a proxy also set:
+
+- `ANIWORLD_WEB_TRUSTED_PROXY` – the **IP address of the proxy** (e.g. `172.18.0.2`), so Plus sees the real client IP and scheme. `*` only if Plus is reachable exclusively through the proxy.
+- `ANIWORLD_WEB_BASE_URL` – the **full public address**, e.g. `https://aniworld.example.com`, used for redirects and links. A sub-path such as `/aniworld` is not supported; give Plus its own (sub)domain.
 
 Never expose Plus to the internet without `--web-auth`.
 

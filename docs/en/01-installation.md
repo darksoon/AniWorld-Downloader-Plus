@@ -51,7 +51,7 @@ docker compose up -d --build
 - Logs: `docker compose logs -f` · Stop: `docker compose down`.
 - Update: `git pull && docker compose up -d --build`.
 
-To point Plus at an existing media folder, change the volume, e.g. `- /srv/media/Anime:/app/Downloads`. Extra libraries (a second folder for series, one for movies …) need their own volume each; add them in **Settings → Library** afterwards.
+To point Plus at an existing media folder, change the volume, e.g. `- /srv/media/Anime:/app/Downloads`. Extra libraries (a second folder for series, one for movies …) need their own volume each; add them in **Settings → Library → Custom Paths** afterwards.
 
 ## Run it in the background
 

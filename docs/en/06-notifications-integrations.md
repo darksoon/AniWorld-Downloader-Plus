@@ -67,7 +67,7 @@ Without login (`--web-auth`) the API is open to anyone who can reach the page â€
 
 Plus writes files in the layout these tools expect (see [Library](04-library.md)). Two tips:
 
-- Point the Plus download folder (or an extra library) at the same folder Jellyfin/Sonarr use, and switch on **Reuse existing folder** so Plus writes into the folders Sonarr created.
+- Point the Plus download folder (or an extra library) at the same folder Jellyfin/Sonarr use, and switch on **Add to an existing library folder** so Plus writes into the folders Sonarr created.
 - Use the webhook above so Jellyfin picks up new files at once.
 
 Next: **[CLI â†’](07-cli.md)**

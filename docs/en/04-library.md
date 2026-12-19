@@ -17,7 +17,7 @@ Downloads/
 ```
 
 - Episodes are recognised by `S01E001`, `S1E1`, `1x01` and similar patterns.
-- Existing libraries from Sonarr or Jellyfin work as they are; with **Reuse existing folder** (Settings → Downloads) new episodes go into the folder that is already there instead of a second one.
+- Existing libraries from Sonarr or Jellyfin work as they are; with **Add to an existing library folder** (Settings → Downloads) new episodes go into the folder that is already there instead of a second one.
 - Language subfolders (`german-dub/`, `german-sub/` …) are supported when **language separation** is switched on.
 
 ## Library page
@@ -43,7 +43,7 @@ The folder tree, with the same filters. Click a title for its series page.
 
 - *Complete* – everything that exists in your language is there.
 - *n missing* – episodes that exist online in your language but not on disk.
-- *Waiting for language* – episodes that exist online, but not yet in your language (e.g. the German dub is still coming). They are listed separately and not counted as missing.
+- *n not out in German Dub yet* (*Dub pending* on the card) – episodes that exist online, but not yet in your language (e.g. the German dub is still coming). They are listed separately and not counted as missing.
 - *Not found online* – the title could not be matched to a series. Press **Match** on the row, type a few letters and pick the right series from the suggestions; the row then shows *Matched by hand*.
 
 Episodes you never want (e.g. specials you do not care about) can be ticked and hidden with **Ignore n picked**; **Show again** under *Ignored* brings them back.

@@ -35,7 +35,7 @@ Grouped into **Downloading**, **Waiting**, **Needs a look** and **Done**.
 
 - **Pause / Resume** the whole queue, or **Run now** to ignore the download window once.
 - The **download window bar** shows when downloads are allowed.
-- Per entry: progress, speed, hoster, current episode. The menu offers **Retry**, **Resume missing** (only the episodes that failed), **Cancel** and **Remove**.
+- Per entry: progress, speed, hoster, current episode. The menu offers **Retry**, **Retry missing** (only the episodes that failed), **Cancel** and **Remove**.
 - **Needs a look** collects entries with problems: a hoster that failed, a missing language, a captcha nobody solved.
 
 ### Captchas
@@ -43,10 +43,10 @@ Grouped into **Downloading**, **Waiting**, **Needs a look** and **Done**.
 AniWorld and SerienStream sometimes ask for a captcha. Plus then opens the page in its own browser and shows it live in the queue:
 
 1. Click **Solve captcha** on the entry.
-2. Solve it in the window that opens (tick the box, pick images …) and press **Continue**.
+2. Solve it in the window that opens (tick the box, pick images …) and press **Done**.
 3. The download continues by itself.
 
-**Later (park)** sets the episode aside so the rest of the queue keeps running; a parked episode starts again with **Solve** on its entry. If nobody reacts within the timeout, Plus parks it by itself. With Telegram set up you get a push with a link the moment a captcha waits – see [Notifications](06-notifications-integrations.md#telegram).
+**Skip for now (park)** sets the episode aside so the rest of the queue keeps running; a parked episode starts again with **Solve** on its entry. If nobody reacts within the timeout, Plus parks it by itself. With Telegram set up you get a push with a link the moment a captcha waits – see [Notifications](06-notifications-integrations.md#telegram).
 
 Plus never solves captchas for you.
 

@@ -51,7 +51,7 @@ docker compose up -d --build
 - Log: `docker compose logs -f` · Stoppen: `docker compose down`.
 - Update: `git pull && docker compose up -d --build`.
 
-Soll Plus in einen vorhandenen Medienordner schreiben, änderst du das Volume, z. B. `- /srv/media/Anime:/app/Downloads`. Weitere Bibliotheken (ein zweiter Ordner für Serien, einer für Filme …) brauchen je ein eigenes Volume; danach trägst du sie unter **Einstellungen → Bibliothek** ein.
+Soll Plus in einen vorhandenen Medienordner schreiben, änderst du das Volume, z. B. `- /srv/media/Anime:/app/Downloads`. Weitere Bibliotheken (ein zweiter Ordner für Serien, einer für Filme …) brauchen je ein eigenes Volume; danach trägst du sie unter **Einstellungen → Bibliothek → Eigene Pfade** ein.
 
 ## Im Hintergrund laufen lassen
 

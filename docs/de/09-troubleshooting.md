@@ -7,10 +7,10 @@
 ## Downloads
 
 **„Hoster offline“ / „Video entfernt“ / 404**
-Die Seite listet die Folge noch, aber beim Hoster ist die Datei weg. Plus versucht den nächsten Hoster aus der Reihenfolge (Einstellungen → Downloads). Sind alle Hoster für deine Sprache kaputt, kann nur die Seite das beheben: Warte ein paar Tage – Merkliste oder Auto-Sync holen die Folge, sobald sie neu hochgeladen ist – oder lade sie in einer anderen Sprache.
+Die Seite listet die Folge noch, aber beim Hoster ist die Datei weg. Plus versucht den nächsten Hoster aus der Reihenfolge (Einstellungen → Downloads). Sind alle Hoster für deine Sprache kaputt, kann nur die Seite das beheben: Warte ein paar Tage und versuch es erneut (Auto-Sync und Merkliste probieren solche Folgen beim nächsten Lauf wieder), oder lade sie in einer anderen Sprache.
 
 **„Sprache fehlt“**
-Die Folge gibt es (noch) nicht in der gewählten Sprache. Die Vollständigkeitsprüfung führt solche Folgen als *wartet auf Sprache*. Setz einen Stern, dann kommt die Folge automatisch, sobald die Synchro da ist.
+Die Folge gibt es (noch) nicht in der gewählten Sprache. Die Vollständigkeitsprüfung führt solche Folgen als *noch nicht auf …*. Setz einen Stern, dann kommt die Folge automatisch, sobald die Synchro da ist.
 
 **Ein Download steht auf „wartet auf Captcha“, aber das Fenster ist leer**
 Das Captcha ist schon abgelaufen und die Folge wurde geparkt. Drück am geparkten Eintrag auf **Lösen** – er startet neu und öffnet das Captcha –, oder richte Telegram ein, damit du rechtzeitig Bescheid bekommst.
@@ -39,7 +39,10 @@ Der erste Scan liest jeden Ordner. Danach ist der Scan pro Titel zwischengespeic
 
 ### Reverse Proxy und andere Hostnamen
 
-Öffnest du Plus über eine Domain oder einen anderen Hostnamen (Reverse Proxy, VPN-Name), trag ihn in `ANIWORLD_WEB_ALLOWED_HOSTS` ein (mehrere mit Komma). Hinter einem Proxy zusätzlich `ANIWORLD_WEB_TRUSTED_PROXY=1` und für einen Unterpfad `ANIWORLD_WEB_BASE_URL=/aniworld`.
+Öffnest du Plus über eine Domain oder einen anderen Hostnamen (Reverse Proxy, VPN-Name), trag ihn in `ANIWORLD_WEB_ALLOWED_HOSTS` ein (mehrere mit Komma; Namen auf `.lan`, `.local`, `.home.arpa`, `.internal` und IP-Adressen sind immer erlaubt). Hinter einem Proxy zusätzlich:
+
+- `ANIWORLD_WEB_TRUSTED_PROXY` – die **IP-Adresse des Proxys** (z. B. `172.18.0.2`), damit Plus die echte Client-IP und das Schema sieht. `*` nur, wenn Plus ausschließlich über den Proxy erreichbar ist.
+- `ANIWORLD_WEB_BASE_URL` – die **vollständige öffentliche Adresse**, z. B. `https://aniworld.example.com`, für Weiterleitungen und Links. Ein Unterpfad wie `/aniworld` wird nicht unterstützt; gib Plus eine eigene (Sub-)Domain.
 
 Stell Plus nie ohne `--web-auth` ins Internet.
 

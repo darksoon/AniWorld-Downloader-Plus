@@ -44,7 +44,7 @@ Open **Settings** (gear icon). Changes are **saved right away** and written to `
 <img src="../images/en/settings-library.webp" width="820">
 
 - **Enable Library** – shows the Library page.
-- **Additional libraries** – add more folders (e.g. "Anime", "Series", "Movies: Action"). Each one can be picked as the target in the download dialog and is included in the completeness check.
+- **Custom Paths** – add more folders (e.g. "Anime", "Series", "Movies: Action"). Each one can be picked as the target in the download dialog and is included in the completeness check.
 - **Auto-Sync** – see [Auto-Sync & watch list](05-autosync-watchlist.md).
 
 ### Notifications
