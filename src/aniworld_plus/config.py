@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 import certifi
 from niquests import Session
+from niquests.adapters import HTTPAdapter
 
 # Re-exported: these used to be defined here and are imported from config.
 from .appinfo import PROJECT_REPO, VERSION  # noqa: F401
@@ -111,6 +112,22 @@ def _get_random_user_agent() -> str:
 DEFAULT_USER_AGENT = _get_random_user_agent()
 
 
+class _SharedHTTPSAdapter(HTTPAdapter):
+    """Enable certificate verification when creating each connection pool.
+
+    Otherwise Niquests treats the first request as a TLS settings change and
+    warns if another request is already using the pool (#415).
+    """
+
+    def init_poolmanager(self, *args, **kwargs):
+        kwargs.setdefault("cert_reqs", "CERT_REQUIRED")
+        super().init_poolmanager(*args, **kwargs)
+
+    def proxy_manager_for(self, proxy, **kwargs):
+        kwargs.setdefault("cert_reqs", "CERT_REQUIRED")
+        return super().proxy_manager_for(proxy, **kwargs)
+
+
 def new_http_session(headers):
     """Create an independent HTTP session with the app's network settings."""
     session = Session(
@@ -135,6 +152,10 @@ GLOBAL_SESSION = new_http_session(
         "Referer": "https://aniworld.to/search",
         "Priority": "u=0, i",
     },
+)
+GLOBAL_SESSION.mount(
+    "https://",
+    _SharedHTTPSAdapter(resolver=GLOBAL_SESSION.resolver, disable_http3=True),
 )
 
 logger.debug("Config initialized successfully")
