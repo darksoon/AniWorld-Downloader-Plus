@@ -1354,15 +1354,32 @@
       }
     }
 
+    // libraries on the same disk share its free space: one entry per disk
+    const groups = [];
+    const byDevice = new Map();
     disks.forEach((disk) => {
       if (disk.free_gb === null || disk.free_gb === undefined) return;
-      if (disk.low) tone = "warn";
-      const free = t("home.status.disk_free", "{size} free").replace("{size}", sizeText(disk.free_gb));
-      parts.push(
-        disks.length > 1
-          ? `${disk.label}: ${free}`
-          : `${t("home.status.disk", "Disk")}: ${free}`
-      );
+      const key = disk.device === null || disk.device === undefined ? "label:" + disk.label : "dev:" + disk.device;
+      let group = byDevice.get(key);
+      if (!group) {
+        group = { free_gb: disk.free_gb, low: false, labels: [] };
+        byDevice.set(key, group);
+        groups.push(group);
+      }
+      group.labels.push(disk.label);
+      group.low = group.low || Boolean(disk.low);
+    });
+    groups.forEach((group) => {
+      if (group.low) tone = "warn";
+      const free = t("home.status.disk_free", "{size} free").replace("{size}", sizeText(group.free_gb));
+      if (groups.length === 1) {
+        parts.push(`${t("home.status.disk", "Disk")}: ${free}`);
+      } else if (group.labels.length === 1) {
+        parts.push(`${group.labels[0]}: ${free}`);
+      } else {
+        const more = t("home.status.disk_more", "+{n} more").replace("{n}", group.labels.length - 1);
+        parts.push(`${group.labels[0]} ${more}: ${free}`);
+      }
     });
 
     const icons = { ok: "fa-check", warn: "fa-triangle-exclamation", pause: "fa-pause" };
