@@ -101,6 +101,12 @@ def autosync():
     )
 
 
+@bp.route("/watchlist")
+def watchlist():
+    """Homelab: series waiting for the German dub."""
+    return render_template("watchlist.html")
+
+
 @bp.route("/history")
 def history():
     """Download history and statistics."""

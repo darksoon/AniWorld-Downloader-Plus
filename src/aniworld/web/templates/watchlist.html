@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}Watch list - AniWorld Downloader{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='mf/watchlist.css') }}?v={{ app_version }}" />
+{% endblock %}
+
+{% block content %}
+<div class="container wl-page">
+  <header class="wl-head">
+    <div>
+      <h1 class="wl-title"><i class="fa-solid fa-star" aria-hidden="true"></i>
+        <span data-i18n="watchlist.title">Watch list</span> <span class="wl-count" id="wlCount"></span></h1>
+      <p class="wl-sub" data-i18n="watchlist.sub">Series waiting for the German dub. Checked every few hours; once episodes are out you get a push and they are downloaded.</p>
+    </div>
+    <div class="wl-actions">
+      <span class="wl-last" id="wlLast"></span>
+      <button type="button" class="btn btn-secondary" id="wlCheck"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
+        <span data-i18n="watchlist.check">Check now</span></button>
+    </div>
+  </header>
+
+  <div class="wl-grid" id="wlGrid" role="list">
+    <div class="empty-state" data-i18n="common.loading">Loading...</div>
+  </div>
+  <p class="wl-hint" data-i18n="watchlist.hint">Add a series with the star in its download dialog (search on the home page).</p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='watchlist.js') }}?v={{ app_version }}"></script>
+{% endblock %}

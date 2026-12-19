@@ -1,0 +1,26 @@
+/* Homelab: watch list page */
+.wl-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 20px; }
+.wl-title { display: flex; align-items: center; gap: 10px; margin: 0; }
+.wl-title i { color: #f5c542; }
+.wl-count { color: var(--text-muted, #9aa3b2); font-weight: 400; font-size: 0.7em; }
+.wl-sub, .wl-hint { color: var(--text-muted, #9aa3b2); margin: 6px 0 0; max-width: 70ch; }
+.wl-hint { margin-top: 18px; font-size: 0.85rem; }
+.wl-actions { display: flex; align-items: center; gap: 12px; }
+.wl-last { color: var(--text-muted, #9aa3b2); font-size: 0.85rem; }
+.wl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 16px; }
+.wl-grid > .empty-state { grid-column: 1 / -1; }
+.wl-empty i { font-size: 2rem; color: #f5c542; opacity: 0.7; }
+.wl-card { display: flex; flex-direction: column; border-radius: 14px; overflow: hidden;
+  background: var(--surface, rgba(255,255,255,0.04)); border: 1px solid var(--border, rgba(255,255,255,0.08)); }
+.wl-poster { position: relative; display: block; aspect-ratio: 2 / 3; background: linear-gradient(160deg, #2a2f45, #171a26); }
+.wl-poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.wl-initial { position: absolute; inset: 0; display: grid; place-items: center; font-size: 2.6rem; font-weight: 700; color: rgba(255,255,255,0.25); }
+.wl-body { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 12px; }
+.wl-name { font-weight: 600; color: inherit; text-decoration: none; line-height: 1.3;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wl-name:hover { text-decoration: underline; }
+.wl-state { display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; }
+.wl-ok { color: #4ade80; } .wl-wait { color: #f5c542; } .wl-bad { color: #ff8a8a; }
+.wl-meta { font-size: 0.75rem; color: var(--text-muted, #9aa3b2); min-height: 1em; }
+.wl-remove { align-self: flex-start; margin-top: 2px; }
+@media (max-width: 560px) { .wl-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; } }
