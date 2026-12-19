@@ -833,10 +833,12 @@
     return items.length > PAGE;
   }
   function liveRefresh() {
-    if (busy()) return;
+    if (document.hidden) return;
+    // the tiles, chart and hoster table never disturb what the user is doing
     loadRange(true);
     loadHevc(true);
-    loadList(true, true);
+    // the list is only redrawn when nobody is using it
+    if (!busy()) loadList(true, true);
   }
   setInterval(liveRefresh, LIVE_MS);
   document.addEventListener("visibilitychange", () => {
