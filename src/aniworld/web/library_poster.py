@@ -179,14 +179,38 @@ def online_poster(folder_name, custom_path_id=None):
         if key in _pending:
             return None
         _pending.add(key)
-    threading.Thread(
-        target=_fetch_online, args=(folder_name, url, target, miss, key), daemon=True
-    ).start()
+    _jobs.put((folder_name, url, target, miss, key))
+    _ensure_worker()
     return None
 
 
 _pending = set()
 _pending_lock = threading.Lock()
+_jobs = __import__("queue").Queue()
+_worker = None
+
+
+def _ensure_worker():
+    """One background worker fetches the posters one by one, at its own pace,
+    so a big grid never starts hundreds of threads or slows down a check."""
+    global _worker
+    with _pending_lock:
+        if _worker is not None and _worker.is_alive():
+            return
+        _worker = threading.Thread(target=_work, name="aniworld-posters", daemon=True)
+        _worker.start()
+
+
+def _work():
+    import time
+
+    while True:
+        job = _jobs.get()
+        try:
+            _fetch_online(*job)
+        except Exception:
+            logger.debug("online poster failed", exc_info=True)
+        time.sleep(1.0)
 
 
 def _fetch_online(folder_name, url, target, miss, key):
@@ -197,9 +221,7 @@ def _fetch_online(folder_name, url, target, miss, key):
         if target.is_file() and target.stat().st_size:  # another request was faster
             return target
         from ..providers import resolve_provider
-        from .completeness import _pace
 
-        _pace()
         series = resolve_provider(url).series_cls(url=url)
         image = getattr(series, "poster_url", "") or ""
         if not image.startswith("http"):

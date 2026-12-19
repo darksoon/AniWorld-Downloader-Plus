@@ -243,7 +243,9 @@ def check_entry(entry, dry=False):
         queued = set(json.loads(raw[0] or "[]"))
     except ValueError:
         queued = set()
-    skip = queued | _downloaded_urls(url, language)
+    # Only what is on disk or still waiting counts: an episode whose download
+    # failed (dead hoster, cancelled) is queued again on a later check.
+    skip = _downloaded_urls(url, language)
     skip |= db.active_episode_urls(url, language, entry.get("custom_path_id"))
     from . import ignored_episodes
 
@@ -263,6 +265,7 @@ def check_entry(entry, dry=False):
             custom_path_id=entry.get("custom_path_id"),
             source="watchlist",
         )
+        news = [u for u in fresh if normalize_url(u) not in queued]
         queued |= {normalize_url(u) for u in fresh}
         first = not entry.get("found_at")
         updates.update(
@@ -274,16 +277,17 @@ def check_entry(entry, dry=False):
         result["queue_id"] = queue_id
         _update(entry["id"], **updates)  # remember before the push can fail
         updates = {}
-        base = os.getenv("ANIWORLD_PUBLIC_URL", "http://aniworld.lan").rstrip("/")
-        n = len(fresh)
+        base = os.getenv("ANIWORLD_PUBLIC_URL", "http://localhost:8080").rstrip("/")
+        n = len(news)
         folgen = "1 Folge" if n == 1 else f"{n} Folgen"
         head = (
             f"🎉 {title} gibt es jetzt {_language_text(language)}!"
             if first
             else f"⭐ {title}: neu {_language_text(language)}"
         )
-        _push(f"{head}\n{folgen} werden geladen.\n{base}/queue")
-        logger.info("watchlist: %s, queued %d episode(s)", title, n)
+        if news:  # a retry of a failed episode is no news
+            _push(f"{head}\n{folgen} werden geladen.\n{base}/queue")
+        logger.info("watchlist: %s, queued %d episode(s)", title, len(fresh))
     elif not dry:
         updates["found_count"] = len(found)
     if not dry and updates:
@@ -310,7 +314,8 @@ def run_check(only_id=None):
                 )
                 _update(entry["id"], checked_at=_now(), last_error=str(exc)[:300])
                 results.append({"id": entry["id"], "error": str(exc)[:300]})
-        _last_run = _now()
+        if only_id is None:  # "last check" means the whole list
+            _last_run = _now()
         return results
     finally:
         _running = False
@@ -321,7 +326,8 @@ def run_check(only_id=None):
 def _after_run():
     """Check what was starred while the last run was busy."""
     global _rerun
-    pending, _rerun = _rerun, None
+    with _lock:
+        pending, _rerun = _rerun, None
     if pending is not None:
         start_check(None if pending == "all" else pending)
 
@@ -336,8 +342,11 @@ def last_run():
 
 def start_check(only_id=None):
     global _rerun
-    if _running or _run_lock.locked():
-        _rerun = only_id if _rerun in (None, only_id) else "all"
+    with _lock:
+        busy = _running or _run_lock.locked()
+        if busy:
+            _rerun = only_id if _rerun in (None, only_id) else "all"
+    if busy:
         return False
     threading.Thread(
         target=run_check, args=(only_id,), name="aniworld-watchlist-now", daemon=True

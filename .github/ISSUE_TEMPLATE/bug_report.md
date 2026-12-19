@@ -53,12 +53,12 @@ Remove secrets before posting; attach long logs as a text file.
 
 - OS and version (for Docker, include the host OS / NAS platform):
 - Installation: pip / pipx / source checkout / executable / Docker
-- Installed app version (`aniworld --version`; for source, also include `git rev-parse --short HEAD`):
+- Installed app version (`aniworldplus --version`; for source, also include `git rev-parse --short HEAD`):
 - Python version (`python --version`; skip for executable / Docker):
 - For Docker: image tag, CPU architecture, and when you last pulled/recreated it:
 - For Web UI problems: browser and version; reverse proxy, if used:
 
-With the supplied Compose file, get the app version using `docker compose exec aniworld aniworld --version`.
+With the supplied Compose file, get the app version using `docker compose exec aniworld aniworldplus --version`.
 
 ## Relevant settings (if applicable)
 

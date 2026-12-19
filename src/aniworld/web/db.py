@@ -1142,29 +1142,31 @@ def get_autosync_exclusions():
         )
 
 
+def _excl_norm(url):
+    # Homelab: one spelling for every exclusion (s.to /serie/stream/… vs /serie/…)
+    from ..providers import normalize_url
+
+    try:
+        return normalize_url(url or "")
+    except Exception:  # pragma: no cover - keep odd values as they are
+        return url
+
+
 def excluded_series_urls():
     with session() as conn:
         rows = conn.execute("SELECT series_url FROM autosync_exclusions").fetchall()
-        return {row["series_url"] for row in rows}
+        return {_excl_norm(row["series_url"]) for row in rows}
 
 
 def is_autosync_excluded(series_url):
-    with session() as conn:
-        return (
-            _row(
-                conn,
-                "SELECT id FROM autosync_exclusions WHERE series_url = ?",
-                (series_url,),
-            )
-            is not None
-        )
+    return _excl_norm(series_url) in excluded_series_urls()
 
 
 def add_autosync_exclusion(series_url, title=""):
     with session() as conn:
         conn.execute(
             "INSERT OR IGNORE INTO autosync_exclusions (series_url, title) VALUES (?, ?)",
-            (series_url, title),
+            (_excl_norm(series_url), title),
         )
 
 
@@ -1175,9 +1177,14 @@ def remove_autosync_exclusion(series_url=None, exclusion_id=None):
                 "DELETE FROM autosync_exclusions WHERE id = ?", (exclusion_id,)
             )
         elif series_url is not None:
-            conn.execute(
-                "DELETE FROM autosync_exclusions WHERE series_url = ?", (series_url,)
-            )
+            target = _excl_norm(series_url)
+            for row in conn.execute(
+                "SELECT id, series_url FROM autosync_exclusions"
+            ).fetchall():
+                if _excl_norm(row["series_url"]) == target:
+                    conn.execute(
+                        "DELETE FROM autosync_exclusions WHERE id = ?", (row["id"],)
+                    )
 
 
 def get_autosync_state():

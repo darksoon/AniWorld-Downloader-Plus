@@ -218,7 +218,7 @@ async function checkUpdate() {
 
   if (!latest || !lastCheck || now - parseInt(lastCheck) > 24 * 60 * 60 * 1000) {
     try {
-      const res = await fetch("https://api.github.com/repos/phoenixthrush/AniWorld-Downloader/releases/latest");
+      const res = await fetch("https://api.github.com/repos/darksoon/AniWorld-Downloader-Plus/releases/latest");
       if (res.ok) {
         const data = await res.json();
         latest = data.tag_name.replace(/^v\.?/, "");

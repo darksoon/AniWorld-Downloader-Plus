@@ -1,4 +1,4 @@
-"""aniworld autosync: status, a run now, and the dry run."""
+"""aniworldplus autosync: status, a run now, and the dry run."""
 
 from __future__ import annotations
 
@@ -147,7 +147,7 @@ def cmd_run(ctx):
         ctx.out.json(data)
     else:
         ctx.out.success("AutoSync started.")
-        ctx.out.hint("  see the result with: aniworld autosync status")
+        ctx.out.hint("  see the result with: aniworldplus autosync status")
     return EXIT_OK
 
 
