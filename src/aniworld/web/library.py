@@ -8,6 +8,7 @@ a single title walks that one folder. Nothing ever scans the whole tree.
 import hashlib
 import os
 import shutil
+import threading
 
 from ..logger import get_logger
 from . import db, paths
@@ -154,6 +155,44 @@ def classify_title(target):
         elif file.suffix.lower() in VIDEO_EXTENSIONS:
             has_movies = True
     return has_series, has_movies
+
+
+# Homelab (#7): walking every title folder on each page load is slow on big or
+# network libraries. A title is only walked again once its folder or one of its
+# direct subfolders (the seasons) changed.
+_classify_cache = {}
+_classify_lock = threading.Lock()
+
+
+def _signature(target):
+    try:
+        stat = target.stat()
+        parts = [stat.st_mtime_ns]
+        with os.scandir(target) as entries:
+            for entry in entries:
+                if entry.is_dir(follow_symlinks=False):
+                    parts.append(
+                        (entry.name, entry.stat(follow_symlinks=False).st_mtime_ns)
+                    )
+        return tuple(sorted(parts[1:])) + (parts[0],)
+    except OSError:
+        return None
+
+
+def _classify_cached(target):
+    sig = _signature(target)
+    key = str(target)
+    with _classify_lock:
+        hit = _classify_cache.get(key)
+    if sig is not None and hit and hit[0] == sig:
+        return hit[1]
+    result = classify_title(target)
+    if sig is not None:
+        with _classify_lock:
+            if len(_classify_cache) > 20000:
+                _classify_cache.clear()
+            _classify_cache[key] = (sig, result)
+    return result
 
 
 def read_title(folder, custom_path_id=None, lang_folder=None):
@@ -459,7 +498,7 @@ def list_titles_with_meta(custom_path_id=None, lang_folder=None):
     result = []
     for folder in titles:
         target = _safe_child(base, folder)
-        has_series, has_movies = classify_title(target) if target else (True, False)
+        has_series, has_movies = _classify_cached(target) if target else (True, False)
         categories = [
             c for c, flag in (("series", has_series), ("movies", has_movies)) if flag
         ]

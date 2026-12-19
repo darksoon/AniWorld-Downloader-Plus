@@ -11,7 +11,7 @@ full blocks, the gap a dashed outline with the arrow in it:
     ███ ███ ███
     ▀▀▀ ▀▀▀ ▀▀▀
 
-Nothing here imports rich, so the classic ``aniworld --help`` can print the
+Nothing here imports rich, so the classic ``aniworldplus --help`` can print the
 banner without paying for it. ``ui.banner()`` builds a rich Text from the same
 rows.
 """

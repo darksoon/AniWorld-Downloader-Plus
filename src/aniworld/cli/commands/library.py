@@ -1,4 +1,4 @@
-"""aniworld library: completeness check, missing episodes, file health."""
+"""aniworldplus library: completeness check, missing episodes, file health."""
 
 from __future__ import annotations
 
@@ -132,7 +132,7 @@ def _no_report(ctx):
     raise Abort(
         "There is no library check yet.",
         EXIT_PROBLEM,
-        "Start one with: aniworld library check --wait",
+        "Start one with: aniworldplus library check --wait",
     )
 
 
@@ -313,7 +313,7 @@ def cmd_check(ctx):
             )
         else:
             ctx.out.success("Library check started.")
-            ctx.out.hint("  follow it with: aniworld library check --wait")
+            ctx.out.hint("  follow it with: aniworldplus library check --wait")
         return EXIT_OK
     if not started and not ctx.json:
         ctx.out.info("A check was already running, waiting for it.")
@@ -334,7 +334,7 @@ def cmd_check(ctx):
         ctx.out.print(
             ctx.out.text(
                 ("queue them: ", "faint"),
-                ctx.out.cmd("aniworld library queue-missing --all"),
+                ctx.out.cmd("aniworldplus library queue-missing --all"),
             )
         )
     return EXIT_PROBLEM if gaps else EXIT_OK
@@ -421,7 +421,7 @@ def cmd_missing(ctx):
                 out.text(
                     ("  → ", "faint"),
                     out.cmd(
-                        f'aniworld library queue-missing --folder "{row.get("folder")}"'
+                        f'aniworldplus library queue-missing --folder "{row.get("folder")}"'
                     ),
                 )
             )
@@ -476,9 +476,9 @@ def cmd_missing(ctx):
     out.print(
         out.text(
             ("details: ", "faint"),
-            out.cmd('aniworld library missing --folder "NAME"'),
+            out.cmd('aniworldplus library missing --folder "NAME"'),
             ("   queue all: ", "faint"),
-            out.cmd("aniworld library queue-missing --all"),
+            out.cmd("aniworldplus library queue-missing --all"),
         )
     )
     return EXIT_PROBLEM

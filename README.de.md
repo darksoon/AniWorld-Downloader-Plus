@@ -52,10 +52,10 @@ kommt obendrauf. Was auch ins Original passt, geht dort als Pull Request hin.
 
 ## Im Terminal
 
-Dieselben Funktionen auf der Kommandozeile (`aniworld queue`, `library missing`, `history stats`, `doctor` …),
+Dieselben Funktionen auf der Kommandozeile (`aniworldplus queue`, `library missing`, `history stats`, `doctor` …),
 sie sprechen mit der laufenden Weboberfläche. Mit `--json` für Skripte.
 
-<p align="center"><img src=".github/assets/plus/cli-queue.png" alt="aniworld queue" width="80%"></p>
+<p align="center"><img src=".github/assets/plus/cli-queue.png" alt="aniworldplus queue" width="80%"></p>
 
 ## Schnellstart
 
@@ -63,13 +63,18 @@ Mit **Python 3.11 oder neuer**:
 
 ```bash
 python -m pip install -U "git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"
-aniworld -w
+aniworldplus -w
 ```
 
 Dann [localhost:8080](http://localhost:8080) öffnen. Plus installiert sich als
-Paket `aniworld` und ersetzt damit das Original; Einstellungen in `~/.aniworld`
-bleiben erhalten. Docker, CLI und alle Einstellungen: siehe das
-[englische README](README.md).
+Paket `aniworld-plus` mit dem Befehl `aniworldplus` (oder `aniworld-plus`) und
+kommt dem Original-Befehl `aniworld` nicht in die Quere. Beide nebeneinander
+geht in getrennten Umgebungen, z. B. mit
+`pipx install "git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"`
+(beide nutzen das Python-Modul `aniworld`, also nicht im selben venv).
+Einstellungen in `~/.aniworld` bleiben erhalten. Wer von Plus 5.11 oder älter
+kommt: erst `pip uninstall aniworld`, dann neu installieren. Docker, CLI und alle
+Einstellungen: siehe das [englische README](README.md).
 
 ## Lizenz
 

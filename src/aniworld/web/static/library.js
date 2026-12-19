@@ -141,7 +141,19 @@
         </div>`
       )
       .join("");
+    applyTreeFilter();
   }
+
+  /* Homelab (#5): the check filter of the grid also applies to the list */
+  function applyTreeFilter() {
+    if (typeof window.LibFilter !== "function") return;
+    tree.querySelectorAll(".library-node[data-folder]").forEach((node) => {
+      const locNode = node.closest("[data-location]");
+      const location = locNode ? locations[Number(locNode.dataset.location)] : null;
+      node.hidden = Boolean(location) && !window.LibFilter(locationName(location), node.dataset.folder);
+    });
+  }
+  document.addEventListener("library-filter-changed", applyTreeFilter);
 
   /* ===== Level 3: seasons, episodes and movies of one title ===== */
   async function loadTitle(node) {
@@ -312,7 +324,23 @@
     }
   });
 
-  if (refreshBtn) refreshBtn.addEventListener("click", load);
+  if (refreshBtn) {
+    refreshBtn.title = t("library.refresh_hint", "Read the library folders again (new or deleted titles)");
+    refreshBtn.addEventListener("click", async () => {
+      const icon = refreshBtn.querySelector("i");
+      refreshBtn.disabled = true;
+      icon?.classList.add("fa-spin");
+      const done = new Promise((resolve) => {
+        document.addEventListener("library-refreshed", resolve, { once: true });
+        setTimeout(resolve, 60000);
+      });
+      document.dispatchEvent(new CustomEvent("library-refresh"));
+      await Promise.all([load(), done]);
+      icon?.classList.remove("fa-spin");
+      refreshBtn.disabled = false;
+      showToast(t("library.refreshed", "Library folders read again"));
+    });
+  }
 
   /* ===== Completeness check (issue #405) =====
    * Read-only: asks the backend to compare every title against aniworld.to and
@@ -545,15 +573,22 @@
     const urls = pickableEpisodes(row);
     const ignoredUrls = row.ignored_episodes || [];
     if (!openEpisodes.has(row.folder) || (!urls.length && !ignoredUrls.length)) return "";
+    const queued = new Set(row.queued_episodes || []);
     let picked = pickedEpisodes.get(row.folder);
     if (!picked) {
       // Regular episodes start ticked, films and specials are opt-in.
-      picked = new Set(row.missing_episodes || []);
+      // Homelab (#4): what already waits in the queue is never ticked again
+      picked = new Set((row.missing_episodes || []).filter((url) => !queued.has(url)));
       pickedEpisodes.set(row.folder, picked);
     }
+    queued.forEach((url) => picked.delete(url));
     const boxes = urls
-      .map(
-        (url) => `<label class="check-episode">
+      .map((url) =>
+        queued.has(url)
+          ? `<label class="check-episode is-queued" title="${esc(t("library.in_queue", "Already in the queue"))}">
+          <input type="checkbox" checked disabled />
+          <span>${esc(episodeLabel(url))} <i class="fa-solid fa-clock" aria-hidden="true"></i></span></label>`
+          : `<label class="check-episode">
           <input type="checkbox" data-action="episode-pick" data-folder="${esc(row.folder)}"
             data-url="${esc(url)}" ${picked.has(url) ? "checked" : ""} />
           <span>${esc(episodeLabel(url))}</span></label>`
@@ -595,10 +630,14 @@
   function cloudButton(row) {
     if (!row.series_url) return "";
     const on = row.autosync !== false;
-    const label = on
+    const globalOff = lastCheckState && lastCheckState.autosync_enabled === false;
+    let label = on
       ? t("library.cloud_on", "Auto: new episodes download by themselves. Click for manual.")
       : t("library.cloud_off", "Manual: nothing downloads by itself. Click for auto.");
-    return `<button type="button" class="cloud-btn ${on ? "is-on" : "is-off"}" data-action="cloud"
+    if (globalOff) {
+      label += " " + t("library.cloud_global_off", "Auto-Sync is switched off in the settings, so this has no effect until it is on.");
+    }
+    return `<button type="button" class="cloud-btn ${on ? "is-on" : "is-off"}${globalOff ? " is-idle" : ""}" data-action="cloud"
       data-url="${esc(row.series_url)}" data-title="${esc(row.matched_title || row.folder)}"
       data-on="${on ? "1" : "0"}" title="${esc(label)}" aria-label="${esc(label)}">${on ? CLOUD_ON : CLOUD_OFF}</button>`;
   }
@@ -710,6 +749,46 @@
     headSummary.textContent = parts.join(" · ") + checkAge(report);
   }
 
+  /* Homelab (#3): cloud and bell for a whole library at once */
+  let bulkWhere = "";
+  function bulkTools(rows) {
+    const wheres = [...new Set(rows.filter((r) => r.series_url).map((r) => r.where || ""))].sort();
+    if (!wheres.length) return "";
+    if (bulkWhere && !wheres.includes(bulkWhere)) bulkWhere = "";
+    const options = [`<option value="">${esc(t("library.bulk_all", "All libraries"))}</option>`]
+      .concat(wheres.map((w) => `<option value="${esc(w)}" ${w === bulkWhere ? "selected" : ""}>${esc(w || t("index.default", "Default"))}</option>`))
+      .join("");
+    const note = lastCheckState && lastCheckState.autosync_enabled === false
+      ? `<span class="check-tools-note">${esc(t("library.autosync_global_off", "Auto-Sync is off in the settings: the clouds only take effect once it is on."))}</span>`
+      : "";
+    return `<span class="check-bulk">
+        <select class="check-bulk-where" data-bulk-where aria-label="${esc(t("library.bulk_for", "Switch for"))}">${options}</select>
+        <button type="button" class="btn btn-ghost btn-xs" data-action="bulk" data-kind="cloud" data-on="1" title="${esc(t("library.bulk_cloud_on_hint", "Auto-Sync on for every series of this library"))}">${CLOUD_ON} ${esc(t("library.bulk_on", "all on"))}</button>
+        <button type="button" class="btn btn-ghost btn-xs" data-action="bulk" data-kind="cloud" data-on="0" title="${esc(t("library.bulk_cloud_off_hint", "Auto-Sync off for every series of this library"))}">${CLOUD_OFF} ${esc(t("library.bulk_off", "all off"))}</button>
+        <button type="button" class="btn btn-ghost btn-xs" data-action="bulk" data-kind="bell" data-on="1" title="${esc(t("library.bulk_bell_on_hint", "Telegram messages on for every series of this library"))}">${BELL_ON} ${esc(t("library.bulk_on", "all on"))}</button>
+        <button type="button" class="btn btn-ghost btn-xs" data-action="bulk" data-kind="bell" data-on="0" title="${esc(t("library.bulk_bell_off_hint", "Telegram messages off for every series of this library"))}">${BELL_OFF} ${esc(t("library.bulk_off", "all off"))}</button>
+      </span>${note}`;
+  }
+
+  /* Homelab (#8): every broken file of a matched title, downloaded again */
+  function brokenFiles(rows) {
+    const out = [];
+    rows.forEach((row) => {
+      if (!row.series_url) return;
+      (row.problems || []).forEach((p) => {
+        if (p.kind === "broken" && typeof p.file === "string") out.push({ folder: row.folder, where: row.where || "", file: p.file });
+      });
+    });
+    return out;
+  }
+  function repairAllButton(rows) {
+    const broken = brokenFiles(rows);
+    if (!broken.length) return "";
+    return `<button type="button" class="btn btn-secondary btn-xs" data-action="repair-all" title="${esc(
+      t("library.file_repair_hint", "Downloads the episode again. The old file is only removed once the new one reads fine.")
+    )}">${ICON.repair} ${esc(t("library.repair_all", "Replace all broken files ({n})").replace("{n}", broken.length))}</button>`;
+  }
+
   let lastGridStamp = null;
   function renderCheckReport(state) {
     lastCheckState = state;
@@ -816,6 +895,8 @@
           ? t("library.auto_repair_on", "Broken files: reload automatically")
           : t("library.auto_repair_off", "Broken files: only show")
       }</button>` +
+      bulkTools(all) +
+      repairAllButton(all) +
       (repairs
         ? `<span class="check-tools-note">${t("library.repairs_pending", "{n} file(s) are being downloaded again").replace("{n}", repairs)}</span>`
         : "") +
@@ -1058,7 +1139,7 @@
       const language = preferred.find((label) => have.includes(label)) || have[0];
       const quote = (value) => `'${String(value).replace(/'/g, "'\\''")}'`;
       const command = [
-        "aniworld --no-menu --action Download",
+        "aniworldplus --no-menu --action Download",
         language ? `--language ${quote(language)}` : "",
         ...urls.map(quote),
       ]
@@ -1071,6 +1152,53 @@
           ),
         () => window.prompt(t("library.copy_cli", "Copy CLI command"), command)
       );
+      return;
+    }
+    if (action === "bulk") {
+      const enabled = el.dataset.on === "1";
+      const scope = bulkWhere ? `"${bulkWhere}"` : t("library.bulk_all", "All libraries");
+      const what = el.dataset.kind === "cloud" ? "Auto-Sync" : "Telegram";
+      const question = t("library.bulk_confirm", "{what} {state} for every series in {scope}?")
+        .replace("{what}", what)
+        .replace("{state}", enabled ? t("library.bulk_on", "all on") : t("library.bulk_off", "all off"))
+        .replace("{scope}", scope);
+      if (!window.confirm(question)) return;
+      el.disabled = true;
+      try {
+        const body = { kind: el.dataset.kind, enabled };
+        if (bulkWhere) body.where = bulkWhere;
+        const res = await apiSend("/api/library/bulk-toggle", "POST", body);
+        showToast(t("library.bulk_done", "{n} series switched").replace("{n}", res.changed));
+      } catch (error) {
+        showToast(error.message);
+      }
+      refreshCheckOnce();
+      return;
+    }
+    if (action === "repair-all") {
+      const broken = brokenFiles(lastCheckState?.report?.results || []);
+      if (!broken.length) return;
+      const question = t(
+        "library.repair_all_confirm",
+        "Download {n} broken file(s) again? Each old file is only removed once its new one reads fine."
+      ).replace("{n}", broken.length);
+      if (!window.confirm(question)) return;
+      el.disabled = true;
+      let ok = 0;
+      let failed = 0;
+      for (const item of broken) {
+        try {
+          await apiSend("/api/library/file/repair", "POST", item);
+          ok += 1;
+        } catch (error) {
+          failed += 1;
+        }
+      }
+      showToast(
+        t("library.repair_all_done", "{n} file(s) are being downloaded again").replace("{n}", ok) +
+          (failed ? ` · ${t("library.repair_all_failed", "{n} failed").replace("{n}", failed)}` : "")
+      );
+      refreshCheckOnce();
       return;
     }
     if (action === "match-open") {
@@ -1109,8 +1237,9 @@
         }
         const res = await apiSend("/api/library/queue-missing", "POST", body);
         if (action === "queue-picked" && res.status === "queued") {
-          openEpisodes.delete(el.dataset.folder);
-          pickedEpisodes.delete(el.dataset.folder);
+          // Homelab (#4): keep the list open, the queued ones show as queued
+          // and nothing else is ticked again
+          pickedEpisodes.set(el.dataset.folder, new Set());
         }
         showToast(
           res.status === "queued"
@@ -1248,6 +1377,7 @@
     }
   }
 
+  let checkRunning = false;
   async function pollCheck() {
     let state;
     try {
@@ -1257,27 +1387,50 @@
       setCheckLabel(false);
       return;
     }
+    const wasRunning = checkRunning;
     renderCheckReport(state);
-    checkBtn.disabled = Boolean(state.running);
+    // Homelab (#6): while it runs the button stops it
+    checkBtn.disabled = false;
     setCheckLabel(state.running);
     if (state.running) checkTimer = setTimeout(pollCheck, 2000);
+    else if (wasRunning && state.report && state.report.cancelled) {
+      showToast(t("library.check_cancelled", "Check stopped, the titles checked so far are kept"));
+    }
   }
 
   const checkLabel = checkBtn?.querySelector("[data-check-label]");
   function setCheckLabel(running) {
-    const text = running ? t("library.check_running", "Checking...") : t("library.v2.run_check", "Run check");
+    checkRunning = Boolean(running);
+    const text = running ? t("library.check_cancel", "Stop check") : t("library.v2.run_check", "Run check");
+    checkBtn.classList.toggle("is-cancel", Boolean(running));
     if (checkLabel) checkLabel.textContent = text;
     else checkBtn.textContent = text;
   }
 
   if (checkBtn) {
     checkBtn.addEventListener("click", async () => {
+      if (checkRunning) {
+        checkBtn.disabled = true;
+        try {
+          await apiSend("/api/library/check/cancel", "POST", {});
+          showToast(t("library.check_stopping", "Stopping after the current title..."));
+        } catch (error) {
+          showToast(error.message);
+          checkBtn.disabled = false;
+        }
+        return;
+      }
       checkPanel.hidden = false;
       checkBtn.disabled = true;
       setCheckLabel(true);
-      checkReport.innerHTML = `<div class="empty-state">${t("library.check_running", "Checking...")}</div>`;
+      const scope = document.getElementById("libraryCheckScope");
+      const body = {};
+      if (scope && scope.value) body.path_ids = [scope.value];
+      if (!lastCheckState || !lastCheckState.report) {
+        checkReport.innerHTML = `<div class="empty-state">${t("library.check_running", "Checking...")}</div>`;
+      }
       try {
-        await apiSend("/api/library/check", "POST");
+        await apiSend("/api/library/check", "POST", body);
       } catch (error) {
         // 409: a check is already running (another tab, Auto-Sync): follow it
         if (error.status !== 409) {
@@ -1292,6 +1445,11 @@
     });
   }
 
+  checkReport.addEventListener("change", (event) => {
+    const select = event.target.closest("[data-bulk-where]");
+    if (select) bulkWhere = select.value;
+  });
+
   // A report from an earlier run (or one still running) shows up right away
   apiFetch("/api/library/check/status")
     .then((state) => {
@@ -1304,6 +1462,28 @@
       }
     })
     .catch(() => renderHeadSummary(null));
+  // Homelab (#6): check one library or all of them
+  (async function fillScope() {
+    const scope = document.getElementById("libraryCheckScope");
+    if (!scope) return;
+    try {
+      const data = await apiFetch("/api/library/locations");
+      const seen = new Set();
+      (data.locations || []).forEach((loc) => {
+        const id = loc.custom_path_id ? String(loc.custom_path_id) : "default";
+        if (seen.has(id) || loc.exists === false) return;
+        seen.add(id);
+        const option = document.createElement("option");
+        option.value = id;
+        option.textContent = loc.label;
+        scope.appendChild(option);
+      });
+      scope.hidden = seen.size < 2;
+    } catch (e) {
+      scope.hidden = true;
+    }
+  })();
+
   // a "download everything missing" started earlier may still be running
   watchQueueAll(true);
 

@@ -426,6 +426,40 @@ def _library_events():
     ]
 
 
+def _watchlist_events():
+    """Homelab: a watched series came out in the wanted language (last 7 days)."""
+    from .. import watchlist
+
+    events = []
+    try:
+        entries = watchlist.entries()
+    except Exception:  # pragma: no cover - best effort
+        return []
+    cutoff = datetime.now(UTC).timestamp() - 7 * 86400
+    for entry in entries:
+        found = entry.get("found_at")
+        if not found:
+            continue
+        try:
+            moment = datetime.strptime(found, "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
+        except ValueError:
+            continue
+        if moment.timestamp() < cutoff:
+            continue
+        title = entry.get("title") or ""
+        events.append(
+            _event(
+                f"watch:{entry['id']}:{found}",
+                "watch",
+                f"{title} is out in {entry.get('language')}, episodes queued",
+                time_=_iso(found),
+                link="/queue",
+                params={"title": title, "language": entry.get("language")},
+            )
+        )
+    return events
+
+
 # ---------------------------------------------------------------------------
 # Building and the view
 # ---------------------------------------------------------------------------
@@ -456,6 +490,7 @@ def build(limit=DEFAULT_LIMIT, admin=True):
     if admin:
         # the library report is an admin page; plain users do not see it
         events += _library_events()
+        events += _watchlist_events()
         events += _login_events()
 
     seen = set()

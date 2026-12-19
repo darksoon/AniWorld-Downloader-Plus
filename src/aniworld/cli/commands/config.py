@@ -1,4 +1,4 @@
-"""aniworld config: the .env in the config folder."""
+"""aniworldplus config: the .env in the config folder."""
 
 from __future__ import annotations
 
@@ -165,7 +165,7 @@ def cmd_get(ctx):
         raise Abort(
             f"{key} is a secret and stays masked when the output is not a terminal",
             EXIT_PROBLEM,
-            f"Add --reveal to print it: aniworld config get {key} --reveal",
+            f"Add --reveal to print it: aniworldplus config get {key} --reveal",
         )
     if ctx.json:
         ctx.out.json({"key": key, "value": shown, "set": bool(value)})

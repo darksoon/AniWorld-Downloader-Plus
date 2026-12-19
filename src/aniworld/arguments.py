@@ -43,27 +43,27 @@ AniWorld Downloader supports direct downloads, playback, interactive search, and
 
 Example 1: Download a Single Episode (default action)
 To download episode 1 of "Demon Slayer: Kimetsu no Yaiba":
-aniworld --no-menu https://aniworld.to/anime/demon-slayer-kimetsu-no-yaiba/staffel-1/episode-1
+aniworldplus --no-menu https://aniworld.to/anime/demon-slayer-kimetsu-no-yaiba/staffel-1/episode-1
 
 Example 2: Download Multiple Episodes (default action)
 To download multiple episodes of "Demon Slayer":
-aniworld --no-menu \
+aniworldplus --no-menu \
   https://aniworld.to/anime/demon-slayer-kimetsu-no-yaiba/staffel-1/episode-1 \
   https://aniworld.to/anime/demon-slayer-kimetsu-no-yaiba/staffel-1/episode-2
 
 Example 3: See What Would Be Downloaded
 List the episodes of a season, where they would be saved and which already exist,
 without downloading anything:
-aniworld --no-menu --dry-run https://aniworld.to/anime/demon-slayer-kimetsu-no-yaiba/staffel-1
+aniworldplus --no-menu --dry-run https://aniworld.to/anime/demon-slayer-kimetsu-no-yaiba/staffel-1
 
 Example 4: Watch Episodes with Aniskip
 To watch an episode while skipping intros and outros:
-aniworld --no-menu --action watch --aniskip \
+aniworldplus --no-menu --action watch --aniskip \
   https://aniworld.to/anime/demon-slayer-kimetsu-no-yaiba/staffel-1/episode-1
 
 Example 5: Syncplay with Friends (+ Keep Watching)
 To Syncplay a specific episode with friends:
-aniworld --no-menu --action syncplay --keep-watching \
+aniworldplus --no-menu --action syncplay --keep-watching \
   --syncplay-host syncplay.pl:8998 \
   --syncplay-room "MyRoom" \
   --syncplay-username "yourname" \
@@ -72,102 +72,102 @@ aniworld --no-menu --action syncplay --keep-watching \
 Language Options for Syncplay
 
 For German Dub (also: de, ger-dub, "german dub"):
-aniworld --no-menu --action syncplay --keep-watching --language ger-dub --aniskip \
+aniworldplus --no-menu --action syncplay --keep-watching --language ger-dub --aniskip \
   --syncplay-host syncplay.pl:8998 --syncplay-room "MyRoom" --syncplay-username "yourname" \
   https://aniworld.to/anime/demon-slayer-kimetsu-no-yaiba/staffel-1/episode-1
 
 For English Sub (also: en-sub, "english sub"):
-aniworld --no-menu --action syncplay --keep-watching --language en-sub --aniskip \
+aniworldplus --no-menu --action syncplay --keep-watching --language en-sub --aniskip \
   --syncplay-host syncplay.pl:8998 --syncplay-room "MyRoom" --syncplay-username "yourname" \
   https://aniworld.to/anime/demon-slayer-kimetsu-no-yaiba/staffel-1/episode-1
 
 To derive a room name from the episode filename and a shared value:
 Leave --syncplay-room unset; this is not a Syncplay server password.
-aniworld --no-menu --action syncplay --keep-watching --language en-sub --aniskip \
+aniworldplus --no-menu --action syncplay --keep-watching --language en-sub --aniskip \
   --syncplay-host syncplay.pl:8998 --syncplay-username "yourname" \
   --syncplay-password beans \
   https://aniworld.to/anime/demon-slayer-kimetsu-no-yaiba/staffel-1/episode-1
 
 Example 6: Download with Specific Provider and Language (default action)
 To download using the VOE provider with English subtitles:
-aniworld --no-menu --provider voe --language en-sub \
+aniworldplus --no-menu --provider voe --language en-sub \
   https://aniworld.to/anime/demon-slayer-kimetsu-no-yaiba/staffel-1/episode-1
 
 Example 7: Use an Episode File (default action)
 To download URLs listed in a file (one URL per line, lines starting with # are skipped):
-aniworld --episode-file episodes.txt --language "German Dub"
+aniworldplus --episode-file episodes.txt --language "German Dub"
 
 Example 8: Use a custom provider URL
 Replace the example URL with a real provider page URL.
 The resolved media is saved as input.mkv in the download folder
 (input-2.mkv, input-3.mkv, ... when that name is taken).
 Specify --provider so the matching extractor and headers are used.
-aniworld --provider VOE --provider-url "https://voe.sx/e/example"
+aniworldplus --provider VOE --provider-url "https://voe.sx/e/example"
 
 Example 9: Choose a Download Folder and Action
 Set the download folder explicitly:
-aniworld --no-menu --action download --output "./downloads" \
+aniworldplus --no-menu --action download --output "./downloads" \
   https://aniworld.to/anime/demon-slayer-kimetsu-no-yaiba/staffel-1/episode-1
 
 Example 10: Pick a Random Anime
 Pick a random AniWorld title, then choose episodes in the terminal menu:
-aniworld --random-anime
+aniworldplus --random-anime
 
 Example 11: Search SerienStream
 Search for a series interactively using SerienStream:
-aniworld --use-sto-search
+aniworldplus --use-sto-search
 
 Example 12: Configure Anime4K for Playback
 Install the high-end GPU shaders and watch an episode:
-aniworld --no-menu --action watch --anime4k high \
+aniworldplus --no-menu --action watch --anime4k high \
   https://aniworld.to/anime/demon-slayer-kimetsu-no-yaiba/staffel-1/episode-1
 
 Use the low-end GPU shaders instead:
-aniworld --no-menu --action watch --anime4k low \
+aniworldplus --no-menu --action watch --anime4k low \
   https://aniworld.to/anime/demon-slayer-kimetsu-no-yaiba/staffel-1/episode-1
 
 Remove the Anime4K shaders before watching:
-aniworld --no-menu --action watch --anime4k remove \
+aniworldplus --no-menu --action watch --anime4k remove \
   https://aniworld.to/anime/demon-slayer-kimetsu-no-yaiba/staffel-1/episode-1
 
 Anime4K configures MPV playback shaders; it does not upscale downloaded files.
 
 Example 13: Start the Web UI Locally
 Start the Web UI on the default port (8080) and open it in your browser:
-aniworld --web-ui
+aniworldplus --web-ui
 
 Example 14: Run the Web UI on Your Network
 Listen on all interfaces on port 8081, enable local accounts, and skip opening a browser:
-aniworld --web-ui --web-port 8081 --web-expose --web-auth --no-browser
+aniworldplus --web-ui --web-port 8081 --web-expose --web-auth --no-browser
 
 Example 15: Enable Web UI SSO
-Install the optional SSO dependency with: python -m pip install "aniworld[sso]"
+Install the optional SSO dependency with: python -m pip install "aniworld-plus[sso]"
 Set ANIWORLD_OIDC_ISSUER_URL, ANIWORLD_OIDC_CLIENT_ID, and
 ANIWORLD_OIDC_CLIENT_SECRET in your .env first.
 Enable local accounts and OIDC login:
-aniworld --web-ui --web-auth --web-sso
+aniworldplus --web-ui --web-auth --web-sso
 
 Example 16: Require SSO Login
 With the same SSO dependency and OIDC settings, allow only OIDC login:
-aniworld --web-ui --web-force-sso
+aniworldplus --web-ui --web-force-sso
 
 Example 17: Enable Debug Logging
 Download an episode with detailed logs (and full tracebacks on errors):
-aniworld --no-menu --debug \
+aniworldplus --no-menu --debug \
   https://aniworld.to/anime/demon-slayer-kimetsu-no-yaiba/staffel-1/episode-1
 
 Example 18: Show Help, Version, Updates, or Examples
 Show the complete argument reference:
-aniworld --help
+aniworldplus --help
 
 Show the installed version (no network access):
-aniworld --version
+aniworldplus --version
 
 Look for a newer release of this build on GitHub:
-aniworld --check-update
+aniworldplus --check-update
 
 Show this list of examples:
-aniworld --examples
+aniworldplus --examples
 
 Notes
 - When the AniWorld or SerienStream browser opens, select the requested provider and language, then complete verification. In the Web UI, use Solve captcha in the queue.
@@ -234,10 +234,10 @@ def build_parser():
         textwrap.fill(paragraph, width=78) for paragraph in (intro, usage_hint)
     )
     parser = argparse.ArgumentParser(
-        prog="aniworld",
+        prog="aniworldplus",
         description=description,
         epilog=(
-            'Run "aniworld --examples" to see more usage examples.\n'
+            'Run "aniworldplus --examples" to see more usage examples.\n'
             "Exit codes: 0 success, 1 failures, 2 usage errors, 130 cancelled."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -670,7 +670,7 @@ def version_text():
             ||----w |
             ||     ||
 
-Run "aniworld --check-update" to look for a newer release."""
+Run "aniworldplus --check-update" to look for a newer release."""
 
 
 def handle_version():

@@ -30,5 +30,11 @@ window.addTranslations("de", {
   "home.status.window": "Download-Fenster {window}",
   "home.status.disk": "Speicher",
   "home.status.disk_free": "{size} frei",
-  "index.seasons_failed_confirm": "Diese konnten nicht geladen werden und würden fehlen: {list}. Den Rest trotzdem einreihen?"
+  "index.seasons_failed_confirm": "Diese konnten nicht geladen werden und würden fehlen: {list}. Den Rest trotzdem einreihen?",
+  "index.watch": "Benachrichtigen, sobald es auf Deutsch kommt",
+  "index.watching": "Auf der Merkliste",
+  "index.watch_waiting": "Wird alle paar Stunden geprüft. Sobald es Folgen auf Deutsch gibt, kommt ein Push und sie werden geladen.",
+  "index.watch_found": "Auf Deutsch da, {n} Folgen eingereiht. Neue folgen von selbst.",
+  "index.watch_added": "Gemerkt. Du bekommst einen Push, sobald es auf Deutsch kommt.",
+  "index.watch_removed": "Von der Merkliste entfernt"
 });

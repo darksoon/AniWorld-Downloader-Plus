@@ -112,7 +112,7 @@ def init_oidc(app, force_sso=False):
     if not SSO_AVAILABLE:
         message = (
             f"Could not import Authlib's Flask client: {_SSO_IMPORT_ERROR}. "
-            "Install or reinstall aniworld[sso]."
+            "Install or reinstall aniworld-plus[sso]."
         )
         if force_sso:
             raise RuntimeError(f"SSO login is forced. {message}") from _SSO_IMPORT_ERROR

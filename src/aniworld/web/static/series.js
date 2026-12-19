@@ -1091,7 +1091,7 @@
     const have = view.data.row.languages || [];
     const language = preferred.find((label) => have.includes(label)) || have[0];
     const quote = (value) => `'${String(value).replace(/'/g, "'\\''")}'`;
-    return ["aniworld --no-menu --action Download", language ? `--language ${quote(language)}` : "", ...urls.map(quote)]
+    return ["aniworldplus --no-menu --action Download", language ? `--language ${quote(language)}` : "", ...urls.map(quote)]
       .filter(Boolean)
       .join(" ");
   }

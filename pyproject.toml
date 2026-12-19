@@ -1,6 +1,6 @@
 [project]
-name = "aniworld"
-version = "5.11.0"
+name = "aniworld-plus"
+version = "5.12.0"
 description = "Download manager for anime, series and movies with a web UI that keeps your library complete. Based on AniWorld-Downloader."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -51,7 +51,9 @@ issues = "https://github.com/darksoon/AniWorld-Downloader-Plus/issues"
 upstream = "https://github.com/phoenixthrush/AniWorld-Downloader"
 
 [project.scripts]
-aniworld = "aniworld.__main__:main"
+# Own command and package name, so Plus does not clash with the original aniworld (#9)
+aniworldplus = "aniworld.__main__:main"
+aniworld-plus = "aniworld.__main__:main"
 
 [tool.setuptools.package-data]
 aniworld = [

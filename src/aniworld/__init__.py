@@ -1,7 +1,7 @@
 """AniWorld Downloader.
 
 The model classes are loaded on first use (PEP 562), so ``import aniworld``
-and ``aniworld --help`` / ``--version`` do not load the configuration, which
+and ``aniworldplus --help`` / ``--version`` do not load the configuration, which
 reads and updates the .env file.
 """
 

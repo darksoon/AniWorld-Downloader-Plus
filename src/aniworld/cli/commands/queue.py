@@ -1,4 +1,4 @@
-"""aniworld queue: the download queue of the web UI."""
+"""aniworldplus queue: the download queue of the web UI."""
 
 from __future__ import annotations
 
@@ -341,7 +341,9 @@ def render(out, data, *, show_all=False, status=None):
 
     if not items:
         parts.append(
-            out.text(("  Nothing here. ", "muted"), out.cmd("aniworld queue add URL"))
+            out.text(
+                ("  Nothing here. ", "muted"), out.cmd("aniworldplus queue add URL")
+            )
         )
         return Group(*parts)
 
@@ -364,7 +366,7 @@ def render(out, data, *, show_all=False, status=None):
             parts.append(
                 out.text(
                     (f"      … {hidden} more, ", "faint"),
-                    out.cmd("aniworld queue --status done --all"),
+                    out.cmd("aniworldplus queue --status done --all"),
                 )
             )
     return Group(*parts)
@@ -555,7 +557,7 @@ def _attention_line(out, item):
             out.chip("parked"),
             ("  waiting for a captcha", "warn"),
             (arrow, "faint"),
-            out.cmd(f"aniworld queue unpark {ident}"),
+            out.cmd(f"aniworldplus queue unpark {ident}"),
         )
     if is_partial(item):
         failed = error_count(item)
@@ -566,14 +568,14 @@ def _attention_line(out, item):
             (f"  {failed} of {total} failed", "warn"),
             (f": {cause}" if cause else "", "muted"),
             (arrow, "faint"),
-            out.cmd(f"aniworld queue resume-missing {ident}"),
+            out.cmd(f"aniworldplus queue resume-missing {ident}"),
         )
     return _detail(
         out,
         out.chip("failed"),
         (f"  {cause or 'failed'}", "error"),
         (arrow, "faint"),
-        out.cmd(f"aniworld queue retry {ident}"),
+        out.cmd(f"aniworldplus queue retry {ident}"),
     )
 
 
@@ -1020,5 +1022,5 @@ def cmd_add(ctx):
     if ctx.json:
         ctx.out.json({"ok": not problems, "results": results})
     elif not args.dry_run and not problems:
-        ctx.out.hint("  follow it with: aniworld queue --watch")
+        ctx.out.hint("  follow it with: aniworldplus queue --watch")
     return EXIT_PROBLEM if problems else EXIT_OK

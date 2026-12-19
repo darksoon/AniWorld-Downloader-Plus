@@ -278,6 +278,9 @@ def _start_background_services():
     diskwatch.ensure_started()
     worker.ensure_started()
     autosync.ensure_started()
+    from . import watchlist
+
+    watchlist.ensure_started()
     try:
         from .discord_bot import start_if_enabled
 

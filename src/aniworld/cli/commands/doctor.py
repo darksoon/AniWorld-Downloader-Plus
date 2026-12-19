@@ -1,4 +1,4 @@
-"""aniworld doctor: is everything in place to download?
+"""aniworldplus doctor: is everything in place to download?
 
 Read-only: it never installs anything, it only looks.
 """
@@ -252,7 +252,7 @@ def check_server(ctx):
                 "reachable",
                 FAIL,
                 f"{client.server}: {exc.reason or 'no answer'}",
-                "Start it with 'aniworld -w' or set --server / ANIWORLD_SERVER.",
+                "Start it with 'aniworldplus -w' or set --server / ANIWORLD_SERVER.",
             )
         )
         return checks, None

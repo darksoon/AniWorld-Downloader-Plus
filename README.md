@@ -59,12 +59,12 @@ The same features from the command line, talking to the running web UI — with 
 
 <table>
   <tr>
-    <td width="50%"><img src=".github/assets/plus/cli-queue.png" alt="aniworld queue"><br><code>aniworld queue</code> — grouped like the web UI, live with <code>--watch</code>.</td>
-    <td width="50%"><img src=".github/assets/plus/cli-library-missing.png" alt="aniworld library missing"><br><code>aniworld library missing</code> — every gap in your library.</td>
+    <td width="50%"><img src=".github/assets/plus/cli-queue.png" alt="aniworldplus queue"><br><code>aniworldplus queue</code> — grouped like the web UI, live with <code>--watch</code>.</td>
+    <td width="50%"><img src=".github/assets/plus/cli-library-missing.png" alt="aniworldplus library missing"><br><code>aniworldplus library missing</code> — every gap in your library.</td>
   </tr>
   <tr>
-    <td><img src=".github/assets/plus/cli-history-stats.png" alt="aniworld history stats"><br><code>aniworld history stats</code> — episodes per day, hosts, HEVC savings.</td>
-    <td><img src=".github/assets/plus/cli-doctor.png" alt="aniworld doctor"><br><code>aniworld doctor</code> — ffmpeg, browser, disk space, server, updates.</td>
+    <td><img src=".github/assets/plus/cli-history-stats.png" alt="aniworldplus history stats"><br><code>aniworldplus history stats</code> — episodes per day, hosts, HEVC savings.</td>
+    <td><img src=".github/assets/plus/cli-doctor.png" alt="aniworldplus doctor"><br><code>aniworldplus doctor</code> — ffmpeg, browser, disk space, server, updates.</td>
   </tr>
 </table>
 
@@ -117,12 +117,16 @@ With **Python 3.11 or newer**:
 
 ```bash
 python -m pip install -U "git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"
-aniworld -w
+aniworldplus -w
 ```
 
-Open [localhost:8080](http://localhost:8080). Plus installs as the `aniworld`
-package and replaces the original if both are installed; your settings in
-`~/.aniworld` keep working.
+Open [localhost:8080](http://localhost:8080). Plus installs as the package
+`aniworld-plus` with the command `aniworldplus` (or `aniworld-plus`), so it does
+not clash with the original `aniworld` command. To run both side by side, give
+each its own environment, e.g. `pipx install "git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"`
+(both share the Python module `aniworld`, so not in the same venv). Your settings
+in `~/.aniworld` keep working. Coming from Plus 5.11 or older: run
+`pip uninstall aniworld` first, then install again.
 
 ## Supported Sites
 
@@ -173,13 +177,13 @@ If a hoster fails, the downloader can try others in your configured fallback ord
 Replace `SUPPORTED_URL` with an episode, season, series, movie, or chapter URL from a supported site:
 
 ```bash
-aniworld "SUPPORTED_URL"
+aniworldplus "SUPPORTED_URL"
 ```
 
 To choose a language and provider without opening the menu:
 
 ```bash
-aniworld --no-menu --language "German Dub" --provider VOE "https://aniworld.to/anime/highschool-dxd/staffel-1/episode-1"
+aniworldplus --no-menu --language "German Dub" --provider VOE "https://aniworld.to/anime/highschool-dxd/staffel-1/episode-1"
 ```
 
 If the browser opens for AniWorld or SerienStream, the downloader tries to select your provider and language and complete verification automatically. If a challenge needs your input, use the browser or **Solve captcha** in the Web UI queue.
@@ -187,39 +191,39 @@ If the browser opens for AniWorld or SerienStream, the downloader tries to selec
 For all options, more examples, or your installed version:
 
 ```bash
-aniworld --help
-aniworld --examples
-aniworld --version
+aniworldplus --help
+aniworldplus --examples
+aniworldplus --version
 ```
 
 
 ### Commands for the running Web UI
 
-These commands talk to a running Web UI (`aniworld -w`), so a download started from the terminal goes through the same queue, pause window, disk check and history as one started in the browser. Point them at another machine with `--server URL` or `ANIWORLD_SERVER` (default `http://127.0.0.1:8080`); with accounts enabled, pass an API key from the settings with `--api-key` or `ANIWORLD_API_KEY`.
+These commands talk to a running Web UI (`aniworldplus -w`), so a download started from the terminal goes through the same queue, pause window, disk check and history as one started in the browser. Point them at another machine with `--server URL` or `ANIWORLD_SERVER` (default `http://127.0.0.1:8080`); with accounts enabled, pass an API key from the settings with `--api-key` or `ANIWORLD_API_KEY`.
 
 ```bash
-aniworld queue                       # grouped like the Web UI: downloading, waiting, needs attention, done
-aniworld queue --watch               # live view
-aniworld queue add URL… -l de -p VOE # series, season or episode URLs
-aniworld queue pause | resume | run-now | status
-aniworld queue window 01:00-07:00    # or: window off
-aniworld queue retry ID | resume-missing ID | unpark ID
-aniworld queue cancel ID [--force] | rm ID | clear-completed
+aniworldplus queue                       # grouped like the Web UI: downloading, waiting, needs attention, done
+aniworldplus queue --watch               # live view
+aniworldplus queue add URL… -l de -p VOE # series, season or episode URLs
+aniworldplus queue pause | resume | run-now | status
+aniworldplus queue window 01:00-07:00    # or: window off
+aniworldplus queue retry ID | resume-missing ID | unpark ID
+aniworldplus queue cancel ID [--force] | rm ID | clear-completed
 
-aniworld library check --wait        # exit 0 complete, 1 gaps
-aniworld library missing [--folder NAME]
-aniworld library queue-missing --folder NAME | --all
-aniworld library health              # broken and duplicate files
+aniworldplus library check --wait        # exit 0 complete, 1 gaps
+aniworldplus library missing [--folder NAME]
+aniworldplus library queue-missing --folder NAME | --all
+aniworldplus library health              # broken and duplicate files
 
-aniworld history [--limit N --status failed --search TEXT]
-aniworld history stats --range week|month|30d|all
+aniworldplus history [--limit N --status failed --search TEXT]
+aniworldplus history stats --range week|month|30d|all
 
-aniworld autosync [status | run | preview]
-aniworld search "frieren" --site aniworld --site sto   # local, no Web UI needed
-aniworld doctor                      # ffmpeg, Chromium, Xvfb, disks, config, Web UI, latest release
-aniworld config path | show | get KEY | set KEY VALUE  # secrets are masked
-aniworld version [--check]
-eval "$(aniworld completion bash)"   # or: source <(aniworld completion zsh)
+aniworldplus autosync [status | run | preview]
+aniworldplus search "frieren" --site aniworld --site sto   # local, no Web UI needed
+aniworldplus doctor                      # ffmpeg, Chromium, Xvfb, disks, config, Web UI, latest release
+aniworldplus config path | show | get KEY | set KEY VALUE  # secrets are masked
+aniworldplus version [--check]
+eval "$(aniworldplus completion bash)"   # or: source <(aniworldplus completion zsh)
 ```
 
 Every command takes `--json` for scripts. Colours follow the terminal: piped output and `NO_COLOR=1` are plain text. Exit codes: `0` ok, `1` a problem was found or the action failed, `2` usage error, `3` the Web UI is not reachable. Destructive actions ask first; `--yes` skips the question (and is required without a terminal).
@@ -262,12 +266,12 @@ Many settings can be changed in the Web UI. Those marked *resets after restart* 
 **Optional features:** the standard installation includes the Web UI and terminal dependencies. Install an extra for EPUB output, OIDC login, or Discord requests:
 
 ```bash
-python -m pip install "aniworld[epub] @ git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"
-python -m pip install "aniworld[sso] @ git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"
-python -m pip install "aniworld[discord] @ git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"
+python -m pip install "aniworld-plus[epub] @ git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"
+python -m pip install "aniworld-plus[sso] @ git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"
+python -m pip install "aniworld-plus[discord] @ git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"
 ```
 
-Use `"aniworld[all]"` to install all three extras. Docker builds include them; the standalone build workflow includes the EPUB extra.
+Use `"aniworld-plus[all]"` to install all three extras. Docker builds include them; the standalone build workflow includes the EPUB extra.
 
 **API:** search, manage the queue, and access library and settings operations through JSON endpoints. Create a key in **Settings → API Keys**, then send it with your requests:
 
@@ -279,7 +283,7 @@ Keys have read, read-and-download, or full-access permissions. They cannot manag
 
 **Appearance:** use **Settings → Appearance** for custom CSS and background shaders. The [`themes/`](https://github.com/darksoon/AniWorld-Downloader-Plus/tree/main/themes) directory contains a light theme and a documented CSS template. For community themes and installation instructions, see [aniworld-themes](https://github.com/SiroxCW/aniworld-themes) by SiroxCW. To recover from a theme that hides controls, open `/settings?nocss=1`.
 
-**Python:** all public site models are available from `aniworld` or `aniworld.models`. Search and genre functions share `aniworld.search`; see Genre Search (see `src/aniworld/.env.example`) for supported filters and site limits. The [`examples/`](https://github.com/darksoon/AniWorld-Downloader-Plus/tree/main/examples) directory demonstrates models, metadata, downloads, and genre queries.
+**Python:** all public site models are available from `aniworldplus` or `aniworld.models`. Search and genre functions share `aniworld.search`; see Genre Search (see `src/aniworld/.env.example`) for supported filters and site limits. The [`examples/`](https://github.com/darksoon/AniWorld-Downloader-Plus/tree/main/examples) directory demonstrates models, metadata, downloads, and genre queries.
 
 
 ## Contributing

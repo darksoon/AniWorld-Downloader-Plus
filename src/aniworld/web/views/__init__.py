@@ -15,6 +15,7 @@ from . import (
     api_notifications,
     api_queue,
     api_settings,
+    api_watchlist,
     pages,
 )
 
@@ -39,6 +40,8 @@ ADMIN_ENDPOINTS = {
     "api.delete_custom_path",
     "api.delete_library_item",
     "api.library_check",
+    "api.library_check_cancel",
+    "api.library_bulk_toggle",
     "api.library_check_status",
     "api.library_check_ignore",
     "api.library_cache_clear",
@@ -68,6 +71,11 @@ ADMIN_ENDPOINTS = {
     "api.list_api_keys",
     "api.create_api_key",
     "api.delete_api_key",
+    "api.watchlist_list",
+    "api.watchlist_state",
+    "api.watchlist_add",
+    "api.watchlist_delete",
+    "api.watchlist_check",
 }
 
 
@@ -84,6 +92,7 @@ def register_blueprints(app):
         api_keys,
         api_history,
         api_notifications,
+        api_watchlist,
     ):
         module.register(api)
     app.register_blueprint(api)

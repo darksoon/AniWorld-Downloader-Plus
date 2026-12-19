@@ -63,7 +63,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     pip install .[all]
 
 # Prepare the optional browser extension in the image, outside the user's config volume.
-RUN ANIWORLD_INSTALL_FOLDER=/tmp/aniworld-ublock-setup aniworld --setup-ublock && \
+RUN ANIWORLD_INSTALL_FOLDER=/tmp/aniworld-ublock-setup aniworldplus --setup-ublock && \
     package_dir="$(python -c 'from sysconfig import get_path; print(get_path("purelib"))')/aniworld" && \
     mv /tmp/aniworld-ublock-setup/ublock-lite "$package_dir/ublock-lite" && \
     chmod -R a+rX "$package_dir/ublock-lite" && \
@@ -153,7 +153,7 @@ EXPOSE 8080
 
 # Wait for a working display before starting the app, including custom commands.
 ENTRYPOINT ["tini", "-g", "--", "xvfb-run", "-a", "-s", "-screen 0 1280x720x24"]
-CMD ["aniworld", "--web-ui", "--web-expose", "--no-browser", "--web-port", "8080"]
+CMD ["aniworldplus", "--web-ui", "--web-expose", "--no-browser", "--web-port", "8080"]
 
 # Squash the runtime filesystem into the final image.
 FROM scratch AS final
@@ -177,4 +177,4 @@ USER aniworld
 EXPOSE 8080
 
 ENTRYPOINT ["tini", "-g", "--", "xvfb-run", "-a", "-s", "-screen 0 1280x720x24"]
-CMD ["aniworld", "--web-ui", "--web-expose", "--no-browser", "--web-port", "8080"]
+CMD ["aniworldplus", "--web-ui", "--web-expose", "--no-browser", "--web-port", "8080"]

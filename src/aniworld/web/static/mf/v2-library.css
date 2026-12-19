@@ -320,3 +320,14 @@
     font-size: 0.72rem;
   }
 }
+
+/* Homelab: issues #3 #4 #5 #6 */
+.check-episode.is-queued { opacity: 0.65; }
+.check-episode.is-queued i { color: var(--accent, #7aa2ff); margin-left: 2px; font-size: 0.8em; }
+.cloud-btn.is-idle { opacity: 0.45; }
+.check-bulk { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.check-bulk .mf-ico, .check-bulk svg { width: 14px; height: 14px; vertical-align: -2px; }
+.check-bulk-where, .v2lib-scope { max-width: 180px; font-size: 0.85rem; padding: 4px 8px; border-radius: 8px;
+  background: var(--surface-2, rgba(255,255,255,0.05)); color: inherit; border: 1px solid var(--border, rgba(255,255,255,0.12)); }
+.v2lib-scope { height: 38px; }
+#libraryCheckBtn.is-cancel { border-color: rgba(255, 107, 107, 0.5); color: #ff8a8a; }

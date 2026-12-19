@@ -1,4 +1,4 @@
-"""aniworld version"""
+"""aniworldplus version"""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ def register(add, common):
         "show the version",
         description="Show the version. --check compares it with the latest "
         "release of AniWorld-Downloader Plus on GitHub.\n\n"
-        "Exit codes with --check (the same as 'aniworld --check-update'):\n"
+        "Exit codes with --check (the same as 'aniworldplus --check-update'):\n"
         "  0  up to date\n  1  an update is available\n  3  the check failed",
     )
     p.add_argument(

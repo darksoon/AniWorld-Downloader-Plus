@@ -1,4 +1,4 @@
-"""The ``aniworld <command>`` tree: queue, library, history and friends.
+"""The ``aniworldplus <command>`` tree: queue, library, history and friends.
 
 Most commands are a thin client for the running web UI, so a download started
 here goes through the same queue, pause window, disk guard and history as one
@@ -31,7 +31,7 @@ def find_command(argv) -> int | None:
     """Index of the subcommand word in argv (without the program name), or None.
 
     Only the new tree's own global options may come before it, so a classic
-    call like ``aniworld -a Watch URL`` is never taken for a subcommand.
+    call like ``aniworldplus -a Watch URL`` is never taken for a subcommand.
     """
     index = 0
     while index < len(argv):

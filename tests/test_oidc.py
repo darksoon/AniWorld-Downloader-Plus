@@ -44,7 +44,7 @@ def test_missing_sso_dependency_logs_the_import_error(auth_without_sso, caplog):
     assert app.config["OIDC_ENABLED"] is False
     assert app.config["FORCE_SSO"] is False
     assert f"No module named '{missing_module}'" in caplog.text
-    assert "aniworld[sso]" in caplog.text
+    assert "aniworld-plus[sso]" in caplog.text
     assert "authlib is not installed" not in caplog.text
 
 
@@ -55,6 +55,6 @@ def test_forced_sso_reports_the_missing_dependency(auth_without_sso):
         module.init_oidc(Flask(__name__), force_sso=True)
 
     assert f"No module named '{missing_module}'" in str(caught.value)
-    assert "aniworld[sso]" in str(caught.value)
+    assert "aniworld-plus[sso]" in str(caught.value)
     assert isinstance(caught.value.__cause__, ModuleNotFoundError)
     assert caught.value.__cause__.name == missing_module

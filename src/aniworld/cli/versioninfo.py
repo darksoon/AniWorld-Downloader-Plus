@@ -22,7 +22,7 @@ class ReleaseCheckFailed(Exception):
 def latest_release(timeout: float = 5.0) -> dict:
     """{"tag", "version", "url"} of the newest GitHub release.
 
-    Uses the same request as ``aniworld --check-update``.
+    Uses the same request as ``aniworldplus --check-update``.
     """
     from ..appinfo import check_for_update
 
