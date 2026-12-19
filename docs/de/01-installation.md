@@ -33,7 +33,7 @@ Plus installiert sich als Paket `aniworld-plus` mit den Befehlen `aniworldplus` 
 pipx install "git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"
 ```
 
-Plus steht nicht auf PyPI, deshalb findet `pipx upgrade aniworld-plus` keine neuen Versionen. Zum Aktualisieren einfach mit `--force` neu installieren (siehe [Aktualisieren](#aktualisieren)).
+`pipx upgrade aniworld-plus` holt die neueste Version von GitHub. Meldet es „unchanged“, klappt `pipx install --force` mit derselben Adresse immer (siehe [Aktualisieren](#aktualisieren)).
 
 > **Du kommst von Plus 5.12.1 oder älter?** Diese Versionen nutzten wie das Original das Python-Modul `aniworld` und konnten sich in einer Umgebung gegenseitig kaputtmachen. Deinstalliere zuerst das alte Plus (`pip uninstall aniworld-plus` bzw. `pipx uninstall aniworld-plus`), installiere das Original neu, falls du es nutzt (`pip install --force-reinstall aniworld`), und dann Plus wie oben. Deine Einstellungen in `~/.aniworld` bleiben erhalten.
 >
@@ -92,7 +92,7 @@ Leg eine Verknüpfung mit dem Ziel `aniworldplus -w --no-browser` an und kopier 
 | Installiert mit | Update |
 | --- | --- |
 | pip | `python -m pip install -U "git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"` |
-| pipx | `pipx install --force "git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"` |
+| pipx | `pipx upgrade aniworld-plus` (oder `pipx install --force "git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"`) |
 | Docker | `git pull && docker compose up -d --build` |
 
 `aniworldplus version --check` (oder der Update-Hinweis unten in der Seitenleiste) zeigt dir, wenn es ein neues Release gibt. Änderungen: [Releases](https://github.com/darksoon/AniWorld-Downloader-Plus/releases).
