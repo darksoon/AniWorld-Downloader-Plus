@@ -27,14 +27,17 @@ aniworldplus -w
 
 ## Option 2: pipx (recommended if you also use the original)
 
-Plus installs as the package `aniworld-plus` with the commands `aniworldplus` and `aniworld-plus`, so it does not clash with the original `aniworld` command. Both still contain the Python module `aniworld`, so they cannot share one Python environment. pipx gives each program its own:
+Plus installs as the package `aniworld-plus` with the commands `aniworldplus` and `aniworld-plus` and the Python module `aniworld_plus`. Since 5.12.2 it shares nothing with the original `aniworld`, so both can even live in the same Python environment. pipx keeps things tidy anyway, each program gets its own:
 
 ```bash
 pipx install "git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"
-pipx upgrade aniworld-plus
 ```
 
-> **Coming from Plus 5.11 or older?** Those versions were still called `aniworld`. Run `pip uninstall aniworld` once, then install again as above. Your settings in `~/.aniworld` stay.
+Plus is not on PyPI, so `pipx upgrade aniworld-plus` cannot look for new versions. To update, install again with `--force` (see [Updating](#updating)).
+
+> **Coming from Plus 5.12.1 or older?** Those versions used the Python module `aniworld`, like the original, and could break each other in one environment. Uninstall the old Plus first (`pip uninstall aniworld-plus` or `pipx uninstall aniworld-plus`), reinstall the original if you use it (`pip install --force-reinstall aniworld`), then install Plus again as above. Your settings in `~/.aniworld` stay.
+>
+> **Windows:** check with `where aniworldplus` which one runs. If it points into `Python3xx\Scripts` instead of `.local\bin` (pipx), an older `pip install` is still there and comes first.
 
 ## Option 3: Docker
 
@@ -89,7 +92,7 @@ Create a shortcut with the target `aniworldplus -w --no-browser` and put it into
 | Installed with | Update |
 | --- | --- |
 | pip | `python -m pip install -U "git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"` |
-| pipx | `pipx upgrade aniworld-plus` |
+| pipx | `pipx install --force "git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"` |
 | Docker | `git pull && docker compose up -d --build` |
 
 `aniworldplus version --check` (or the update hint in the Web UI footer) tells you when a new release is out. Release notes: [Releases](https://github.com/darksoon/AniWorld-Downloader-Plus/releases).

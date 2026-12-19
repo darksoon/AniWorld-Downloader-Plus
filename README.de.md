@@ -73,9 +73,9 @@ Paket `aniworld-plus` mit dem Befehl `aniworldplus` (oder `aniworld-plus`) und
 kommt dem Original-Befehl `aniworld` nicht in die Quere. Beide nebeneinander
 geht in getrennten Umgebungen, z. B. mit
 `pipx install "git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"`
-(beide nutzen das Python-Modul `aniworld`, also nicht im selben venv).
-Einstellungen in `~/.aniworld` bleiben erhalten. Wer von Plus 5.11 oder älter
-kommt: erst `pip uninstall aniworld`, dann neu installieren. Docker, CLI und alle
+(seit 5.12.2 geht es sogar in derselben Umgebung).
+Einstellungen in `~/.aniworld` bleiben erhalten. Wer von Plus 5.12.1 oder älter
+kommt: erst `pip uninstall aniworld-plus`, dann neu installieren. Docker, CLI und alle
 Einstellungen: siehe das [englische README](README.md).
 
 ## Lizenz

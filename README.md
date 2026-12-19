@@ -126,9 +126,9 @@ Open [localhost:8080](http://localhost:8080). Plus installs as the package
 `aniworld-plus` with the command `aniworldplus` (or `aniworld-plus`), so it does
 not clash with the original `aniworld` command. To run both side by side, give
 each its own environment, e.g. `pipx install "git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"`
-(both share the Python module `aniworld`, so not in the same venv). Your settings
-in `~/.aniworld` keep working. Coming from Plus 5.11 or older: run
-`pip uninstall aniworld` first, then install again.
+(since 5.12.2 both can even share one environment). Your settings
+in `~/.aniworld` keep working. Coming from Plus 5.12.1 or older: run
+`pip uninstall aniworld-plus` first, then install again.
 
 ## Supported Sites
 
