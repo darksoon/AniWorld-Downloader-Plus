@@ -17,7 +17,7 @@ Plus ist ein Fork von [AniWorld-Downloader](https://github.com/phoenixthrush/Ani
 und übernimmt dessen Downloader, Seiten-Unterstützung und CLI. Alles Weitere
 kommt obendrauf. Was auch ins Original passt, geht dort als Pull Request hin.
 
-> 📖 **[Wiki: Installation, Einrichtung, alle Seiten, CLI und alle Einstellungen](docs/de/README.md)** – mit Screenshots.
+> 📖 **[Wiki: Installation, Einrichtung, alle Seiten, CLI und alle Einstellungen](https://github.com/darksoon/AniWorld-Downloader-Plus/wiki/Startseite)** – mit Screenshots.
 
 ## Was Plus dazu bringt
 
