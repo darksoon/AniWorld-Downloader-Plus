@@ -659,7 +659,7 @@ def _print_startup_environment():
 # =========================
 def version_text():
     installed = VERSION or "unknown"
-    banner = f"AniWorld-Downloader v.{installed}"
+    banner = f"AniWorld-Downloader Plus v.{installed}"
     line = "-" * (len(banner) + 4)
     return Rf""" {"_" * (len(banner) + 4)}
 < {banner} >

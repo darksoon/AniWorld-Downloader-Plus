@@ -61,7 +61,7 @@ def resolve_provider(url):
 def set_terminal_title():
     """Set the terminal title if running in a TTY"""
     if sys.stdout.isatty():
-        title = f"AniWorld-Downloader v.{VERSION}"
+        title = f"AniWorld-Downloader Plus v.{VERSION}"
         print(f"\033]0;{title}\007", end="", flush=True)
 
 

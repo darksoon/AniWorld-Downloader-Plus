@@ -293,7 +293,7 @@ class MenuApp(npyscreen.NPSApp):
     def main(self):
         npyscreen.setTheme(CustomTheme)
         F = QuitForm(
-            name=f"AniWorld-Downloader v.{VERSION}  (q / Ctrl-C: cancel, OK: start)"
+            name=f"AniWorld-Downloader Plus v.{VERSION}  (q / Ctrl-C: cancel, OK: start)"
         )
 
         data = self.data or load_menu_data(self.url)
