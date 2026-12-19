@@ -21,6 +21,9 @@ DST switch. Converting to and from UTC is the caller's job.
 import re
 from datetime import timedelta
 
+# Longest schedule or interval text accepted; keeps the regexes linear
+MAX_INPUT = 500
+
 
 class ScheduleError(ValueError):
     """Raised when a schedule cannot be understood."""
@@ -81,6 +84,8 @@ def parse_interval(value):
     text = _unquoted(str(value)).lower().replace(" ", "")
     if not text:
         raise ScheduleError("The interval cannot be empty")
+    if len(text) > MAX_INPUT:
+        raise ScheduleError("The interval is too long")
 
     # A bare number is hours, the unit Auto-Sync was pinned to before this
     if re.fullmatch(r"\d+(?:\.\d+)?", text):
@@ -449,6 +454,8 @@ def parse(text):
     cleaned = _unquoted(text)
     if not cleaned:
         raise ScheduleError("The schedule cannot be empty")
+    if len(cleaned) > MAX_INPUT:
+        raise ScheduleError("The schedule is too long")
 
     entries = []
     for line in re.split(r"[;\n]+", cleaned):

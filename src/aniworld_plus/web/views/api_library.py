@@ -443,8 +443,11 @@ def library_file_repair():
         return jsonify(
             {"error": f"Could not move the file: {exc.strerror or exc}"}
         ), 500
-    except Exception as exc:  # network or parser trouble on the series page
-        return jsonify({"error": f"Could not load the series: {exc}"}), 502
+    except Exception:  # network or parser trouble on the series page
+        logger.exception("Loading the series page failed")
+        return jsonify(
+            {"error": "Could not load the series (network or site error, see log)"}
+        ), 502
     return jsonify({"ok": True, **result})
 
 
@@ -574,8 +577,11 @@ def library_queue_missing():
         row = autosync.queue_missing(folder, _text(data, "where") or None, episodes)
     except LookupError as exc:
         return jsonify({"error": str(exc)}), 404
-    except Exception as exc:  # network or parser trouble on the series page
-        return jsonify({"error": f"Could not load the series: {exc}"}), 502
+    except Exception:  # network or parser trouble on the series page
+        logger.exception("Loading the series page failed")
+        return jsonify(
+            {"error": "Could not load the series (network or site error, see log)"}
+        ), 502
     refreshed = False
     if row.get("status") != "queued":
         # Nothing was queued although the report listed episodes, so

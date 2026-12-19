@@ -215,7 +215,7 @@ def series():
                 }
             )
         logger.exception("Series fetch failed")
-        return jsonify({"error": str(exc)}), 500
+        return jsonify({"error": "Could not load the series (see log)"}), 500
 
 
 def _hentaihaven_series_url(url):
@@ -300,7 +300,7 @@ def seasons():
             logger.warning("Hanime seasons fallback for %s: %s", url, exc)
             return jsonify({"seasons": []})
         logger.exception("Seasons fetch failed")
-        return jsonify({"error": str(exc)}), 500
+        return jsonify({"error": "Could not load the seasons (see log)"}), 500
 
 
 def _single_page_seasons(provider, url):
@@ -346,7 +346,7 @@ def episodes():
             logger.warning("Hanime episodes fallback for %s: %s", url, exc)
             return jsonify({"episodes": []})
         logger.exception("Episodes fetch failed")
-        return jsonify({"error": str(exc)}), 500
+        return jsonify({"error": "Could not load the episodes (see log)"}), 500
 
 
 def _single_page_episodes(provider, url):
@@ -575,9 +575,9 @@ def providers():
                 )
             }
         )
-    except Exception as exc:
+    except Exception:
         logger.exception("Providers fetch failed")
-        return jsonify({"error": str(exc)}), 500
+        return jsonify({"error": "Could not load the hosters (see log)"}), 500
 
 
 # ---------------------------------------------------------------------------

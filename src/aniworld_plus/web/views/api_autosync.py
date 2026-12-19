@@ -60,9 +60,9 @@ def autosync_preview():
         return jsonify(autosync.preview())
     except RuntimeError as exc:
         return jsonify({"error": str(exc)}), 409
-    except Exception as exc:
+    except Exception:
         logger.exception("AutoSync preview failed")
-        return jsonify({"error": str(exc)[:200]}), 500
+        return jsonify({"error": "Preview failed (see log)"}), 500
 
 
 def autosync_series():

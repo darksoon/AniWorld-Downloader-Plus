@@ -247,8 +247,9 @@ def discord_status():
         from ..discord_bot import get_status
 
         return jsonify(get_status())
-    except Exception as exc:
-        return jsonify({"running": False, "error": str(exc)[:120]})
+    except Exception:
+        logger.exception("Discord status failed")
+        return jsonify({"running": False, "error": "Discord bot unavailable (see log)"})
 
 
 # ---------------------------------------------------------------------------

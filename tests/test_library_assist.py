@@ -312,7 +312,9 @@ def test_queue_missing_reports_site_trouble_as_502(client, monkeypatch):
     monkeypatch.setattr(autosync, "queue_missing", boom)
     response = client.post("/api/library/queue-missing", json={"folder": "X"})
     assert response.status_code == 502
-    assert "timeout" in response.get_json()["error"]
+    error = response.get_json()["error"]
+    assert "Could not load the series" in error
+    assert "timeout" not in error  # raw exception text stays in the log
 
 
 def test_queue_missing_passes_the_picked_episodes_on(client, monkeypatch):

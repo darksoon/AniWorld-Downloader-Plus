@@ -36,7 +36,7 @@ def _extract_regex(pattern, content, name, url):
 def _extract_script_content(html):
     """Return all script contents concatenated."""
     scripts = re.findall(
-        r"<script[^>]*>(.*?)</script>", html, re.DOTALL | re.IGNORECASE
+        r"<script[^>]*>(.*?)</script\s*>", html, re.DOTALL | re.IGNORECASE
     )
     return "\n".join(filter(None, scripts))  # join non-empty scripts
 
