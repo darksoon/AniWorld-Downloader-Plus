@@ -82,3 +82,10 @@ def test_removed_during_a_run_queues_nothing(monkeypatch):
     watchlist.remove(entry_id=entry["id"])
     assert watchlist.check_entry(entry).get("removed") is True
     assert not queued
+
+
+def test_the_watch_list_page_and_its_nav_entry(client):
+    page = client.get("/watchlist")
+    assert page.status_code == 200
+    assert b"wlGrid" in page.data
+    assert b'data-page="watchlist"' in client.get("/").data

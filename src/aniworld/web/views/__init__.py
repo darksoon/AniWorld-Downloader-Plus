@@ -51,6 +51,7 @@ ADMIN_ENDPOINTS = {
     "api.library_queue_missing",
     "api.library_file_delete",
     "pages.autosync",
+    "pages.watchlist",
     "api.autosync_status",
     "api.autosync_run",
     "api.list_exclusions",
