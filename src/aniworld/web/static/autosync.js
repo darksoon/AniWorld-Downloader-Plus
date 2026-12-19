@@ -732,7 +732,7 @@
   });
 
   /* ===== Exclusions ===== */
-  /* Homelab: watch list, series waiting for the German dub */
+  /* Watch list, series waiting for the German dub */
   const watchBody = el("watchBody");
 
   function whenLocal(value) {

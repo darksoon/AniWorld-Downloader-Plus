@@ -1,4 +1,4 @@
-"""Homelab: watch list queues a series once it is out in the wanted language."""
+"""Watch list queues a series once it is out in the wanted language."""
 
 from aniworld.web import db, watchlist
 

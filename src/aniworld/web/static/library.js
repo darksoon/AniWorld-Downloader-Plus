@@ -144,7 +144,7 @@
     applyTreeFilter();
   }
 
-  /* Homelab (#5): the check filter of the grid also applies to the list */
+  /* The check filter of the grid also applies to the list */
   function applyTreeFilter() {
     if (typeof window.LibFilter !== "function") return;
     tree.querySelectorAll(".library-node[data-folder]").forEach((node) => {
@@ -577,7 +577,7 @@
     let picked = pickedEpisodes.get(row.folder);
     if (!picked) {
       // Regular episodes start ticked, films and specials are opt-in.
-      // Homelab (#4): what already waits in the queue is never ticked again
+      // What already waits in the queue is never ticked again
       picked = new Set((row.missing_episodes || []).filter((url) => !queued.has(url)));
       pickedEpisodes.set(row.folder, picked);
     }
@@ -749,7 +749,7 @@
     headSummary.textContent = parts.join(" · ") + checkAge(report);
   }
 
-  /* Homelab (#3): cloud and bell for a whole library at once */
+  /* Cloud and bell for a whole library at once */
   let bulkWhere = "";
   function bulkTools(rows) {
     const wheres = [...new Set(rows.filter((r) => r.series_url).map((r) => r.where || ""))].sort();
@@ -770,7 +770,7 @@
       </span>${note}`;
   }
 
-  /* Homelab (#8): every broken file of a matched title, downloaded again */
+  /* Every broken file of a matched title, downloaded again */
   function brokenFiles(rows) {
     const out = [];
     rows.forEach((row) => {
@@ -1237,7 +1237,7 @@
         }
         const res = await apiSend("/api/library/queue-missing", "POST", body);
         if (action === "queue-picked" && res.status === "queued") {
-          // Homelab (#4): keep the list open, the queued ones show as queued
+          // Keep the list open, the queued ones show as queued
           // and nothing else is ticked again
           pickedEpisodes.set(el.dataset.folder, new Set());
         }
@@ -1389,7 +1389,7 @@
     }
     const wasRunning = checkRunning;
     renderCheckReport(state);
-    // Homelab (#6): while it runs the button stops it
+    // While it runs the button stops it
     checkBtn.disabled = false;
     setCheckLabel(state.running);
     if (state.running) checkTimer = setTimeout(pollCheck, 2000);
@@ -1462,7 +1462,7 @@
       }
     })
     .catch(() => renderHeadSummary(null));
-  // Homelab (#6): check one library or all of them
+  // Check one library or all of them
   (async function fillScope() {
     const scope = document.getElementById("libraryCheckScope");
     if (!scope) return;

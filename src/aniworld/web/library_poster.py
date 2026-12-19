@@ -142,7 +142,7 @@ def poster_for(folder_name: str, custom_path_id=None, lang_folder=None) -> Path 
 
 
 # ---------------------------------------------------------------------------
-# Homelab (#5): no poster file in the folder, use the one of the matched series
+# No poster file in the folder, use the one of the matched series
 # ---------------------------------------------------------------------------
 ONLINE_DIR = THUMB_DIR / "online"
 _online_slots = threading.BoundedSemaphore(2)

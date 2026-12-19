@@ -158,7 +158,7 @@ def classify_title(target):
     return has_series, has_movies
 
 
-# Homelab (#7): walking every title folder on each page load is slow on big or
+# Walking every title folder on each page load is slow on big or
 # network libraries. A title is only walked again once its folder or one of its
 # direct subfolders (the seasons) changed.
 _classify_cache = {}

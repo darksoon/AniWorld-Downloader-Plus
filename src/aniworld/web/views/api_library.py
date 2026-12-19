@@ -19,11 +19,11 @@ def register(bp):
     bp.add_url_rule("/library/poster", view_func=library_poster)
     bp.add_url_rule("/library/delete", view_func=delete_library_item, methods=["POST"])
     bp.add_url_rule("/library/check", view_func=library_check, methods=["POST"])
-    # Homelab: stop a running check, keep what it found so far (#6)
+    # Stop a running check, keep what it found so far (#6)
     bp.add_url_rule(
         "/library/check/cancel", view_func=library_check_cancel, methods=["POST"]
     )
-    # Homelab: cloud or bell for a whole library at once (#3)
+    # Cloud or bell for a whole library at once (#3)
     bp.add_url_rule(
         "/library/bulk-toggle", view_func=library_bulk_toggle, methods=["POST"]
     )
@@ -186,7 +186,7 @@ def library_check():
 
     data = request.get_json(silent=True) or {}
     refresh = _truthy(data.get("refresh"))
-    # Homelab: check only some libraries; "default" is the default download dir
+    # Check only some libraries; "default" is the default download dir
     raw = data.get("path_ids")
     path_ids = None
     if isinstance(raw, list) and raw:
@@ -225,7 +225,7 @@ def library_check_cancel():
 
 
 def library_bulk_toggle():
-    """Homelab: the cloud or the bell for every matched title of one library."""
+    """The cloud or the bell for every matched title of one library."""
     _guard()
     data = _json_body()
     kind = data.get("kind")

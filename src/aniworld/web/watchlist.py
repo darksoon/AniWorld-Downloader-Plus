@@ -1,4 +1,4 @@
-"""Homelab: watch list, series waiting for a language (usually the German dub).
+"""Watch list, series waiting for a language (usually the German dub).
 
 AutoSync only looks after series that already have a folder in the library.
 A title you only know online (subtitled so far, dub announced) would never be

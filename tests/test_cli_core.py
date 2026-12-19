@@ -431,8 +431,8 @@ def test_version_is_offline_and_wins_over_other_arguments(monkeypatch, capsys):
 @pytest.mark.parametrize(
     "installed, latest, expected, code",
     [
-        ("5.8.4+homelab46", "5.8.4", "latest release", 0),
-        ("5.8.4+homelab46", "v5.9.0", "Update available: v.5.9.0", 1),
+        ("5.8.4+local46", "5.8.4", "latest release", 0),
+        ("5.8.4+local46", "v5.9.0", "Update available: v.5.9.0", 1),
         ("5.9.0", "5.8.4", "latest release", 0),
     ],
 )

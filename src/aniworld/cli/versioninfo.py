@@ -35,7 +35,7 @@ def latest_release(timeout: float = 5.0) -> dict:
 def compare(current: str, latest: str) -> int | None:
     """-1 older, 0 same, 1 newer than the release; None when not comparable.
 
-    A local build suffix (``5.8.4+homelab46``) counts as that release.
+    A local build suffix (``5.8.4+local46``) counts as that release.
     """
     if not current or not latest:
         return None

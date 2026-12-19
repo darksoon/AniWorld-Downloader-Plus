@@ -60,7 +60,7 @@ VERSION = get_version()
 
 
 def public_version(value):
-    """Drop a local suffix such as "+homelab46" and a leading "v"."""
+    """Drop a local suffix such as "+local46" and a leading "v"."""
     text = str(value or "").strip().lstrip("vV").lstrip(".")
     return text.split("+", 1)[0]
 

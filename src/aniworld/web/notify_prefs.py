@@ -60,7 +60,7 @@ def set_on(series_url: str, on: bool) -> bool:
 
 
 def set_many(series_urls, on: bool) -> int:
-    """Homelab: switch the bell for many series in one write."""
+    """Switch the bell for many series in one write."""
     urls = {_norm(u) for u in series_urls if u}
     urls.discard("")
     with _lock:

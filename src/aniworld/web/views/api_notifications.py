@@ -427,7 +427,7 @@ def _library_events():
 
 
 def _watchlist_events():
-    """Homelab: a watched series came out in the wanted language (last 7 days)."""
+    """A watched series came out in the wanted language (last 7 days)."""
     from .. import watchlist
 
     events = []

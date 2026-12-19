@@ -1,4 +1,4 @@
-/* Homelab: the watch list page, series waiting for the German dub. */
+/* The watch list page, series waiting for the German dub. */
 (function () {
   const grid = document.getElementById("wlGrid");
   const count = document.getElementById("wlCount");

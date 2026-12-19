@@ -81,7 +81,7 @@ _last_request = 0.0
 _run_lock = threading.Lock()
 _state_lock = threading.Lock()
 _state = {"running": False, "report": None, "progress": None}
-# Homelab: stop a running check, what was checked so far is kept
+# Stop a running check, what was checked so far is kept
 _cancel = threading.Event()
 # A folder no search found is searched again after this long, not on every run
 _MISS_TTL = 24 * 60 * 60
@@ -790,7 +790,7 @@ def _name(folder):
 
 
 def cancel_check():
-    """Homelab: ask a running check to stop after the current title."""
+    """Ask a running check to stop after the current title."""
     if is_running():
         _cancel.set()
         return True
@@ -811,7 +811,7 @@ def run_check(limit=None, refresh=False, path_ids=None):
     Uses the cached matches and coverage unless ``refresh`` is set, which forces
     a fresh search and scrape for every folder.
 
-    Homelab: ``path_ids`` checks only those libraries, and a cancelled run
+    ``path_ids`` checks only those libraries, and a cancelled run
     stops early. In both cases the rows of every title that was not checked
     this time are carried over from the last report, so nothing is lost.
     """
@@ -972,7 +972,7 @@ def state():
     # restart or while a check runs; the report itself is not rewritten
     if report and report.get("results"):
         muted = notify_prefs.muted()
-        # Homelab: the cloud too, a bulk switch during a run must show at once
+        # The cloud too, a bulk switch during a run must show at once
         try:
             excluded = set(db.excluded_series_urls())
         except Exception:  # pragma: no cover - fall back to the stored value
@@ -1011,7 +1011,7 @@ def state():
 
 
 def _queued_by_series():
-    """Homelab: {(series url, language, path id): episode URLs queued or running}."""
+    """{(series url, language, path id): episode URLs queued or running}."""
     import json as _json
 
     out = {}
@@ -1038,7 +1038,7 @@ def _queued_by_series():
 
 
 def _with_queued(rows):
-    """Homelab: mark missing episodes that already wait in the queue (#4).
+    """Mark missing episodes that already wait in the queue (#4).
 
     Per copy like db.active_episode_urls: same series, same library and one of
     the languages of the folder.
@@ -1080,7 +1080,7 @@ def _with_queued(rows):
 
 
 def set_many(rows, kind, enabled):
-    """Homelab: the cloud or the bell for many series at once (#3)."""
+    """The cloud or the bell for many series at once (#3)."""
     urls = {}
     for row in rows:
         url = row.get("series_url")

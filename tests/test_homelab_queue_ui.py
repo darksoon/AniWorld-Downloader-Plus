@@ -1,4 +1,4 @@
-"""Homelab queue page: errors explained, failures grouped above finished rows."""
+"""Queue page: errors explained, failures grouped above finished rows."""
 
 from aniworld.web import db, error_explain
 

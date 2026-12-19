@@ -1,4 +1,4 @@
-"""Homelab library grid: poster thumbnails from the title folders."""
+"""Library grid: poster thumbnails from the title folders."""
 
 import pytest
 

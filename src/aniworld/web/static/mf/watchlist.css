@@ -1,4 +1,4 @@
-/* Homelab: watch list page */
+/* Watch list page */
 .wl-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 20px; }
 .wl-title { display: flex; align-items: center; gap: 10px; margin: 0; }
 .wl-title i { color: #f5c542; }

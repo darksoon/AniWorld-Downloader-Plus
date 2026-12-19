@@ -818,8 +818,8 @@ def test_version_and_completion():
 def test_release_comparison():
     from aniworld.cli.versioninfo import compare
 
-    assert compare("5.8.4+homelab46", "5.8.4") == 0
-    assert compare("5.8.3+homelab9", "5.8.4") == -1
+    assert compare("5.8.4+local46", "5.8.4") == 0
+    assert compare("5.8.3+local9", "5.8.4") == -1
     assert compare("5.9.0", "5.8.4") == 1
     assert compare("weird", "5.8.4") is None
 

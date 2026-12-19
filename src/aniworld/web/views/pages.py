@@ -103,7 +103,7 @@ def autosync():
 
 @bp.route("/watchlist")
 def watchlist():
-    """Homelab: series waiting for the German dub."""
+    """Series waiting for the German dub."""
     return render_template("watchlist.html")
 
 

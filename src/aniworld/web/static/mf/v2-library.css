@@ -321,7 +321,7 @@
   }
 }
 
-/* Homelab: issues #3 #4 #5 #6 */
+/* Issues #3 #4 #5 #6 */
 .check-episode.is-queued { opacity: 0.65; }
 .check-episode.is-queued i { color: var(--accent, #7aa2ff); margin-left: 2px; font-size: 0.8em; }
 .cloud-btn.is-idle { opacity: 0.45; }

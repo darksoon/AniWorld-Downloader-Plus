@@ -1,4 +1,4 @@
-"""Homelab: watch list endpoints (series waiting for the German dub)."""
+"""Watch list endpoints (series waiting for the German dub)."""
 
 from flask import jsonify, request
 

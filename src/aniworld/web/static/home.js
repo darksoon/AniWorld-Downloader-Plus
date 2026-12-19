@@ -669,7 +669,7 @@
     if (isMangaFire(seriesUrl)) openSeries(seriesUrl);
   });
 
-  // Homelab: watch list, a star that waits for the German dub
+  // Watch list, a star that waits for the German dub
   const watchBtn = el("watchBtn");
   const watchNote = el("watchNote");
   let watched = false;

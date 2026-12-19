@@ -1143,7 +1143,7 @@ def get_autosync_exclusions():
 
 
 def _excl_norm(url):
-    # Homelab: one spelling for every exclusion (s.to /serie/stream/… vs /serie/…)
+    # One spelling for every exclusion (s.to /serie/stream/… vs /serie/…)
     from ..providers import normalize_url
 
     try:

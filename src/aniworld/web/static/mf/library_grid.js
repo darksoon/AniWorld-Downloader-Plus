@@ -114,7 +114,7 @@
     }
   }
 
-  /* Homelab (#7): the last list of a location is kept in the tab, so going
+  /* The last list of a location is kept in the tab, so going
      back to the library paints at once; the fresh list follows quietly. */
   const CACHE_PREFIX = "aw-lib-titles:";
   function cachedTitles(loc) {
@@ -177,7 +177,7 @@
   function renderFilters() {
     const counts = { all: 0, incomplete: 0, complete: 0, problem: 0, unmatched: 0 };
     if (state.view === "list") {
-      // Homelab (#5): the list shows every library, so count the whole report
+      // The list shows every library, so count the whole report
       report.forEach((row) => {
         counts.all += 1;
         const flag = flagOf(row);
@@ -413,7 +413,7 @@
   });
   setCollapsed(store.get("aw-lib-check-collapsed", "1") === "1");
 
-  /* Homelab (#5): the list view filters by the same chips */
+  /* The list view filters by the same chips */
   window.LibFilter = function (where, folder) {
     const q = state.q.toLowerCase();
     if (q && !String(folder).toLowerCase().includes(q)) return false;
@@ -510,7 +510,7 @@
     filterChanged();
   });
 
-  // Homelab (#5): the refresh button reads the folders again, no cache
+  // The refresh button reads the folders again, no cache
   document.addEventListener("library-refresh", async () => {
     dropCachedTitles();
     try {

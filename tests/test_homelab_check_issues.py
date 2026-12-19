@@ -1,4 +1,4 @@
-"""Homelab: partial and cancelled checks, queued episodes, bulk switches (Plus #3 #4 #6 #7)."""
+"""Partial and cancelled checks, queued episodes, bulk switches (Plus #3 #4 #6 #7)."""
 
 import pytest
 
