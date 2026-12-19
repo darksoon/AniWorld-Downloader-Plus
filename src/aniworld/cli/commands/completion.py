@@ -17,7 +17,7 @@ TREE = {
 }
 COMMON = "--json --plain --no-color --server --api-key --yes --help"
 
-BASH = """# aniworld completion for bash. Load with:  eval "$(aniworld completion bash)"
+BASH = """# aniworld completion for bash. Load with:  eval "$(aniworldplus completion bash)"
 _aniworld() {{
     local cur cmd
     cur="${{COMP_WORDS[COMP_CWORD]}}"
@@ -33,11 +33,11 @@ _aniworld() {{
         esac
     fi
 }}
-complete -o default -F _aniworld aniworld
+complete -o default -F _aniworld aniworldplus aniworld-plus
 """
 
-ZSH = """#compdef aniworld
-# aniworld completion for zsh. Load with:  source <(aniworld completion zsh)
+ZSH = """#compdef aniworldplus aniworld-plus
+# aniworld completion for zsh. Load with:  source <(aniworldplus completion zsh)
 _aniworld() {{
     local -a commands
     commands=({commands})
@@ -50,7 +50,7 @@ _aniworld() {{
     esac
     _files
 }}
-compdef _aniworld aniworld
+compdef _aniworld aniworldplus aniworld-plus
 """
 
 
