@@ -133,7 +133,7 @@ def test_info_flags_do_not_create_or_touch_anything(tmp_path, flag):
     env.update(HOME=str(home), USERPROFILE=str(home), TMPDIR=str(temp))
     env["PYTHONPATH"] = os.pathsep.join([str(SOURCE.parent), env.get("PYTHONPATH", "")])
     done = subprocess.run(
-        [sys.executable, "-m", "aniworld", flag],
+        [sys.executable, "-m", "aniworld_plus", flag],
         check=False,
         env=env,
         capture_output=True,

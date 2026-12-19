@@ -2,7 +2,9 @@
 
 from pathlib import Path
 
-STATIC = Path(__file__).resolve().parents[1] / "src" / "aniworld_plus" / "web" / "static"
+STATIC = (
+    Path(__file__).resolve().parents[1] / "src" / "aniworld_plus" / "web" / "static"
+)
 
 
 def test_the_library_page_loads_its_v2_assets(client):

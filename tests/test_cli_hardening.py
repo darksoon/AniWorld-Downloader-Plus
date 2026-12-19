@@ -682,7 +682,7 @@ def test_read_only_commands_create_no_env(tmp_path, argv):
     env["HOME"] = str(home)
     env["ANIWORLD_INSTALL_FOLDER"] = str(home / ".aniworld")
     result = subprocess.run(
-        [sys.executable, "-m", "aniworld", *argv],
+        [sys.executable, "-m", "aniworld_plus", *argv],
         env=env,
         cwd=tmp_path,
         capture_output=True,
@@ -708,7 +708,15 @@ def test_config_set_still_creates_the_env(tmp_path):
     env["HOME"] = str(home)
     env["ANIWORLD_INSTALL_FOLDER"] = str(home / ".aniworld")
     result = subprocess.run(
-        [sys.executable, "-m", "aniworld", "config", "set", "language", "German Sub"],
+        [
+            sys.executable,
+            "-m",
+            "aniworld_plus",
+            "config",
+            "set",
+            "language",
+            "German Sub",
+        ],
         env=env,
         capture_output=True,
         text=True,
