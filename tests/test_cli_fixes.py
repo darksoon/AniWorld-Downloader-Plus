@@ -10,12 +10,12 @@ from zipfile import ZipFile
 
 import pytest
 
-from aniworld import entry, search
-from aniworld.models.common.http import PlayerVerificationTimeout
+from aniworld_plus import entry, search
+from aniworld_plus.models.common.http import PlayerVerificationTimeout
 
 # The packages re-export functions that shadow their submodule names.
-a4k = importlib.import_module("aniworld.anime4k.anime4k")
-ascii_art = importlib.import_module("aniworld.ascii.ascii")
+a4k = importlib.import_module("aniworld_plus.anime4k.anime4k")
+ascii_art = importlib.import_module("aniworld_plus.ascii.ascii")
 
 
 def test_aborted_search_exits_cleanly(monkeypatch, capsys):
@@ -164,7 +164,7 @@ def test_provider_url_without_provider_is_rejected(monkeypatch):
 
 def test_invalid_provider_url_args_leave_anime4k_alone(monkeypatch):
     remove = []
-    monkeypatch.setattr("aniworld.arguments.anime4k", remove.append)
+    monkeypatch.setattr("aniworld_plus.arguments.anime4k", remove.append)
     monkeypatch.setattr(
         sys,
         "argv",
@@ -177,7 +177,7 @@ def test_invalid_provider_url_args_leave_anime4k_alone(monkeypatch):
 
 
 def test_provider_extraction_failure_reports_clean_cli_error(monkeypatch, caplog):
-    from aniworld.extractors import provider_functions
+    from aniworld_plus.extractors import provider_functions
 
     def missing_stream(_url):
         raise ValueError("No Vidoza stream URL found")
@@ -207,7 +207,7 @@ def test_direct_provider_cli_only_passes_configured_headers(
 ):
     import ffmpeg
 
-    from aniworld.extractors import provider_functions
+    from aniworld_plus.extractors import provider_functions
 
     monkeypatch.setitem(
         provider_functions, f"get_direct_link_from_{provider.lower()}", lambda url: url
@@ -237,8 +237,8 @@ def test_direct_vidara_download_handles_disguised_segments(
 ):
     import ffmpeg
 
-    from aniworld.extractors import provider_functions
-    from aniworld.models.common import common
+    from aniworld_plus.extractors import provider_functions
+    from aniworld_plus.models.common import common
 
     embed = "https://vidaraa.cc/e/example"
     playlist = "https://cdn.example/master.m3u8?token=test"

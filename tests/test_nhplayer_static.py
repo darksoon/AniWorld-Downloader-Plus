@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from aniworld.models.hentai_tv import player
+from aniworld_plus.models.hentai_tv import player
 
 PLAYER = "https://nhplayer.com/player.php?vid=opaque-input"
 MEDIA = "https://cdn.example/video.mp4?signed=media-token"

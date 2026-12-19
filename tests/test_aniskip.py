@@ -6,9 +6,9 @@ from unittest.mock import PropertyMock
 
 import pytest
 
-from aniworld import aniskip
-from aniworld.aniskip import aniskip as aniskip_module
-from aniworld.models.common import common
+from aniworld_plus import aniskip
+from aniworld_plus.aniskip import aniskip as aniskip_module
+from aniworld_plus.models.common import common
 
 
 def test_timing_request_uses_supported_content_encodings(monkeypatch, skip_data):

@@ -3,8 +3,8 @@ from types import SimpleNamespace
 import niquests
 import pytest
 
-from aniworld import search
-from aniworld.models.megakino import series
+from aniworld_plus import search
+from aniworld_plus.models.megakino import series
 
 
 @pytest.fixture

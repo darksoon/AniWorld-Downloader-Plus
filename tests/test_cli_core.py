@@ -12,13 +12,13 @@ from unittest.mock import Mock
 
 import pytest
 
-from aniworld import appinfo, arguments, console_messages, entry, menu, search
-from aniworld import logger as app_logger
-from aniworld.env import merge_env, persist_env_values
-from aniworld.errors import OperationCancelled
-from aniworld.models.common.batch import EpisodesFailed, run_batch, run_each
+from aniworld_plus import appinfo, arguments, console_messages, entry, menu, search
+from aniworld_plus import logger as app_logger
+from aniworld_plus.env import merge_env, persist_env_values
+from aniworld_plus.errors import OperationCancelled
+from aniworld_plus.models.common.batch import EpisodesFailed, run_batch, run_each
 
-SOURCE = Path(__file__).resolve().parents[1] / "src" / "aniworld"
+SOURCE = Path(__file__).resolve().parents[1] / "src" / "aniworld_plus"
 SERIES = "https://aniworld.to/anime/stream/example"
 SEASON = SERIES + "/staffel-1"
 EPISODE = SEASON + "/episode-1"
@@ -451,7 +451,7 @@ def test_check_update_ignores_the_local_suffix(
 
 def test_check_update_asks_this_projects_releases():
     assert "darksoon/AniWorld-Downloader-Plus" in appinfo.RELEASES_API
-    from aniworld import config
+    from aniworld_plus import config
 
     assert config.PROJECT_REPO == "darksoon/AniWorld-Downloader-Plus"
 
@@ -505,7 +505,7 @@ def test_missing_episode_file_is_a_usage_error(monkeypatch, tmp_path, capsys):
 def test_provider_url_picks_a_free_name_and_never_prompts(monkeypatch, downloads):
     import ffmpeg
 
-    from aniworld.extractors import provider_functions
+    from aniworld_plus.extractors import provider_functions
 
     (downloads / "input.mkv").write_bytes(b"old")
     monkeypatch.setitem(
@@ -597,7 +597,7 @@ def test_series_without_episodes_is_a_clear_error():
 
 
 def test_menu_languages_and_hosters_come_from_every_season():
-    from aniworld.config import Audio, Subtitles
+    from aniworld_plus.config import Audio, Subtitles
 
     def episode(n, data):
         return SimpleNamespace(

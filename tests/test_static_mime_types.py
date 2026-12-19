@@ -15,7 +15,7 @@ import subprocess
 import sys
 import textwrap
 
-from aniworld.web import app as web_app
+from aniworld_plus.web import app as web_app
 
 EXECUTABLE_JS = ("text/javascript", "application/javascript")
 
@@ -72,7 +72,7 @@ def test_importing_the_web_app_repairs_a_broken_machine_table(tmp_path):
         mimetypes.add_type("text/plain", ".css")
         assert mimetypes.guess_type("x.js")[0] == "text/plain", "poison failed"
 
-        import aniworld.web.app  # noqa: F401
+        import aniworld_plus.web.app  # noqa: F401
 
         print(mimetypes.guess_type("x.js")[0], mimetypes.guess_type("x.css")[0])
         """

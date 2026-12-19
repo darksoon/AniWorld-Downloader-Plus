@@ -2,8 +2,8 @@
 
 import pytest
 
-from aniworld.models.megakino import MegaKinoEpisode
-from aniworld.models.moflix_stream.series import MoflixEpisode
+from aniworld_plus.models.megakino import MegaKinoEpisode
+from aniworld_plus.models.moflix_stream.series import MoflixEpisode
 
 
 @pytest.fixture(params=[MegaKinoEpisode, MoflixEpisode])

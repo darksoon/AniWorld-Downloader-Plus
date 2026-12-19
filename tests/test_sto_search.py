@@ -3,8 +3,8 @@ from types import SimpleNamespace
 import niquests
 import pytest
 
-from aniworld.models.s_to import http
-from aniworld.search import fetch_s_to_genres, query_s_to
+from aniworld_plus.models.s_to import http
+from aniworld_plus.search import fetch_s_to_genres, query_s_to
 
 
 def search_page(*slugs, next_url=None):

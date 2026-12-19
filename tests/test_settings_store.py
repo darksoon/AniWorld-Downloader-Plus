@@ -4,9 +4,9 @@ import os
 
 import pytest
 
-from aniworld.web import settings_store
-from aniworld.web.media import WORKING_PROVIDERS
-from aniworld.web.settings_store import SettingsError, update_settings
+from aniworld_plus.web import settings_store
+from aniworld_plus.web.media import WORKING_PROVIDERS
+from aniworld_plus.web.settings_store import SettingsError, update_settings
 
 
 # ---------------------------------------------------------------------------
@@ -81,7 +81,7 @@ def test_every_toggle_round_trips(field, env_key):
 # checkbox. Some sites start off, the rest start on.
 # ---------------------------------------------------------------------------
 def test_every_site_can_be_switched_off():
-    from aniworld.web.media import SITE_KEYS
+    from aniworld_plus.web.media import SITE_KEYS
 
     for site in SITE_KEYS:
         update_settings({f"enable_{site}": False})
@@ -126,7 +126,7 @@ def test_the_page_is_told_which_sites_exist():
 
 def test_the_last_site_cannot_be_switched_off():
     """The home page with no tabs at all is not a state worth reaching."""
-    from aniworld.web.media import SITE_KEYS
+    from aniworld_plus.web.media import SITE_KEYS
 
     with pytest.raises(SettingsError, match="At least one site"):
         update_settings({f"enable_{site}": False for site in SITE_KEYS})
@@ -135,7 +135,7 @@ def test_the_last_site_cannot_be_switched_off():
 
 
 def test_switching_off_all_but_one_is_fine():
-    from aniworld.web.media import SITE_KEYS
+    from aniworld_plus.web.media import SITE_KEYS
 
     update_settings({f"enable_{site}": site == "aniworld" for site in SITE_KEYS})
     assert settings_store.enabled_sites()["aniworld"] is True
@@ -144,7 +144,7 @@ def test_switching_off_all_but_one_is_fine():
 
 def test_an_unrelated_setting_still_saves_with_every_site_off(monkeypatch):
     """A hand-edited .env is the user's business and must not block the page."""
-    from aniworld.web.media import SITE_KEYS
+    from aniworld_plus.web.media import SITE_KEYS
 
     for site in SITE_KEYS:
         monkeypatch.setenv(f"ANIWORLD_ENABLE_{site.upper()}", "0")
@@ -509,7 +509,7 @@ def test_discord_must_be_an_object():
 
 def test_discord_settings_are_written_to_the_env_file():
     """A token that vanished on restart would be useless."""
-    from aniworld.config import ANIWORLD_CONFIG_DIR
+    from aniworld_plus.config import ANIWORLD_CONFIG_DIR
 
     update_settings({"discord": {"token": "persisted-token", "enabled": True}})
     written = (ANIWORLD_CONFIG_DIR / ".env").read_text(encoding="utf-8")
@@ -518,7 +518,7 @@ def test_discord_settings_are_written_to_the_env_file():
 
 def test_other_settings_are_written_to_the_env_file():
     """Changes in the web UI must survive a restart."""
-    from aniworld.config import ANIWORLD_CONFIG_DIR
+    from aniworld_plus.config import ANIWORLD_CONFIG_DIR
 
     update_settings(
         {"enable_htv": True, "ui_language": "de", "download_path": "/data/My Anime"}
@@ -530,7 +530,7 @@ def test_other_settings_are_written_to_the_env_file():
 
 
 def test_saving_can_be_switched_off(monkeypatch, tmp_path):
-    from aniworld.web import settings_store
+    from aniworld_plus.web import settings_store
 
     monkeypatch.setattr(settings_store, "ANIWORLD_CONFIG_DIR", tmp_path)
     monkeypatch.setenv("ANIWORLD_SETTINGS_SAVE", "0")
@@ -541,7 +541,7 @@ def test_saving_can_be_switched_off(monkeypatch, tmp_path):
 def test_saved_values_read_back_through_dotenv(tmp_path):
     from dotenv import dotenv_values
 
-    from aniworld.env import persist_env_values, quote_env_value
+    from aniworld_plus.env import persist_env_values, quote_env_value
 
     env = tmp_path / ".env"
     env.write_text("# keep me\nOTHER=1\n", encoding="utf-8")
@@ -600,7 +600,7 @@ def test_the_preview_is_built_by_the_downloader_itself(monkeypatch, tmp_path):
     """
     from types import SimpleNamespace
 
-    from aniworld.models.aniworld_to.episode import AniworldEpisode
+    from aniworld_plus.models.aniworld_to.episode import AniworldEpisode
 
     monkeypatch.setenv("ANIWORLD_DOWNLOAD_PATH", str(tmp_path))
     real = AniworldEpisode(
@@ -621,7 +621,7 @@ def test_the_preview_is_built_by_the_downloader_itself(monkeypatch, tmp_path):
 
 def test_a_movie_lands_where_the_movie_sites_put_it(monkeypatch, tmp_path):
     """FilmPalast builds a movie path its own way, and this has to match it."""
-    from aniworld.models.filmpalast_to.episode import FilmPalastEpisode
+    from aniworld_plus.models.filmpalast_to.episode import FilmPalastEpisode
 
     monkeypatch.setenv("ANIWORLD_DOWNLOAD_PATH", str(tmp_path))
     real = FilmPalastEpisode(

@@ -58,7 +58,7 @@ def extractors():
     Read from the registry rather than listed by hand, so a newly added hoster
     cannot be silently missed.
     """
-    from aniworld.extractors import provider_functions
+    from aniworld_plus.extractors import provider_functions
 
     found = {}
     for name, fn in provider_functions.items():
@@ -74,7 +74,7 @@ def extractors():
 
 def canonical(key):
     """The name the sites print, e.g. 'voe' -> 'VOE'. Falls back to the key."""
-    from aniworld.models.common.provider_map import _ALIASES
+    from aniworld_plus.models.common.provider_map import _ALIASES
 
     for _, name in _ALIASES:
         if name.lower() == key.lower():
@@ -132,7 +132,7 @@ def check(kind, fn, url):
     """
     if fn is None:
         return NOIMPL, "no extractor registered", 0.0
-    from aniworld.extractors.provider import doodstream
+    from aniworld_plus.extractors.provider import doodstream
 
     timeout = TIMEOUT
     if fn is doodstream.get_direct_link_from_doodstream:
@@ -161,7 +161,7 @@ def line(status, label, detail, took=None):
 # ---------------------------------------------------------------------------
 def first_episode(site_url):
     """An episode for `site_url`, resolving through series/season when needed."""
-    from aniworld.providers import normalize_url, resolve_provider
+    from aniworld_plus.providers import normalize_url, resolve_provider
 
     site_url = normalize_url(site_url)
     provider = resolve_provider(site_url)
@@ -199,7 +199,7 @@ def hosters_of(episode):
     produced labels the models rejected, which looked like a broken site when
     it was only this code being wrong.
     """
-    from aniworld.web import media
+    from aniworld_plus.web import media
 
     mapping = media.provider_map(getattr(episode, "provider_data", None))
     return [(label, name) for label, names in mapping.items() for name in names]
@@ -243,7 +243,7 @@ def run_site(site_name, fetch_name, only=None, *, metadata_only=False):
     The title is discovered live rather than hardcoded, so a title being taken
     down cannot quietly turn this check into a no-op.
     """
-    from aniworld import search
+    from aniworld_plus import search
 
     results = []
 
@@ -307,7 +307,9 @@ def run_site(site_name, fetch_name, only=None, *, metadata_only=False):
             line(FAIL, label, f"embed: {describe(exc)}")
             results.append(FAIL)
             if site_name == "BurningSeries":
-                from aniworld.models.burningseries.series import BurningSeriesVPNWarning
+                from aniworld_plus.models.burningseries.series import (
+                    BurningSeriesVPNWarning,
+                )
 
                 if isinstance(exc, (BurningSeriesVPNWarning, TimeoutError)):
                     print(
@@ -337,7 +339,7 @@ def run_stream_site(site_name, fetch_name, keyword=None):
     than pointing at VOE or Doodstream, so walking a hoster map would report
     "no hosters" and prove nothing.
     """
-    from aniworld import search
+    from aniworld_plus import search
 
     registry = extractors()
     results = []
@@ -385,7 +387,7 @@ def run_image_site(site_name, fetch_name):
     registry would say nothing. What matters is that a title still resolves to
     a chapter and that chapter to real page image URLs.
     """
-    from aniworld.providers import normalize_url, resolve_provider
+    from aniworld_plus.providers import normalize_url, resolve_provider
 
     results = []
     print(f"\n=== {site_name} ===\n")
@@ -470,7 +472,7 @@ def run_hosters(only=None):
 
 def hanime_trending():
     """Hanime's trending feed, shaped like the other browse fetchers."""
-    from aniworld.extractors.provider.hanime_tv import fetch_hanime_trending
+    from aniworld_plus.extractors.provider.hanime_tv import fetch_hanime_trending
 
     return [
         {"url": f"https://hanime.tv/videos/hentai/{hit['slug']}"}

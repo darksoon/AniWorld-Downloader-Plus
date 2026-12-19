@@ -8,20 +8,23 @@ from unittest.mock import Mock
 
 import pytest
 
-from aniworld import arguments
-from aniworld.models.animeidhentai.episode import AnimeIDHentaiEpisode
-from aniworld.models.aniworld_to.episode import AniworldEpisode
-from aniworld.models.burningseries.series import BurningSeriesEpisode
-from aniworld.models.filmo_to.episode import FilmoEpisode
-from aniworld.models.filmpalast_to.episode import FilmPalastEpisode
-from aniworld.models.hanime_tv.episode import HanimeTVEpisode
-from aniworld.models.hentai_tv.episode import HentaiTVEpisode
-from aniworld.models.hentaihaven.episode import HentaiHavenEpisode
-from aniworld.models.kinox.series import KinoxEpisode
-from aniworld.models.mangafire_to.series import MangaFireToChapter, MangaFireToSeries
-from aniworld.models.megakino.series import MegaKinoEpisode
-from aniworld.models.moflix_stream.series import MoflixEpisode
-from aniworld.models.s_to.episode import SerienstreamEpisode
+from aniworld_plus import arguments
+from aniworld_plus.models.animeidhentai.episode import AnimeIDHentaiEpisode
+from aniworld_plus.models.aniworld_to.episode import AniworldEpisode
+from aniworld_plus.models.burningseries.series import BurningSeriesEpisode
+from aniworld_plus.models.filmo_to.episode import FilmoEpisode
+from aniworld_plus.models.filmpalast_to.episode import FilmPalastEpisode
+from aniworld_plus.models.hanime_tv.episode import HanimeTVEpisode
+from aniworld_plus.models.hentai_tv.episode import HentaiTVEpisode
+from aniworld_plus.models.hentaihaven.episode import HentaiHavenEpisode
+from aniworld_plus.models.kinox.series import KinoxEpisode
+from aniworld_plus.models.mangafire_to.series import (
+    MangaFireToChapter,
+    MangaFireToSeries,
+)
+from aniworld_plus.models.megakino.series import MegaKinoEpisode
+from aniworld_plus.models.moflix_stream.series import MoflixEpisode
+from aniworld_plus.models.s_to.episode import SerienstreamEpisode
 
 MODELS = [
     (AniworldEpisode, "https://aniworld.to/anime/stream/example/staffel-1/episode-1"),
@@ -89,7 +92,7 @@ def test_absolute_paths_are_preserved(model, home, tmp_path):
 
 
 def test_configured_path_whitespace_matches_library_root(model, home, monkeypatch):
-    from aniworld.web.paths import default_download_path
+    from aniworld_plus.web.paths import default_download_path
 
     monkeypatch.setenv("ANIWORLD_DOWNLOAD_PATH", "  ~/Videos with spaces  ")
     expected = home / "Videos with spaces"
@@ -248,7 +251,7 @@ def test_cli_episode_file_loads_urls(home, monkeypatch, path_type):
 def direct_provider_download(monkeypatch):
     import ffmpeg
 
-    from aniworld.extractors import provider_functions
+    from aniworld_plus.extractors import provider_functions
 
     stream = Mock()
     monkeypatch.setattr(ffmpeg, "input", Mock(return_value=stream))

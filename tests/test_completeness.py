@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from aniworld.web import completeness
+from aniworld_plus.web import completeness
 
 
 @pytest.fixture(autouse=True)
@@ -490,7 +490,7 @@ def test_folders_are_checked_against_the_site_of_their_library(monkeypatch, tmp_
 
 
 def test_sto_search_asks_for_a_limited_number_of_results(monkeypatch):
-    from aniworld.web import sitesearch
+    from aniworld_plus.web import sitesearch
 
     calls = []
 
@@ -510,7 +510,7 @@ def test_a_short_head_is_never_searched(folder):
 
 
 def test_the_same_folder_name_is_cached_apart_per_site(monkeypatch, tmp_path):
-    from aniworld.web import db
+    from aniworld_plus.web import db
 
     stored = {}
     monkeypatch.setattr(db, "get_folder_match", lambda name: None)
@@ -594,7 +594,7 @@ def test_no_anime_library_means_every_root_is_checked(monkeypatch, tmp_path):
 
 
 def test_a_library_that_is_not_mounted_keeps_its_rows(monkeypatch, tmp_path):
-    from aniworld.web import db
+    from aniworld_plus.web import db
 
     db.add_custom_path("NAS", str(tmp_path / "not-mounted"))
     show = tmp_path / "downloads" / "Local Show"

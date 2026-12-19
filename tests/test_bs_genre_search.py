@@ -1,7 +1,7 @@
 import pytest
 
-from aniworld import search
-from aniworld.models.burningseries import series as bs
+from aniworld_plus import search
+from aniworld_plus.models.burningseries import series as bs
 
 
 def group(name, *titles):

@@ -2,7 +2,7 @@
 
 import shutil
 
-from aniworld.web import db
+from aniworld_plus.web import db
 
 
 def test_disk_space_reports_the_download_path(client, downloads):

@@ -1,6 +1,6 @@
 """Queue page: errors explained, failures grouped above finished rows."""
 
-from aniworld.web import db, error_explain
+from aniworld_plus.web import db, error_explain
 
 
 def test_a_captcha_error_is_explained_as_captcha():

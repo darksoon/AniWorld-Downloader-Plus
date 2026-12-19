@@ -2,7 +2,7 @@
 
 import pytest
 
-from aniworld.web import library_poster
+from aniworld_plus.web import library_poster
 
 
 @pytest.fixture(autouse=True)
@@ -80,7 +80,7 @@ def test_the_poster_404_may_be_cached(client, episode_file):
 
 
 def test_a_queue_row_with_odd_errors_does_not_break_the_list(client, queue_item):
-    from aniworld.web import db
+    from aniworld_plus.web import db
 
     queue_id = queue_item("Odd")
     db.update_queue_errors(queue_id, 5)

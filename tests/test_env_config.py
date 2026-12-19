@@ -9,10 +9,10 @@ from unittest.mock import Mock
 import pytest
 from dotenv import dotenv_values
 
-from aniworld.env import initialize_app_env, merge_env, persist_env_values
-from aniworld.web.media import SITE_KEYS
+from aniworld_plus.env import initialize_app_env, merge_env, persist_env_values
+from aniworld_plus.web.media import SITE_KEYS
 
-SOURCE = Path(__file__).resolve().parents[1] / "src" / "aniworld"
+SOURCE = Path(__file__).resolve().parents[1] / "src" / "aniworld_plus"
 
 
 @pytest.mark.parametrize("source", ["environment", "dotenv"])
@@ -70,7 +70,7 @@ def test_install_folder_resolution_preserves_surrounding_spaces(tmp_path, monkey
     monkeypatch.setenv("ANIWORLD_INSTALL_FOLDER", value)
     # Windows cannot reliably create a directory whose name ends in spaces.
     merge = Mock()
-    monkeypatch.setattr("aniworld.env.merge_env", merge)
+    monkeypatch.setattr("aniworld_plus.env.merge_env", merge)
     example = tmp_path / "example"
 
     expected_dir = (home / value).resolve()

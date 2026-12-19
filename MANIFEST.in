@@ -1,10 +1,10 @@
-include src/aniworld/.env.example
-include src/aniworld/aniskip/scripts/aniskip.lua
-include src/aniworld/aniskip/scripts/autoexit.lua
-include src/aniworld/aniskip/scripts/autostart.lua
-include src/aniworld/ascii/ASCII.txt
-include src/aniworld/browsers.jsonl
+include src/aniworld_plus/.env.example
+include src/aniworld_plus/aniskip/scripts/aniskip.lua
+include src/aniworld_plus/aniskip/scripts/autoexit.lua
+include src/aniworld_plus/aniskip/scripts/autostart.lua
+include src/aniworld_plus/ascii/ASCII.txt
+include src/aniworld_plus/browsers.jsonl
 
-recursive-include src/aniworld/web/static *.css *.ico *.js *.png *.svg *.webp *.webmanifest
-include src/aniworld/web/static/flags/LICENSE.txt
-recursive-include src/aniworld/web/templates *.html
+recursive-include src/aniworld_plus/web/static *.css *.ico *.js *.png *.svg *.webp *.webmanifest
+include src/aniworld_plus/web/static/flags/LICENSE.txt
+recursive-include src/aniworld_plus/web/templates *.html

@@ -2,10 +2,10 @@
 
 import pytest
 
-from aniworld.config import Audio, Subtitles
-from aniworld.models.animeidhentai import AnimeIDHentaiEpisode
-from aniworld.models.common import ProviderData
-from aniworld.models.hentai_tv import episode as module
+from aniworld_plus.config import Audio, Subtitles
+from aniworld_plus.models.animeidhentai import AnimeIDHentaiEpisode
+from aniworld_plus.models.common import ProviderData
+from aniworld_plus.models.hentai_tv import episode as module
 
 
 @pytest.fixture
@@ -104,7 +104,8 @@ def test_completed_resolution_names_folders_and_files(
         module, "check_downloaded", lambda path: {"exists": path.exists()}
     )
     monkeypatch.setattr(
-        "aniworld.models.common.common._read_container_resolution", lambda path: "1080p"
+        "aniworld_plus.models.common.common._read_container_resolution",
+        lambda path: "1080p",
     )
     calls = []
 
@@ -135,7 +136,8 @@ def test_existing_unknown_resolution_file_is_renamed(episode, monkeypatch):
         module, "_download_direct_http", lambda *_: pytest.fail("unexpected download")
     )
     monkeypatch.setattr(
-        "aniworld.models.common.common._read_container_resolution", lambda path: "720p"
+        "aniworld_plus.models.common.common._read_container_resolution",
+        lambda path: "720p",
     )
 
     episode.download()
@@ -157,7 +159,7 @@ def test_unknown_resolution_remains_usable(episode, monkeypatch):
         module, "_download_direct_http", lambda path, *_: path.write_bytes(b"video")
     )
     monkeypatch.setattr(
-        "aniworld.models.common.common._read_container_resolution",
+        "aniworld_plus.models.common.common._read_container_resolution",
         lambda path: "unknown",
     )
 
@@ -235,8 +237,8 @@ def test_browser_reads_main_context_and_closes(monkeypatch, failure):
 
     from patchright import sync_api
 
-    from aniworld import autodeps
-    from aniworld.models.hentai_tv import player
+    from aniworld_plus import autodeps
+    from aniworld_plus.models.hentai_tv import player
 
     ensure = Mock()
     monkeypatch.setattr(autodeps, "ensure_patchright_chromium", ensure)

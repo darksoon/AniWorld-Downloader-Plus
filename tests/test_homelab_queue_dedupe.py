@@ -1,6 +1,6 @@
 """A second click must not queue the same episodes again."""
 
-from aniworld.web import db
+from aniworld_plus.web import db
 
 
 def _post(client, eps):
@@ -132,7 +132,7 @@ def test_resume_on_failed_item_requeues_everything(client):
 
 
 def test_resume_refused_while_worker_inside(client, monkeypatch):
-    from aniworld.web import worker
+    from aniworld_plus.web import worker
 
     qid = _post(client, ["https://s.to/serie/x/staffel-1/episode-9"]).get_json()[
         "queue_id"

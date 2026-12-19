@@ -2,7 +2,7 @@
 
 import pytest
 
-from aniworld.web import completeness, db, library, notify_prefs
+from aniworld_plus.web import completeness, db, library, notify_prefs
 
 
 @pytest.fixture(autouse=True)

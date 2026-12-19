@@ -5,8 +5,8 @@ import shutil
 
 import pytest
 
-from aniworld.web import completeness, db, history, queue_pause
-from aniworld.web.views import api_notifications
+from aniworld_plus.web import completeness, db, history, queue_pause
+from aniworld_plus.web.views import api_notifications
 
 REAL_SYSTEM_EVENTS = api_notifications._system_events
 
@@ -18,7 +18,7 @@ def quiet_system(monkeypatch):
     monkeypatch.setattr(queue_pause, "blocked", lambda now=None: None)
     monkeypatch.setattr(completeness, "state", lambda: {"report": None})
     # other tests may have recorded a saved-login fallback in this process
-    from aniworld.models.common import http
+    from aniworld_plus.models.common import http
 
     monkeypatch.setattr(http, "_saved_login_fallbacks", {})
 
@@ -185,7 +185,7 @@ def test_a_closed_download_window_is_not_news(client, monkeypatch):
 
 
 def test_low_disk_space_is_reported(client, monkeypatch):
-    from aniworld.web import disk_guard, library, worker
+    from aniworld_plus.web import disk_guard, library, worker
 
     monkeypatch.setattr(api_notifications, "_system_events", REAL_SYSTEM_EVENTS)
     monkeypatch.setattr(worker, "is_alive", lambda: True)
@@ -255,14 +255,14 @@ def test_anonymous_callers_get_nothing_when_auth_is_on(auth_client, queue_item):
 
 
 def test_a_bad_api_key_gets_nothing(client):
-    from aniworld.web import apikeys
+    from aniworld_plus.web import apikeys
 
     response = client.get("/api/notifications", headers={apikeys.HEADER: "aw_nope"})
     assert response.status_code == 401
 
 
 def test_a_read_key_may_read_the_bell(client, api_key):
-    from aniworld.web import apikeys
+    from aniworld_plus.web import apikeys
 
     raw, _ = api_key(scope="read")
     response = client.get("/api/notifications", headers={apikeys.HEADER: raw})
@@ -337,7 +337,7 @@ def test_storage_reports_used_and_total_of_the_download_target(
 ):
     from collections import namedtuple
 
-    from aniworld.web import paths
+    from aniworld_plus.web import paths
 
     usage = namedtuple("usage", "total used free")
     seen = []
@@ -366,7 +366,7 @@ def test_storage_flags_low_space_with_the_min_free_setting(
 ):
     from collections import namedtuple
 
-    from aniworld.web import paths
+    from aniworld_plus.web import paths
 
     usage = namedtuple("usage", "total used free")
     monkeypatch.setattr(paths, "default_download_path", lambda: tmp_path)
@@ -389,7 +389,7 @@ def test_storage_cache_follows_a_new_download_path(
 ):
     from collections import namedtuple
 
-    from aniworld.web import paths
+    from aniworld_plus.web import paths
 
     usage = namedtuple("usage", "total used free")
     first, second = tmp_path / "a", tmp_path / "b"
@@ -427,7 +427,7 @@ def test_storage_needs_a_login_when_auth_is_on(auth_client):
 
 
 def test_a_saved_login_without_hosters_is_reported_once_a_day(client, monkeypatch):
-    from aniworld.models.common import http
+    from aniworld_plus.models.common import http
 
     monkeypatch.setattr(http, "_saved_login_fallbacks", {})
     assert not [e for e in _events(client) if e["kind"] == "login"]
@@ -444,7 +444,7 @@ def test_a_saved_login_without_hosters_is_reported_once_a_day(client, monkeypatc
 
 
 def test_an_old_saved_login_fallback_is_no_longer_news(monkeypatch):
-    from aniworld.models.common import http
+    from aniworld_plus.models.common import http
 
     monkeypatch.setattr(
         http,
@@ -458,7 +458,7 @@ def test_an_old_saved_login_fallback_is_no_longer_news(monkeypatch):
 def test_the_saved_login_fallback_is_recorded(monkeypatch):
     from unittest.mock import MagicMock
 
-    from aniworld.models.common import http
+    from aniworld_plus.models.common import http
 
     monkeypatch.setattr(http, "_saved_login_fallbacks", {})
     monkeypatch.setenv("ANIWORLD_SERIENSTREAM_REMEMBER_TOKEN", "tok")

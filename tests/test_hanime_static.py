@@ -10,7 +10,7 @@ import pytest
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from curl_cffi import requests
 
-from aniworld.extractors.provider import hanime_tv as extractor
+from aniworld_plus.extractors.provider import hanime_tv as extractor
 
 MANIFEST = {
     "sources": [

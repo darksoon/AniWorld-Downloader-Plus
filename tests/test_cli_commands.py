@@ -13,10 +13,10 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from aniworld import __main__ as main_module
-from aniworld.cli import commands, find_command
-from aniworld.cli.client import ApiError, Client, ServerUnreachable
-from aniworld.cli.ui import Output, ago, duration, size
+from aniworld_plus import __main__ as main_module
+from aniworld_plus.cli import commands, find_command
+from aniworld_plus.cli.client import ApiError, Client, ServerUnreachable
+from aniworld_plus.cli.ui import Output, ago, duration, size
 
 ANSI = re.compile(r"\x1b\[")
 
@@ -109,7 +109,7 @@ def test_find_command(argv, index):
 def test_subcommands_go_to_the_new_tree(monkeypatch):
     seen = {}
     monkeypatch.setattr(
-        "aniworld.cli.main", lambda argv: seen.setdefault("argv", argv) and 0
+        "aniworld_plus.cli.main", lambda argv: seen.setdefault("argv", argv) and 0
     )
     monkeypatch.setattr(main_module, "_classic", lambda: pytest.fail("classic ran"))
     main_module.main(["queue", "--json"])
@@ -152,7 +152,7 @@ def test_usage_errors_exit_2(api):
 # queue
 # ---------------------------------------------------------------------------
 def test_queue_lists_groups_like_the_web_ui(api, queue_item):
-    from aniworld.web import db
+    from aniworld_plus.web import db
 
     queue_item("Waiting Show", episodes=["a", "b"])
     parked = queue_item("Parked Show")
@@ -175,7 +175,7 @@ def test_queue_lists_groups_like_the_web_ui(api, queue_item):
 
 
 def test_queue_json_and_status_filter(api, queue_item):
-    from aniworld.web import db
+    from aniworld_plus.web import db
 
     queue_item("One")
     parked = queue_item("Two")
@@ -189,7 +189,7 @@ def test_queue_json_and_status_filter(api, queue_item):
 
 
 def test_queue_running_row_shows_progress():
-    from aniworld.cli.commands.queue import render
+    from aniworld_plus.cli.commands.queue import render
 
     out = Output(file=io.StringIO(), width=120, force_terminal=False)
     data = {
@@ -282,7 +282,7 @@ def test_queue_add_expands_a_series_url():
 
 
 def test_queue_add_episode_url_goes_straight_to_the_queue(api):
-    from aniworld.web import db
+    from aniworld_plus.web import db
 
     url = "https://aniworld.to/anime/stream/naruto/staffel-2/episode-3"
     code, out, _ = run_cli(
@@ -343,7 +343,7 @@ def test_queue_pause_resume_window():
 
 
 def test_destructive_actions_need_yes_without_a_terminal(api, queue_item):
-    from aniworld.web import db
+    from aniworld_plus.web import db
 
     ident = queue_item("Keep Me")
     code, _, err = run_cli(["queue", "rm", str(ident)], api)
@@ -356,7 +356,7 @@ def test_destructive_actions_need_yes_without_a_terminal(api, queue_item):
 
 
 def test_cancel_retry_and_clear_completed(api, queue_item):
-    from aniworld.web import db
+    from aniworld_plus.web import db
 
     ident = queue_item("Cancel Me")
     assert run_cli(["queue", "cancel", str(ident), "-y"], api)[0] == 0
@@ -457,7 +457,7 @@ def report(**overrides):
 
 
 def test_library_check_wait_exit_codes(monkeypatch):
-    monkeypatch.setattr("aniworld.cli.commands.library.time.sleep", lambda s: None)
+    monkeypatch.setattr("aniworld_plus.cli.commands.library.time.sleep", lambda s: None)
     polls = iter(
         [
             {"running": True, "progress": {"done": 1, "total": 2}},
@@ -563,7 +563,7 @@ def test_library_health():
 
 
 def test_library_status_against_the_real_api(api, monkeypatch):
-    from aniworld.web import completeness
+    from aniworld_plus.web import completeness
 
     monkeypatch.setenv("ANIWORLD_ENABLE_LIBRARY", "1")
     monkeypatch.setattr(completeness, "_load_report", lambda: report())
@@ -581,7 +581,7 @@ def test_library_status_against_the_real_api(api, monkeypatch):
 # history
 # ---------------------------------------------------------------------------
 def test_history_list_and_filters(api):
-    from aniworld.web import db, history
+    from aniworld_plus.web import db, history
 
     history.record(
         queue_id=1,
@@ -712,7 +712,7 @@ def test_autosync_status_run_preview():
 # search, doctor, config, version, completion
 # ---------------------------------------------------------------------------
 def test_search_uses_the_local_site_search(monkeypatch):
-    from aniworld.web import sitesearch
+    from aniworld_plus.web import sitesearch
 
     calls = []
 
@@ -737,7 +737,7 @@ def test_search_uses_the_local_site_search(monkeypatch):
 
 
 def test_doctor(monkeypatch):
-    from aniworld.cli.commands import doctor
+    from aniworld_plus.cli.commands import doctor
 
     monkeypatch.setattr(doctor.shutil, "which", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr(
@@ -780,7 +780,7 @@ def test_doctor(monkeypatch):
 
 
 def test_config_commands(monkeypatch, tmp_path):
-    from aniworld.cli.commands import config as cfg
+    from aniworld_plus.cli.commands import config as cfg
 
     env = tmp_path / ".env"
     env.write_text("ANIWORLD_LANGUAGE='German Dub'\nANIWORLD_WEB_ADMIN_PASS=hunter2\n")
@@ -816,7 +816,7 @@ def test_version_and_completion():
 
 
 def test_release_comparison():
-    from aniworld.cli.versioninfo import compare
+    from aniworld_plus.cli.versioninfo import compare
 
     assert compare("5.8.4+local46", "5.8.4") == 0
     assert compare("5.8.3+local9", "5.8.4") == -1
@@ -909,7 +909,7 @@ def test_format_helpers():
 
 
 def test_banner_variants():
-    from aniworld.ascii import logo, render_logo
+    from aniworld_plus.ascii import logo, render_logo
 
     plain = render_logo("1.2.3", color=False, unicode=True)
     assert "AniWorld-Downloader Plus" in plain and "v1.2.3" in plain

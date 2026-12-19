@@ -1,4 +1,4 @@
-from aniworld.models.common.naming import template_path
+from aniworld_plus.models.common.naming import template_path
 
 
 def test_missing_year_leaves_no_space_before_the_extension(tmp_path):

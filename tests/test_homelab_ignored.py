@@ -1,6 +1,6 @@
 """Ignored episodes leave the missing list and are never queued."""
 
-from aniworld.web import ignored_episodes
+from aniworld_plus.web import ignored_episodes
 
 URL1 = "https://aniworld.to/anime/stream/naruto/staffel-1/episode-1"
 URL2 = "https://aniworld.to/anime/stream/naruto/staffel-1/episode-2"

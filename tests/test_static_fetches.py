@@ -10,7 +10,7 @@ import niquests
 import pytest
 from curl_cffi import requests
 
-from aniworld.extractors.provider import voe
+from aniworld_plus.extractors.provider import voe
 
 
 def test_voe_request_preserves_scoped_cookies(monkeypatch):

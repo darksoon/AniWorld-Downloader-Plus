@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from aniworld.web import completeness, db
+from aniworld_plus.web import completeness, db
 
 
 @pytest.fixture
@@ -124,7 +124,7 @@ class _Session:
 
 
 def test_the_captcha_status_says_since_when_it_is_open(client, monkeypatch):
-    from aniworld.playwright import captcha
+    from aniworld_plus.playwright import captcha
 
     item = db.add_to_queue(
         title="A",

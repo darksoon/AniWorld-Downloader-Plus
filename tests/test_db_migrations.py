@@ -5,7 +5,7 @@ from contextlib import closing
 
 import pytest
 
-from aniworld.web import db
+from aniworld_plus.web import db
 
 # users as created before SSO, download_queue as shipped in v.4.0.0
 _OLD_SCHEMA = """

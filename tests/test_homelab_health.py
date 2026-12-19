@@ -2,7 +2,7 @@
 
 from collections import namedtuple
 
-from aniworld.web import db, disk_guard, worker
+from aniworld_plus.web import db, disk_guard, worker
 
 Usage = namedtuple("Usage", "total used free")
 
@@ -73,6 +73,6 @@ def test_odd_minimum_values_fall_back(monkeypatch):
 
 
 def test_health_needs_no_login(client):
-    from aniworld.web import app as app_module
+    from aniworld_plus.web import app as app_module
 
     assert "api.health" in app_module._PUBLIC_ENDPOINTS

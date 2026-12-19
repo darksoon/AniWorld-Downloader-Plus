@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from aniworld.web import db, paths
+from aniworld_plus.web import db, paths
 
 
 # ---------------------------------------------------------------------------

@@ -8,17 +8,17 @@ from urllib.parse import urljoin
 import pytest
 from niquests import Response
 
-from aniworld.autodeps import ChromiumDependencyError
-from aniworld.config import GLOBAL_SESSION, STO_DOMAINS
-from aniworld.extractors.common import ProviderUnavailable
-from aniworld.extractors.provider import voe
-from aniworld.models import AniworldEpisode, SerienstreamEpisode
-from aniworld.models.common import common
-from aniworld.models.common import http as common_http
-from aniworld.models.common.http import PlayerLinkGone, PlayerVerificationTimeout
-from aniworld.models.s_to import episode as sto
-from aniworld.models.s_to import http as sto_http
-from aniworld.playwright import captcha
+from aniworld_plus.autodeps import ChromiumDependencyError
+from aniworld_plus.config import GLOBAL_SESSION, STO_DOMAINS
+from aniworld_plus.extractors.common import ProviderUnavailable
+from aniworld_plus.extractors.provider import voe
+from aniworld_plus.models import AniworldEpisode, SerienstreamEpisode
+from aniworld_plus.models.common import common
+from aniworld_plus.models.common import http as common_http
+from aniworld_plus.models.common.http import PlayerLinkGone, PlayerVerificationTimeout
+from aniworld_plus.models.s_to import episode as sto
+from aniworld_plus.models.s_to import http as sto_http
+from aniworld_plus.playwright import captcha
 
 
 @pytest.fixture
@@ -139,7 +139,7 @@ def test_voe_keeps_the_chromium_dependency_error(monkeypatch, redirect):
 def test_missing_chromium_error_survives_modal_solver(monkeypatch, tmp_path):
     from patchright import sync_api
 
-    from aniworld import autodeps
+    from aniworld_plus import autodeps
 
     monkeypatch.setenv("ANIWORLD_NO_AUTO_INSTALL", "1")
     runtime = MagicMock()

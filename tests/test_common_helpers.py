@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from aniworld.models.aniworld_to.episode import AniworldEpisode
-from aniworld.models.common.common import (
+from aniworld_plus.models.aniworld_to.episode import AniworldEpisode
+from aniworld_plus.models.common.common import (
     DownloadCancelled,
     _finalize_resolution_naming,
     _parse_ffmpeg_time,
@@ -62,7 +62,7 @@ def test_a_cleaned_title_is_usable_as_a_folder_name(tmp_path):
 
 def test_container_resolution_uses_the_only_video_height(monkeypatch):
     monkeypatch.setattr(
-        "aniworld.models.common.common.subprocess.run",
+        "aniworld_plus.models.common.common.subprocess.run",
         lambda *_args, **_kwargs: SimpleNamespace(
             stderr="Stream #0:0: Video: h264, yuv420p, 1280x720\n"
         ),
@@ -72,7 +72,7 @@ def test_container_resolution_uses_the_only_video_height(monkeypatch):
 
 def test_container_resolution_is_unknown_with_multiple_video_streams(monkeypatch):
     monkeypatch.setattr(
-        "aniworld.models.common.common.subprocess.run",
+        "aniworld_plus.models.common.common.subprocess.run",
         lambda *_args, **_kwargs: SimpleNamespace(
             stderr=(
                 "Stream #0:0: Video: h264, yuv420p, 1280x720\n"
@@ -140,10 +140,10 @@ def test_finished_download_is_renamed_with_its_resolution(monkeypatch, tmp_path)
     unknown_path = episode._episode_path
     unknown_path.write_bytes(b"video")
     monkeypatch.setattr(
-        "aniworld.models.common.numbering.ffmpeg.probe", lambda path: {}
+        "aniworld_plus.models.common.numbering.ffmpeg.probe", lambda path: {}
     )
     monkeypatch.setattr(
-        "aniworld.models.common.common.subprocess.run",
+        "aniworld_plus.models.common.common.subprocess.run",
         lambda *_args, **_kwargs: SimpleNamespace(
             stderr="Stream #0:0: Video: h264, yuv420p, 1280x720\n"
         ),
@@ -331,7 +331,7 @@ def test_a_cancel_is_still_caught_by_a_broad_handler():
 def test_the_version_is_a_real_version():
     from packaging.version import Version
 
-    from aniworld.web.version import get_version
+    from aniworld_plus.web.version import get_version
 
     version = get_version()
     assert version, "the navbar would show an empty version"

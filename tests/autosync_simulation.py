@@ -29,7 +29,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 os.environ["ANIWORLD_INSTALL_FOLDER"] = tempfile.mkdtemp()
 
-from aniworld.web import autosync
+from aniworld_plus.web import autosync
 
 
 class Sim:
@@ -63,7 +63,7 @@ class Sim:
                 raise AssertionError("the loop is spinning")
             if on_tick:
                 on_tick(self)
-            from aniworld.web.settings_store import autosync_enabled
+            from aniworld_plus.web.settings_store import autosync_enabled
 
             if autosync_enabled():
                 if autosync._due():

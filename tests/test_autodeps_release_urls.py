@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from aniworld import autodeps
+from aniworld_plus import autodeps
 
 
 @pytest.mark.parametrize("v3", [False, True])

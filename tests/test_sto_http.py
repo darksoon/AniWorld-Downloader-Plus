@@ -8,13 +8,13 @@ import pytest
 from niquests import Response
 from niquests.exceptions import HTTPError
 
-from aniworld.config import GLOBAL_SESSION, STO_ALL_HOSTS, STO_DOMAINS, STO_IP
-from aniworld.config import Audio as SharedAudio
-from aniworld.config import Subtitles as SharedSubtitles
-from aniworld.models.common import http as common_http
-from aniworld.models.s_to import episode as sto_episode
-from aniworld.models.s_to import http
-from aniworld.playwright import captcha
+from aniworld_plus.config import GLOBAL_SESSION, STO_ALL_HOSTS, STO_DOMAINS, STO_IP
+from aniworld_plus.config import Audio as SharedAudio
+from aniworld_plus.config import Subtitles as SharedSubtitles
+from aniworld_plus.models.common import http as common_http
+from aniworld_plus.models.s_to import episode as sto_episode
+from aniworld_plus.models.s_to import http
+from aniworld_plus.playwright import captcha
 
 
 class FakeSession:

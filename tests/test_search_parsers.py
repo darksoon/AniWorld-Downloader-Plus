@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from aniworld import search
+from aniworld_plus import search
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -218,8 +218,8 @@ def test_titles_are_unescaped_in_the_feed(new_episodes_page):
 def test_a_feed_title_finds_the_folder_on_disk(new_episodes_page):
     """The end of the bug. The folder was named after the series page, which
     unescapes, so a feed title that does not never matches it."""
-    from aniworld.models.common.common import clean_title
-    from aniworld.web.media import folder_matches_title
+    from aniworld_plus.models.common.common import clean_title
+    from aniworld_plus.web.media import folder_matches_title
 
     episodes = _by_url(search.fetch_new_episodes())
     for url, series_page_title in SERIES_PAGE_TITLES.items():

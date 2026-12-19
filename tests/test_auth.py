@@ -2,7 +2,7 @@
 
 import pytest
 
-from aniworld.web import db
+from aniworld_plus.web import db
 
 
 def login(client, username="root", password="hunter2hunter2"):
@@ -278,7 +278,7 @@ def test_security_headers_are_set(client, header, value):
 def test_an_expired_login_form_goes_back_with_a_note(make_app):
     app = make_app(auth_enabled=True)
     app.config["WTF_CSRF_ENABLED"] = True
-    from aniworld.web import db
+    from aniworld_plus.web import db
 
     db.create_user("admin", "a-long-password", role="admin")
     client = app.test_client()

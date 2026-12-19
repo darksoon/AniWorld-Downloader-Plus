@@ -203,6 +203,6 @@ Toggles: `1` = on, `0` = off. Secrets (tokens, passwords, API keys) are left emp
 | `ANIWORLD_SYNCPLAY_USERNAME` | – | Leave empty to use your system username. |
 | `ANIWORLD_SYNCPLAY_PASSWORD` | – | Optional value used to derive the room name when no room is specified. |
 
-The same list with every comment is in [`src/aniworld/.env.example`](../../src/aniworld/.env.example).
+The same list with every comment is in [`src/aniworld_plus/.env.example`](../../src/aniworld_plus/.env.example).
 
 Next: **[Troubleshooting & FAQ →](09-troubleshooting.md)**

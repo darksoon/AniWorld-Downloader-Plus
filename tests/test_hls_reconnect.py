@@ -7,8 +7,8 @@ from unittest.mock import Mock
 import ffmpeg
 import pytest
 
-from aniworld.models import AniworldEpisode
-from aniworld.models.common import common
+from aniworld_plus.models import AniworldEpisode
+from aniworld_plus.models.common import common
 
 
 def test_manual_hls_reports_segment_progress_in_terminal(tmp_path, monkeypatch, capsys):
@@ -183,7 +183,7 @@ def _standard_playlist(monkeypatch, stream_url):
 
 
 def test_standard_hls_is_fetched_in_parallel(tmp_path, monkeypatch):
-    from aniworld.models.common import hls
+    from aniworld_plus.models.common import hls
 
     stream_url = "https://cdn.example/master.m3u8"
     _standard_playlist(monkeypatch, stream_url)
@@ -218,7 +218,7 @@ def test_standard_hls_is_fetched_in_parallel(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("failure", ["unsupported", "network"])
 def test_parallel_failure_falls_back_to_ffmpeg(tmp_path, monkeypatch, failure):
-    from aniworld.models.common import hls
+    from aniworld_plus.models.common import hls
 
     stream_url = "https://cdn.example/master.m3u8"
     _standard_playlist(monkeypatch, stream_url)
@@ -242,7 +242,7 @@ def test_parallel_failure_falls_back_to_ffmpeg(tmp_path, monkeypatch, failure):
 
 
 def test_cancel_during_parallel_fetch_is_not_swallowed(tmp_path, monkeypatch):
-    from aniworld.models.common import hls
+    from aniworld_plus.models.common import hls
 
     stream_url = "https://cdn.example/master.m3u8"
     _standard_playlist(monkeypatch, stream_url)

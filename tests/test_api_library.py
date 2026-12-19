@@ -10,8 +10,8 @@ import curl_cffi.requests
 import niquests
 import pytest
 
-from aniworld.web import db
-from aniworld.web.views import api_media
+from aniworld_plus.web import db
+from aniworld_plus.web.views import api_media
 
 
 @pytest.fixture(autouse=True)
@@ -26,8 +26,8 @@ def empty_browse_cache():
 def test_search_errors_are_reported_without_exposing_exception_details(
     client, monkeypatch, caplog, site
 ):
-    from aniworld import search
-    from aniworld.web import sitesearch
+    from aniworld_plus import search
+    from aniworld_plus.web import sitesearch
 
     def fail(keyword):
         raise RuntimeError("private-session-value")
@@ -50,7 +50,7 @@ def test_search_distinguishes_no_matches_from_upstream_failure(client, monkeypat
 
 
 def test_aggregate_search_can_still_skip_a_failed_source(monkeypatch):
-    from aniworld.web import sitesearch
+    from aniworld_plus.web import sitesearch
 
     def fail(keyword):
         raise RuntimeError("upstream down")
@@ -80,7 +80,7 @@ def test_moflix_failures_have_public_errors_and_can_be_retried(
 ):
     import json
 
-    from aniworld.models.moflix_stream import http
+    from aniworld_plus.models.moflix_stream import http
 
     calls = []
 
@@ -288,7 +288,7 @@ def test_every_library_endpoint_closes_when_the_library_is_off(client, monkeypat
 # ---------------------------------------------------------------------------
 @pytest.fixture
 def genres(monkeypatch):
-    from aniworld.web import sitesearch
+    from aniworld_plus.web import sitesearch
 
     listing = [
         {"name": "Action", "slug": "action"},
@@ -404,7 +404,7 @@ def test_an_unknown_site_offers_no_genres(client):
 
 
 def test_moflix_uses_the_same_genre_endpoints(client, monkeypatch):
-    from aniworld import search
+    from aniworld_plus import search
 
     def fetch(endpoint):
         limit = int(parse_qs(urlsplit(endpoint).query)["limit"][0])
@@ -461,7 +461,7 @@ def test_genre_timeouts_return_json(client, monkeypatch, library):
 
 
 def test_the_genre_list_is_cached_per_site(client, monkeypatch):
-    from aniworld.web import sitesearch
+    from aniworld_plus.web import sitesearch
 
     calls = []
 
@@ -479,7 +479,7 @@ def test_the_genre_list_is_cached_per_site(client, monkeypatch):
 @pytest.fixture
 def flat_listing(monkeypatch):
     """Every site but aniworld hands back one list instead of pages."""
-    from aniworld.web import sitesearch
+    from aniworld_plus.web import sitesearch
 
     calls = []
     titles = [
@@ -507,7 +507,7 @@ def test_a_flat_listing_is_sliced_into_pages(client, flat_listing):
 
 
 def test_the_end_of_a_flat_listing_reports_no_more(client, monkeypatch):
-    from aniworld.web import sitesearch
+    from aniworld_plus.web import sitesearch
 
     monkeypatch.setattr(
         sitesearch,
@@ -524,7 +524,7 @@ def test_the_end_of_a_flat_listing_reports_no_more(client, monkeypatch):
 
 def test_a_full_page_the_site_could_not_fill_still_offers_more(client, monkeypatch):
     """A title normalising away must not read as the end of the listing."""
-    from aniworld.web import sitesearch
+    from aniworld_plus.web import sitesearch
 
     monkeypatch.setattr(
         sitesearch,
@@ -543,7 +543,7 @@ def test_a_full_page_the_site_could_not_fill_still_offers_more(client, monkeypat
 
 
 def test_a_genre_a_site_does_not_have_is_a_404(client, monkeypatch):
-    from aniworld.web import sitesearch
+    from aniworld_plus.web import sitesearch
 
     def results(site, genre, limit):
         raise ValueError(f"BurningSeries genre not available: {genre}")

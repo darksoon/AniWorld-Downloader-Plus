@@ -1,6 +1,6 @@
 """Watch list queues a series once it is out in the wanted language."""
 
-from aniworld.web import db, watchlist
+from aniworld_plus.web import db, watchlist
 
 SERIES = "https://aniworld.to/anime/stream/hello-i-am-a-witch-and-my-crush-wants-me-to-make-a-love-potion"
 EP1 = SERIES + "/staffel-1/episode-1"
@@ -13,9 +13,9 @@ def _fake(found):
 
 def test_waits_then_queues_once(monkeypatch):
     queued, pushes = [], []
-    monkeypatch.setattr("aniworld.web.completeness._pace", lambda: None)
-    monkeypatch.setattr("aniworld.web.autosync._default_provider", lambda: "VOE")
-    monkeypatch.setattr("aniworld.web.captcha_push._send", pushes.append)
+    monkeypatch.setattr("aniworld_plus.web.completeness._pace", lambda: None)
+    monkeypatch.setattr("aniworld_plus.web.autosync._default_provider", lambda: "VOE")
+    monkeypatch.setattr("aniworld_plus.web.captcha_push._send", pushes.append)
     monkeypatch.setattr(db, "add_to_queue", lambda **kw: queued.append(kw) or 7)
     monkeypatch.setattr(db, "active_episode_urls", lambda *a, **k: set())
 
@@ -32,7 +32,7 @@ def test_waits_then_queues_once(monkeypatch):
     assert "gibt es jetzt auf Deutsch" in pushes[0]
 
     # an episode still waiting in the queue is not queued twice, a new one is
-    from aniworld.providers import normalize_url
+    from aniworld_plus.providers import normalize_url
 
     monkeypatch.setattr(db, "active_episode_urls", lambda *a, **k: {normalize_url(EP1)})
     monkeypatch.setattr(watchlist, "available_episodes", _fake([EP1, EP2]))
@@ -70,7 +70,7 @@ def test_language_is_always_the_german_dub(monkeypatch):
 
 
 def test_a_sub_copy_does_not_count_as_downloaded(monkeypatch):
-    from aniworld.web import history
+    from aniworld_plus.web import history
 
     item = {
         "title": "Witch",
@@ -85,7 +85,7 @@ def test_a_sub_copy_does_not_count_as_downloaded(monkeypatch):
 
 def test_removed_during_a_run_queues_nothing(monkeypatch):
     queued = []
-    monkeypatch.setattr("aniworld.web.completeness._pace", lambda: None)
+    monkeypatch.setattr("aniworld_plus.web.completeness._pace", lambda: None)
     monkeypatch.setattr(db, "add_to_queue", lambda **kw: queued.append(kw) or 1)
     monkeypatch.setattr(watchlist, "available_episodes", _fake([EP1]))
     entry = watchlist.add(SERIES)

@@ -4,7 +4,7 @@ import sqlite3
 
 import pytest
 
-from aniworld.web import apikeys, db
+from aniworld_plus.web import apikeys, db
 
 
 def test_generated_keys_are_prefixed_and_unique():

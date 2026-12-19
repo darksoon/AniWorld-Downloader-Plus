@@ -4,7 +4,7 @@ import sqlite3
 
 import pytest
 
-from aniworld.web import db
+from aniworld_plus.web import db
 
 
 def test_new_database_has_no_admin():

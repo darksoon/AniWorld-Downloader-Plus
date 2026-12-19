@@ -8,8 +8,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from aniworld.models.common import naming
-from aniworld.models.common.titles import (
+from aniworld_plus.models.common import naming
+from aniworld_plus.models.common.titles import (
     existing_season_folder,
     existing_series_folder,
 )

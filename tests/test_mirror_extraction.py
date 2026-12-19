@@ -4,16 +4,16 @@ from unittest.mock import Mock
 
 import pytest
 
-from aniworld.extractors.provider import vixeo
-from aniworld.models.burningseries import series as bs
-from aniworld.models.filmpalast_to import FilmPalastEpisode
+from aniworld_plus.extractors.provider import vixeo
+from aniworld_plus.models.burningseries import series as bs
+from aniworld_plus.models.filmpalast_to import FilmPalastEpisode
 
 
 @pytest.mark.parametrize("warning_at_redirect", [False, True])
 def test_burningseries_vpn_warning_does_not_launch_browser(
     monkeypatch, warning_at_redirect
 ):
-    from aniworld.playwright import captcha
+    from aniworld_plus.playwright import captcha
 
     warning = (
         "<style>" + "x" * 7000 + "</style>"

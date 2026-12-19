@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from aniworld.models.common import naming
-from aniworld.web import autosync, completeness, db
+from aniworld_plus.models.common import naming
+from aniworld_plus.web import autosync, completeness, db
 
 KONOSUBA = (
     "https://aniworld.to/anime/stream/konosuba-gods-blessing-on-this-wonderful-world"
@@ -249,7 +249,7 @@ def test_filling_gaps_leaves_out_movies_and_specials():
         seasons=[season(0, ["s0e1"]), season(1, ["s1e1"]), season(1, ["m1"], True)]
     )
     autosync_missing = autosync._missing_episodes
-    import aniworld.web.autosync as mod
+    import aniworld_plus.web.autosync as mod
 
     orig = mod.downloaded_episode_owners
     mod.downloaded_episode_owners = lambda *a, **k: {}
@@ -270,7 +270,7 @@ def test_filling_gaps_skips_episodes_not_out_in_the_copys_language():
         episode_languages={"e10": ("German Dub",), "e11": ("German Sub",), "e12": ()},
     )
     series = SimpleNamespace(seasons=[season])
-    import aniworld.web.autosync as mod
+    import aniworld_plus.web.autosync as mod
 
     orig = mod.downloaded_episode_owners
     mod.downloaded_episode_owners = lambda *a, **k: {}

@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from aniworld import menu
+from aniworld_plus import menu
 
 
 @pytest.fixture

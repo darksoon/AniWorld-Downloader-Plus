@@ -9,8 +9,8 @@ from unittest.mock import Mock
 import ffmpeg
 import pytest
 
-from aniworld import aniskip
-from aniworld.models import (
+from aniworld_plus import aniskip
+from aniworld_plus.models import (
     AniworldEpisode,
     AniworldSeason,
     AniworldSeries,
@@ -18,17 +18,17 @@ from aniworld.models import (
     SerienstreamSeason,
     SerienstreamSeries,
 )
-from aniworld.models.common import common, numbering
-from aniworld.models.common.batch import run_each
-from aniworld.models.common.numbering import (
+from aniworld_plus.models.common import common, numbering
+from aniworld_plus.models.common.batch import run_each
+from aniworld_plus.models.common.numbering import (
     EPISODE_URL_PREFIX,
     downloaded_episode_owners,
     episode_is_downloaded,
     episode_number_from_title,
     episode_url_from_file,
 )
-from aniworld.web import autosync, db, library, media
-from aniworld.web.views import api_media
+from aniworld_plus.web import autosync, db, library, media
+from aniworld_plus.web.views import api_media
 
 
 @pytest.fixture(params=["aniworld", "sto"])
@@ -476,7 +476,7 @@ def test_aniskip_skips_seasons_without_a_mal_id(
     ["http://aniworld.to", "https://www.aniworld.to", "HTTP://WWW.ANIWORLD.TO"],
 )
 def test_aniworld_aliases_share_canonical_urls(origin):
-    from aniworld.providers import normalize_url
+    from aniworld_plus.providers import normalize_url
 
     base = "https://aniworld.to/anime/stream/staffel-9"
     alias = f"{origin}/anime/stream/Staffel-9"
@@ -617,7 +617,7 @@ def test_failed_title_lookup_does_not_abort_a_batch(model, tmp_path, monkeypatch
 def test_source_episode_url_is_read_from_container_metadata(tmp_path, monkeypatch, key):
     url = "https://aniworld.to/anime/stream/example/staffel-2/episode-1"
     monkeypatch.setattr(
-        "aniworld.models.common.numbering.ffmpeg.probe",
+        "aniworld_plus.models.common.numbering.ffmpeg.probe",
         lambda path: {"format": {"tags": {key: f"{EPISODE_URL_PREFIX}{url}"}}},
     )
     path = tmp_path / "Example.mkv"
@@ -929,7 +929,7 @@ def test_source_metadata_cache_follows_file_changes(tmp_path, monkeypatch):
             },
         ]
     )
-    monkeypatch.setattr("aniworld.models.common.numbering.ffmpeg.probe", probe)
+    monkeypatch.setattr("aniworld_plus.models.common.numbering.ffmpeg.probe", probe)
     first = episode_url_from_file(file)
     assert episode_url_from_file(file) == first
     assert probe.call_count == 1

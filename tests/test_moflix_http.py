@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from aniworld.models.moflix_stream import http
+from aniworld_plus.models.moflix_stream import http
 
 URL = http.BASE_URL + "/api/v1/titles?perPage=24"
 
@@ -123,8 +123,8 @@ def test_json_preserves_http_errors():
 def test_browser_response_and_cleanup(monkeypatch, outcome):
     from patchright import sync_api
 
-    from aniworld import autodeps
-    from aniworld.playwright import captcha
+    from aniworld_plus import autodeps
+    from aniworld_plus.playwright import captcha
 
     page = Mock()
     page.evaluate.return_value = {
@@ -174,7 +174,7 @@ def test_browser_response_and_cleanup(monkeypatch, outcome):
 def test_browser_timeout_override_is_used(monkeypatch):
     from contextlib import contextmanager
 
-    from aniworld.playwright import captcha
+    from aniworld_plus.playwright import captcha
 
     page = Mock()
     closed = Mock()

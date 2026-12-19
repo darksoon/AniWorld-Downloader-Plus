@@ -9,13 +9,13 @@ from zipfile import ZipFile
 
 import pytest
 
-from aniworld.common import common
-from aniworld.env import merge_env, persist_env_values
-from aniworld.models.common import check_downloaded, hls
-from aniworld.models.common import common as model_common
-from aniworld.models.common.naming import template_path
+from aniworld_plus.common import common
+from aniworld_plus.env import merge_env, persist_env_values
+from aniworld_plus.models.common import check_downloaded, hls
+from aniworld_plus.models.common import common as model_common
+from aniworld_plus.models.common.naming import template_path
 
-anime4k = importlib.import_module("aniworld.anime4k.anime4k")
+anime4k = importlib.import_module("aniworld_plus.anime4k.anime4k")
 
 
 @pytest.fixture(params=["tilde", "relative", "absolute", "literal_tilde"])

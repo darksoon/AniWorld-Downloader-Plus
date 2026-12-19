@@ -11,9 +11,9 @@ import pytest
 from curl_cffi import requests as curl_requests
 from dotenv import dotenv_values
 
-from aniworld.env import CA_BUNDLE_ENV_VARS
+from aniworld_plus.env import CA_BUNDLE_ENV_VARS
 
-SOURCE = Path(__file__).resolve().parents[1] / "src" / "aniworld" / "config.py"
+SOURCE = Path(__file__).resolve().parents[1] / "src" / "aniworld_plus" / "config.py"
 
 
 @pytest.fixture
@@ -42,7 +42,9 @@ def load_config(monkeypatch, tmp_path):
             return Mock()
 
         monkeypatch.setattr(niquests, "Session", session)
-        spec = importlib.util.spec_from_file_location("aniworld._test_config", SOURCE)
+        spec = importlib.util.spec_from_file_location(
+            "aniworld_plus._test_config", SOURCE
+        )
         config = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(config)
         return config, dotenv_values(env_path)

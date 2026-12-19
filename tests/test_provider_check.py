@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import provider_check as checks
 import pytest
 
-from aniworld import providers, search
+from aniworld_plus import providers, search
 
 
 @pytest.mark.parametrize("direct_episodes", [True, False])
@@ -75,7 +75,7 @@ def test_guarded_returns_before_a_stuck_call_finishes(monkeypatch):
 
 
 def test_doodstream_check_allows_both_requests_to_retry(monkeypatch):
-    from aniworld.extractors.provider import doodstream
+    from aniworld_plus.extractors.provider import doodstream
 
     limits = []
 
@@ -122,7 +122,7 @@ def test_site_check_reports_missing_sample_as_skipped(monkeypatch, capsys, only)
 def test_burningseries_check_stops_after_warning_or_timeout(
     monkeypatch, capsys, blocked
 ):
-    from aniworld.models.burningseries.series import BurningSeriesVPNWarning
+    from aniworld_plus.models.burningseries.series import BurningSeriesVPNWarning
 
     monkeypatch.setattr(
         search,

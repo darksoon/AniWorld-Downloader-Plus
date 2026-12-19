@@ -2,7 +2,7 @@
 
 import pytest
 
-from aniworld.web import completeness, filehealth
+from aniworld_plus.web import completeness, filehealth
 
 
 @pytest.fixture
@@ -104,7 +104,7 @@ def test_two_files_for_one_episode_are_a_duplicate(tmp_path, probes):
 
 
 def test_probe_results_are_cached_by_size_and_mtime(tmp_path, monkeypatch):
-    from aniworld.web import db
+    from aniworld_plus.web import db
 
     calls = []
     monkeypatch.setattr(
@@ -268,7 +268,7 @@ def test_parts_and_different_lengths_are_not_duplicates(tmp_path, probes):
 
 
 def test_read_errors_are_not_cached(tmp_path, monkeypatch):
-    from aniworld.web import db
+    from aniworld_plus.web import db
 
     monkeypatch.setattr(
         filehealth, "_run_probe", lambda path: (None, False, False, "I/O error")

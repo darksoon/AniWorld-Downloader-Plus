@@ -3,7 +3,7 @@
 import json
 import time
 
-from aniworld.web import autosync, history, notify_prefs
+from aniworld_plus.web import autosync, history, notify_prefs
 
 EP = "https://aniworld.to/anime/stream/naruto/staffel-1/episode-5"
 SERIES = "https://aniworld.to/anime/stream/naruto"
@@ -133,7 +133,7 @@ def test_preview_never_queues(monkeypatch):
 
 
 def test_bell_survives_restart(client, monkeypatch):
-    from aniworld.web import completeness, notify_prefs
+    from aniworld_plus.web import completeness, notify_prefs
 
     url = "https://aniworld.to/anime/stream/naruto"
     monkeypatch.setitem(
@@ -147,7 +147,7 @@ def test_bell_survives_restart(client, monkeypatch):
 
 
 def test_this_week_counts_only_current_week(tmp_path):
-    from aniworld.web import history
+    from aniworld_plus.web import history
 
     data = history.stats()
     assert "this_week" in data and data["this_week"]["episodes"] >= 0
@@ -155,7 +155,7 @@ def test_this_week_counts_only_current_week(tmp_path):
 
 def _backdate(days):
     """Move the newest history row ``days`` back (noon local time)."""
-    from aniworld.web import db
+    from aniworld_plus.web import db
 
     with db.session() as conn:
         conn.execute(
@@ -259,7 +259,7 @@ def test_poster_query():
 
 
 def test_history_range_api_and_posters(client, tmp_path):
-    from aniworld.web import paths
+    from aniworld_plus.web import paths
 
     folder = paths.default_download_path() / "Naruto"
     history.record(
@@ -307,7 +307,7 @@ def test_series_poster_queries():
 
 
 def test_migration_adds_format_columns():
-    from aniworld.web import db
+    from aniworld_plus.web import db
 
     # an old table from before the format column, with a row in it
     with db.session() as conn:
@@ -494,7 +494,7 @@ def test_library_place_and_series_places():
 
 
 def test_history_api_format_library_and_queue(client, monkeypatch):
-    from aniworld.web import db, paths
+    from aniworld_plus.web import db, paths
 
     monkeypatch.setattr(history, "probe_format", lambda p: ("hevc", 1080))
     monkeypatch.setattr(history, "_schedule_probe", lambda p: None)

@@ -5,11 +5,11 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-import aniworld
-from aniworld import models, search
-from aniworld.extractors.provider import hanime_tv
-from aniworld.models.mangafire_to import series as mangafire
-from aniworld.web import sitesearch
+import aniworld_plus as aniworld
+from aniworld_plus import models, search
+from aniworld_plus.extractors.provider import hanime_tv
+from aniworld_plus.models.mangafire_to import series as mangafire
+from aniworld_plus.web import sitesearch
 
 
 def test_every_public_model_is_available_at_the_package_root():

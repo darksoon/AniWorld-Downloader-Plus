@@ -8,13 +8,13 @@ import pytest
 from niquests import Response
 from niquests.exceptions import HTTPError
 
-from aniworld import search
-from aniworld.config import GLOBAL_SESSION
-from aniworld.models import AniworldEpisode, AniworldSeason, AniworldSeries
-from aniworld.models.common import http
-from aniworld.models.common.http import CaptchaRequired
-from aniworld.playwright import captcha
-from aniworld.providers import normalize_url
+from aniworld_plus import search
+from aniworld_plus.config import GLOBAL_SESSION
+from aniworld_plus.models import AniworldEpisode, AniworldSeason, AniworldSeries
+from aniworld_plus.models.common import http
+from aniworld_plus.models.common.http import CaptchaRequired
+from aniworld_plus.playwright import captcha
+from aniworld_plus.providers import normalize_url
 
 SERIES = "https://aniworld.to/anime/example"
 LEGACY = "https://aniworld.to/anime/stream/example"

@@ -5,7 +5,7 @@ import os
 
 import pytest
 
-from aniworld.web import completeness, db, filehealth, worker
+from aniworld_plus.web import completeness, db, filehealth, worker
 
 EPS = [f"https://s.to/serie/x/staffel-1/episode-{i}" for i in (1, 2, 3, 4)]
 TIMEOUT = RuntimeError(
@@ -196,7 +196,7 @@ def test_overview_and_bulk_queue(monkeypatch, client):
     assert [t["folder"] for t in overview["titles"]] == ["D", "A", "E"]
     assert "urls" not in overview["titles"][0]
 
-    from aniworld.web import autosync
+    from aniworld_plus.web import autosync
 
     asked = {}
 
@@ -264,7 +264,7 @@ def broken(tmp_path, monkeypatch):
 
     monkeypatch.setattr(completeness, "_refresh_row", refresh)
     queued = []
-    from aniworld.web import autosync
+    from aniworld_plus.web import autosync
 
     def queue_missing(folder_name, where=None, episodes=None):
         queued.append(episodes)
@@ -287,7 +287,7 @@ def test_repair_moves_the_file_aside_and_queues_the_episode(broken, client):
 
 
 def test_repair_puts_the_file_back_when_nothing_can_be_queued(broken, monkeypatch):
-    from aniworld.web import autosync
+    from aniworld_plus.web import autosync
 
     monkeypatch.setattr(
         autosync,
@@ -328,7 +328,7 @@ def _lengths(monkeypatch, old, new, fine=True, old_state="broken"):
 
 
 def test_the_report_row_survives_a_refused_repair(broken, monkeypatch):
-    from aniworld.web import autosync
+    from aniworld_plus.web import autosync
 
     monkeypatch.setattr(
         autosync, "queue_missing", lambda *a, **k: {"status": "skipped", "reason": "x"}
@@ -339,7 +339,7 @@ def test_the_report_row_survives_a_refused_repair(broken, monkeypatch):
 
 
 def test_a_crash_after_the_move_still_knows_the_repair(broken, monkeypatch):
-    from aniworld.web import autosync
+    from aniworld_plus.web import autosync
 
     seen = {}
 
@@ -589,7 +589,7 @@ def test_a_finished_download_refreshes_the_rows_of_its_series(monkeypatch):
 
 
 def test_the_button_updates_a_row_the_report_got_wrong(monkeypatch, client):
-    from aniworld.web import autosync
+    from aniworld_plus.web import autosync
 
     monkeypatch.setattr(
         autosync, "queue_missing", lambda *a, **k: {"status": "up-to-date"}
@@ -608,7 +608,7 @@ def test_queue_all_runs_as_a_background_job(monkeypatch, client):
     import threading
     import time
 
-    from aniworld.web import autosync
+    from aniworld_plus.web import autosync
 
     urls = [
         f"https://aniworld.to/anime/stream/t/staffel-1/episode-{i}" for i in range(2)

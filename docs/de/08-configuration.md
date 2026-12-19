@@ -201,6 +201,6 @@ Schalter: `1` = an, `0` = aus. Geheimnisse (Tokens, Passwörter, API-Schlüssel)
 | `ANIWORLD_SYNCPLAY_USERNAME` | – | Leave empty to use your system username. |
 | `ANIWORLD_SYNCPLAY_PASSWORD` | – | Optional value used to derive the room name when no room is specified. |
 
-Dieselbe Liste mit allen Kommentaren steht in [`src/aniworld/.env.example`](../../src/aniworld/.env.example).
+Dieselbe Liste mit allen Kommentaren steht in [`src/aniworld_plus/.env.example`](../../src/aniworld_plus/.env.example).
 
 Weiter: **[Probleme & FAQ →](09-troubleshooting.md)**

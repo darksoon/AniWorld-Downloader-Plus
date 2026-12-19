@@ -1,6 +1,6 @@
 """Telegram push when a download waits on a captcha."""
 
-from aniworld.web import captcha_push, db
+from aniworld_plus.web import captcha_push, db
 
 
 def test_message_names_title_and_link(client):

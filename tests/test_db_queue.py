@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from aniworld.web import db
+from aniworld_plus.web import db
 
 
 # ---------------------------------------------------------------------------
@@ -342,7 +342,7 @@ def test_a_running_item_must_be_cancelled_before_removal(queue_item):
 
 
 def test_the_item_the_worker_is_still_on_cannot_be_removed(queue_item, monkeypatch):
-    from aniworld.web import worker
+    from aniworld_plus.web import worker
 
     queue_id = queue_item()
     db.set_queue_status(queue_id, "running")
@@ -361,7 +361,7 @@ def test_the_item_the_worker_is_still_on_cannot_be_removed(queue_item, monkeypat
 
 
 def test_clear_completed_spares_only_the_busy_item(queue_item, monkeypatch):
-    from aniworld.web import worker
+    from aniworld_plus.web import worker
 
     busy = queue_item("cancelled")
     db.set_queue_status(busy, "cancelled")

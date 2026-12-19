@@ -2,7 +2,7 @@
 
 import pytest
 
-from aniworld.web import hostcheck
+from aniworld_plus.web import hostcheck
 
 
 @pytest.fixture(autouse=True)

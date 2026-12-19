@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import niquests
 import pytest
 
-from aniworld import search
+from aniworld_plus import search
 
 
 def cards(*slugs):

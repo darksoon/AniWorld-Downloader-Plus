@@ -4,11 +4,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from aniworld import autodeps, entry
-from aniworld.models import HanimeTVEpisode
-from aniworld.models.common import common
-from aniworld.models.mangafire_to.series import MangaFireToChapter
-from aniworld.web import media
+from aniworld_plus import autodeps, entry
+from aniworld_plus.models import HanimeTVEpisode
+from aniworld_plus.models.common import common
+from aniworld_plus.models.mangafire_to.series import MangaFireToChapter
+from aniworld_plus.web import media
 
 
 @pytest.mark.parametrize("action", ["watch", "syncplay"])

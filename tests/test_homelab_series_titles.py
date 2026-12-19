@@ -7,9 +7,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from aniworld.models import AniworldSeason
-from aniworld.models.s_to.season import SerienstreamSeason
-from aniworld.web import completeness
+from aniworld_plus.models import AniworldSeason
+from aniworld_plus.models.s_to.season import SerienstreamSeason
+from aniworld_plus.web import completeness
 
 URL = "https://aniworld.to/anime/stream/example"
 FIXTURE = Path(__file__).parent / "fixtures" / "aniworld_season_titles.html"

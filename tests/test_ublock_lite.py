@@ -9,9 +9,9 @@ from unittest.mock import MagicMock, Mock
 import pytest
 from patchright.sync_api import Error
 
-from aniworld import autodeps
-from aniworld.arguments import parse_args
-from aniworld.playwright import captcha
+from aniworld_plus import autodeps
+from aniworld_plus.arguments import parse_args
+from aniworld_plus.playwright import captcha
 
 MANIFEST = '{"manifest_version": 3, "name": "uBlock Origin Lite", "version": "1.0"}'
 
@@ -253,7 +253,7 @@ def test_archive_without_a_manifest_is_never_installed(release, tmp_path):
 def test_hentai_tv_skips_ublock_setup_when_chromium_is_missing(tmp_path, monkeypatch):
     from patchright import sync_api
 
-    from aniworld.models.hentai_tv import player
+    from aniworld_plus.models.hentai_tv import player
 
     runtime = MagicMock()
     chromium = runtime.__enter__.return_value.chromium
@@ -273,7 +273,7 @@ def test_hentai_tv_skips_ublock_setup_when_chromium_is_missing(tmp_path, monkeyp
 def test_hentai_tv_browser_loads_ublock_in_temp_profile(tmp_path, monkeypatch):
     from patchright import sync_api
 
-    from aniworld.models.hentai_tv import player
+    from aniworld_plus.models.hentai_tv import player
 
     extension = str(tmp_path / "ublock-lite")
     monkeypatch.setattr(autodeps, "ensure_patchright_chromium", lambda: None)

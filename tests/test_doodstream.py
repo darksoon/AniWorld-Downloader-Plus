@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from aniworld.extractors.provider import doodstream
+from aniworld_plus.extractors.provider import doodstream
 
 EMBED_HTML = """
 <p>video you are looking for is not found.</p>

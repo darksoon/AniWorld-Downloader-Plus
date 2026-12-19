@@ -9,15 +9,15 @@ from unittest.mock import Mock
 import provider_check as checks
 import pytest
 
-from aniworld import entry, menu
-from aniworld.models import (
+from aniworld_plus import entry, menu
+from aniworld_plus.models import (
     SerienstreamEpisode,
     SerienstreamSeason,
     SerienstreamSeries,
 )
-from aniworld.providers import resolve_provider
-from aniworld.web import autosync, db, discord_bot, worker
-from aniworld.web.views import api_media
+from aniworld_plus.providers import resolve_provider
+from aniworld_plus.web import autosync, db, discord_bot, worker
+from aniworld_plus.web.views import api_media
 
 SERIES = "https://serienstream.to/serie/example"
 ALIAS = "https://serienstream.to/serie/stream/example"
@@ -273,7 +273,7 @@ def test_autosync_dispatch_normalizes_series_urls(monkeypatch, sto_provider, dow
 
 
 def test_manual_provider_dispatch_normalizes_urls(monkeypatch, sto_provider):
-    from aniworld import providers
+    from aniworld_plus import providers
 
     sto_provider.series.return_value.episodes = [object()]
     provider = replace(sto_provider.provider, episode_cls=None)

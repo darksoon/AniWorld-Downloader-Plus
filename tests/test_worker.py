@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from aniworld.web import db, worker
+from aniworld_plus.web import db, worker
 
 # conftest stubs ensure_started for every test; keep the real one for its test
 REAL_ENSURE_STARTED = worker.ensure_started
@@ -649,7 +649,7 @@ class _StopLoop(BaseException):
 
 
 def test_the_idle_worker_settles_open_repairs(monkeypatch):
-    from aniworld.web import queue_pause
+    from aniworld_plus.web import queue_pause
 
     settled = []
     sleeps = []
@@ -672,7 +672,7 @@ def test_the_idle_worker_settles_open_repairs(monkeypatch):
 
 
 def test_settle_soon_only_starts_with_open_repairs(monkeypatch):
-    from aniworld.web import completeness
+    from aniworld_plus.web import completeness
 
     started = []
     monkeypatch.setattr(worker, "_settle_repairs", lambda: started.append(1))

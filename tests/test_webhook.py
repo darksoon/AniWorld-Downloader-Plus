@@ -9,7 +9,7 @@ import logging
 import niquests
 import pytest
 
-from aniworld.web import webhook
+from aniworld_plus.web import webhook
 
 
 class FakeResponse:

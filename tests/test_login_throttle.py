@@ -3,9 +3,9 @@
 import pytest
 from werkzeug.security import check_password_hash
 
-from aniworld.web import app as web_app
-from aniworld.web import db
-from aniworld.web.throttle import LoginThrottle
+from aniworld_plus.web import app as web_app
+from aniworld_plus.web import db
+from aniworld_plus.web.throttle import LoginThrottle
 
 
 class Clock:

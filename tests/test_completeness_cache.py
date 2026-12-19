@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from aniworld.web import completeness, db
+from aniworld_plus.web import completeness, db
 
 
 @pytest.fixture(autouse=True)
@@ -379,7 +379,7 @@ def test_a_broken_report_file_is_ignored(monkeypatch, tmp_path):
 
 
 def test_films_and_specials_are_extras_not_gaps():
-    from aniworld.web.completeness import is_extra_url
+    from aniworld_plus.web.completeness import is_extra_url
 
     base = "https://aniworld.to/anime/stream/blood-lad"
     assert is_extra_url(f"{base}/filme/film-1")

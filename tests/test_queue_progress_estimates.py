@@ -6,15 +6,15 @@ from the progress snapshot and must be None while they cannot be told yet.
 
 import pytest
 
-from aniworld.models.common import common
-from aniworld.models.common.common import (
+from aniworld_plus.models.common import common
+from aniworld_plus.models.common.common import (
     _parse_speed_multiplier,
     _progress_estimates,
     estimate_remaining_seconds,
     estimate_total_bytes,
     get_ffmpeg_progress,
 )
-from aniworld.web import completeness, db
+from aniworld_plus.web import completeness, db
 
 GB = 1024**3
 
@@ -180,7 +180,7 @@ def test_starting_a_file_resets_the_numbers():
 
 
 def test_the_hls_tracker_reports_bytes():
-    from aniworld.models.common.hls import _ProgressTracker
+    from aniworld_plus.models.common.hls import _ProgressTracker
 
     tracker = _ProgressTracker(4, "")
     try:

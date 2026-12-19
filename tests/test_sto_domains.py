@@ -2,8 +2,8 @@ from urllib.parse import urljoin
 
 import pytest
 
-from aniworld.config import STO_ALL_HOSTS
-from aniworld.models.s_to import SerienstreamSeason, SerienstreamSeries
+from aniworld_plus.config import STO_ALL_HOSTS
+from aniworld_plus.models.s_to import SerienstreamSeason, SerienstreamSeries
 
 BASES = [""] + [
     f"{scheme}://{prefix}{host}"

@@ -9,15 +9,15 @@ from unittest.mock import Mock
 import pytest
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from aniworld.config import Audio, Subtitles
-from aniworld.extractors import provider_functions
-from aniworld.extractors.common import (
+from aniworld_plus.config import Audio, Subtitles
+from aniworld_plus.extractors import provider_functions
+from aniworld_plus.extractors.common import (
     decode_base64url,
     extract_video_metadata,
     unpack_js,
 )
-from aniworld.extractors.provider import doodstream, filemoon
-from aniworld.models import (
+from aniworld_plus.extractors.provider import doodstream, filemoon
+from aniworld_plus.models import (
     AniworldEpisode,
     BurningSeriesEpisode,
     FilmoEpisode,
@@ -27,8 +27,8 @@ from aniworld.models import (
     MoflixEpisode,
     SerienstreamEpisode,
 )
-from aniworld.models.common.extraction import resolve_stream_url
-from aniworld.models.hentaihaven import HentaiHavenEpisode
+from aniworld_plus.models.common.extraction import resolve_stream_url
+from aniworld_plus.models.hentaihaven import HentaiHavenEpisode
 
 
 @pytest.mark.parametrize(
@@ -361,7 +361,7 @@ def test_filemoon_legacy_packed_player_uses_the_shared_unpacker():
 
 
 def test_vidoza_and_megakino_raise_when_no_stream_is_found(monkeypatch):
-    from aniworld.extractors.provider import megakino, vidoza
+    from aniworld_plus.extractors.provider import megakino, vidoza
 
     page = SimpleNamespace(text="<html></html>", raise_for_status=lambda: None)
     monkeypatch.setattr(vidoza.GLOBAL_SESSION, "get", lambda *a, **k: page)
@@ -375,7 +375,7 @@ def test_vidoza_and_megakino_raise_when_no_stream_is_found(monkeypatch):
 def test_voe_shift_letters_matches_the_hand_written_rot13():
     import random
 
-    from aniworld.extractors.provider import voe
+    from aniworld_plus.extractors.provider import voe
 
     def old_shift_letters(input_str):
         result = []
@@ -423,7 +423,7 @@ def test_filmpalast_language_does_not_depend_on_title_access_order(
 
 
 def test_filmpalast_challenge_page_is_not_parsed(monkeypatch):
-    from aniworld.models.common import http
+    from aniworld_plus.models.common import http
 
     page = SimpleNamespace(
         text="Just a moment...", status_code=200, raise_for_status=lambda: None

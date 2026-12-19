@@ -4,7 +4,7 @@ import sqlite3
 
 import pytest
 
-from aniworld.web import db, settings_store
+from aniworld_plus.web import db, settings_store
 
 
 # ---------------------------------------------------------------------------
@@ -120,7 +120,7 @@ def test_an_empty_preview_is_a_400(client):
 
 
 def test_previewing_is_admin_only_like_the_rest_of_the_settings():
-    from aniworld.web.views import ADMIN_ENDPOINTS
+    from aniworld_plus.web.views import ADMIN_ENDPOINTS
 
     assert "api.preview_schedule" in ADMIN_ENDPOINTS
 
@@ -134,7 +134,7 @@ def test_a_preview_is_described_in_the_ui_language(client, monkeypatch):
 
 
 def test_the_provider_order_can_be_saved(client):
-    from aniworld.web.media import WORKING_PROVIDERS
+    from aniworld_plus.web.media import WORKING_PROVIDERS
 
     order = list(reversed(WORKING_PROVIDERS))
     assert (
@@ -276,7 +276,7 @@ def test_a_blanked_field_does_not_apply_the_others(client, tmp_path):
 def test_a_blanked_path_can_never_resolve_to_home(client, tmp_path):
     from pathlib import Path
 
-    from aniworld.web import paths
+    from aniworld_plus.web import paths
 
     path_id = db.add_custom_path("Movies", str(tmp_path))
     client.put(f"/api/custom-paths/{path_id}", json={"path": ""})
@@ -450,7 +450,7 @@ def test_the_export_holds_what_is_running(client):
 
 
 def test_the_export_covers_every_site(client):
-    from aniworld.web.media import SITE_KEYS
+    from aniworld_plus.web.media import SITE_KEYS
 
     body = client.get("/api/settings/env").get_data(as_text=True)
     for site in SITE_KEYS:
@@ -500,7 +500,7 @@ def test_the_export_reads_back_as_the_same_settings(client, tmp_path):
 
 
 def test_the_export_needs_an_admin():
-    from aniworld.web.views import ADMIN_ENDPOINTS
+    from aniworld_plus.web.views import ADMIN_ENDPOINTS
 
     assert "api.export_env" in ADMIN_ENDPOINTS
 
@@ -529,6 +529,6 @@ def test_the_path_preview_falls_back_to_the_saved_path(client):
 
 
 def test_the_path_preview_needs_an_admin():
-    from aniworld.web.views import ADMIN_ENDPOINTS
+    from aniworld_plus.web.views import ADMIN_ENDPOINTS
 
     assert "api.path_preview" in ADMIN_ENDPOINTS

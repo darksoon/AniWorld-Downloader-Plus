@@ -1,0 +1,291 @@
+import base64
+import binascii
+import codecs
+import json
+import logging
+import re
+import sys
+import time
+from urllib.parse import urlparse
+
+import niquests
+from curl_cffi import requests
+
+logger = logging.getLogger(__name__)
+
+try:
+    from ...autodeps import ChromiumDependencyError
+    from ...config import DEFAULT_USER_AGENT, GLOBAL_SESSION, PROVIDER_HEADERS_D
+    from ...playwright.captcha import is_captcha_page, solve_captcha_page
+    from ..common import ProviderUnavailable
+except ImportError:
+    from aniworld_plus.autodeps import ChromiumDependencyError
+    from aniworld_plus.config import (
+        DEFAULT_USER_AGENT,
+        GLOBAL_SESSION,
+        PROVIDER_HEADERS_D,
+    )
+    from aniworld_plus.extractors.common import ProviderUnavailable
+    from aniworld_plus.playwright.captcha import is_captcha_page, solve_captcha_page
+
+# -----------------------------
+# Precompiled regex patterns
+# -----------------------------
+REDIRECT_PATTERN = re.compile(r"""['"](\s*https?://[^'"<>\s]+/e/[^'"<>\s]+)['"]""")
+B64_PATTERN = re.compile(r"var a168c='([^']+)'")
+HLS_PATTERN = re.compile(r"'hls': '(?P<hls>[^']+)'")
+VOE_SCRIPT_PATTERN = re.compile(
+    r'<script\b[^>]*\btype\s*=\s*["\']application/json["\'][^>]*>(.*?)</script>',
+    re.IGNORECASE | re.DOTALL,
+)
+JUNK_PARTS = ["@$", "^^", "~@", "%?", "*~", "!!", "#&"]
+# Any direct playlist URL, used as a last-resort fallback.
+M3U8_URL_PATTERN = re.compile(r"https?://[^\s'\"<>]+?\.m3u8[^\s'\"<>]*")
+
+
+def _voe_get(url, headers, timeout):
+    """Fetch with Chrome's TLS fingerprint and reuse CAPTCHA session cookies."""
+    resp = requests.get(
+        url,
+        headers=headers,
+        cookies=GLOBAL_SESSION.cookies,
+        impersonate="chrome",
+        timeout=timeout,
+    )
+    GLOBAL_SESSION.cookies.update(resp.cookies.jar)
+    return resp.text, str(resp.url), resp.status_code
+
+
+# -----------------------------
+# Helper functions
+# -----------------------------
+def shift_letters(input_str):
+    """Apply ROT13 cipher to alphabetic characters."""
+    return codecs.encode(input_str, "rot13")
+
+
+def replace_junk(input_str):
+    """Replace junk patterns with underscores."""
+    for part in JUNK_PARTS:
+        input_str = input_str.replace(part, "_")
+    return input_str
+
+
+def shift_back(s, n):
+    """Shift characters back by n positions."""
+    return "".join(chr(ord(c) - n) for c in s)
+
+
+def decode_voe_string(encoded):
+    """Decode VOE encoded string to a JSON object."""
+    try:
+        step1 = shift_letters(encoded)
+        step2 = replace_junk(step1).replace("_", "")
+        step3 = base64.b64decode(step2).decode()
+        step4 = shift_back(step3, 3)
+        step5 = base64.b64decode(step4[::-1]).decode()
+        return json.loads(step5)
+    except (binascii.Error, json.JSONDecodeError, UnicodeDecodeError) as err:
+        raise ValueError(f"Failed to decode VOE string: {err}") from err
+
+
+def extract_voe_source_from_html(html):
+    """Extract VOE video source — tries all known encoding variants."""
+    # VOE serves both a JSON string and an array containing encoded strings.
+    for script_block in VOE_SCRIPT_PATTERN.findall(html):
+        try:
+            payload = json.loads(script_block)
+        except ValueError:
+            continue
+        encoded_strings = payload if isinstance(payload, list) else [payload]
+        for encoded in encoded_strings:
+            if not isinstance(encoded, str):
+                continue
+            try:
+                decoded = decode_voe_string(encoded)
+                source = decoded.get("source") if isinstance(decoded, dict) else None
+                if isinstance(source, str) and source:
+                    return source
+            except ValueError:
+                continue
+
+    # Variant 2: var a168c='<encoded>' pattern
+    try:
+        m = B64_PATTERN.search(html)
+        if m:
+            decoded = decode_voe_string(m.group(1))
+            source = decoded.get("source")
+            if source:
+                return source
+    except Exception:
+        pass
+
+    # Variant 3: plain 'hls': '<url>' in page JS
+    try:
+        m = HLS_PATTERN.search(html)
+        if m:
+            return m.group("hls")
+    except Exception:
+        pass
+
+    return None
+
+
+# -----------------------------
+# Main VOE functions
+# -----------------------------
+def get_direct_link_from_voe(embeded_voe_link, headers=None, max_retries=3, timeout=30):
+    """Get direct VOE video URL with improved retry logic."""
+    parsed_embed_url = urlparse((embeded_voe_link or "").strip())
+    if not parsed_embed_url.scheme or not parsed_embed_url.netloc:
+        raise ValueError(f"Invalid VOE URL: {embeded_voe_link!r}")
+
+    if headers is None:
+        headers = PROVIDER_HEADERS_D.get("VOE", {"User-Agent": DEFAULT_USER_AGENT})
+
+    # Enhanced headers for better compatibility
+    enhanced_headers = {
+        **headers,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.5",
+        "Accept-Encoding": "gzip, deflate",
+        "Connection": "keep-alive",
+        "Upgrade-Insecure-Requests": "1",
+    }
+
+    def fetch(url):
+        result = _voe_get(url, enhanced_headers, timeout)
+        if result[2] in (404, 410):
+            raise ProviderUnavailable(
+                f"VOE video unavailable (HTTP {result[2]}): {url}"
+            )
+        return result
+
+    def fetch_solved(url):
+        html, _final, status = fetch(url)
+        if is_captcha_page(html, status):
+            # DDoS-Guard does not accept the browser's clearance for this client,
+            # even with its cookies and User-Agent, so use the page it loaded.
+            html = solve_captcha_page(url) or ""
+        return html
+
+    for attempt in range(max_retries):
+        try:
+            # Add delay between retries
+            if attempt > 0:
+                wait_time = 2**attempt  # Exponential backoff: 2, 4, 8 seconds
+                logger.warning(
+                    f"Retry attempt {attempt + 1}/{max_retries}, waiting {wait_time}s..."
+                )
+                time.sleep(wait_time)
+
+            # Start with the static client and use the browser page if challenged.
+            html = fetch_solved(embeded_voe_link)
+
+            # Try extracting source directly from the VOE embed page first
+            source = extract_voe_source_from_html(html)
+            if source:
+                logger.info(f"VOE source extracted on attempt {attempt + 1}")
+                return source
+
+            # Fallback: follow a redirect embedded in the page. VOE rotates the
+            # embed domain, so accept an /e/ link on any host and also a plain
+            # window.location redirect.
+            redirect_match = REDIRECT_PATTERN.search(html) or re.search(
+                r"""(?:location\.href|window\.location(?:\.href)?)\s*=\s*['"]"""
+                r"""(https?://[^'"<>\s]+)['"]""",
+                html,
+            )
+            if redirect_match:
+                redirect_url = redirect_match.group(1).strip()
+                try:
+                    html2 = fetch_solved(redirect_url)
+                    source = extract_voe_source_from_html(html2)
+                    if source:
+                        return source
+                    m3u8 = M3U8_URL_PATTERN.search(html2)
+                    if m3u8:
+                        return m3u8.group(0)
+                except (ProviderUnavailable, ChromiumDependencyError):
+                    raise
+                except Exception as err:
+                    logger.debug(f"VOE redirect fetch failed: {err}")
+
+            # Last resort: a bare m3u8 URL anywhere on the original page.
+            m3u8 = M3U8_URL_PATTERN.search(html)
+            if m3u8:
+                return m3u8.group(0)
+
+            raise ValueError("No VOE video source found in page.")
+
+        except (ProviderUnavailable, ChromiumDependencyError):
+            raise
+        except (niquests.RequestException, Exception) as err:
+            if attempt == max_retries - 1:
+                raise ValueError(
+                    f"Failed to fetch VOE page after {max_retries} attempts: {err}"
+                ) from err
+            logger.warning(f"Attempt {attempt + 1} failed: {str(err)[:100]}...")
+            continue
+
+    raise ValueError("Unexpected error in get_direct_link_from_voe")
+
+
+def get_preview_image_link_from_voe(embeded_voe_link, headers=None):
+    """Get VOE preview image URL."""
+    try:
+        parsed_embed_url = urlparse((embeded_voe_link or "").strip())
+        if not parsed_embed_url.scheme or not parsed_embed_url.netloc:
+            raise ValueError(f"Invalid VOE URL: {embeded_voe_link!r}")
+
+        if headers is None:
+            headers = PROVIDER_HEADERS_D.get("VOE", {"User-Agent": DEFAULT_USER_AGENT})
+
+        resp = GLOBAL_SESSION.get(embeded_voe_link, headers=headers)
+        resp.raise_for_status()
+        html = resp.text
+
+        redirect_match = REDIRECT_PATTERN.search(html)
+        if not redirect_match:
+            raise ValueError("No redirect URL found in VOE response.")
+
+        redirect_url = redirect_match.group(1).strip()
+        image_url = f"{redirect_url.replace('/e/', '/cache/')}_storyboard_L2.jpg"
+
+        head_resp = GLOBAL_SESSION.head(
+            image_url, headers=headers, allow_redirects=True
+        )
+        head_resp.raise_for_status()
+        if "image" not in head_resp.headers.get("Content-Type", ""):
+            raise ValueError("Preview image not reachable.")
+        return image_url
+
+    except niquests.RequestException as err:
+        raise ValueError(f"Failed to fetch VOE preview image: {err}") from err
+
+
+if __name__ == "__main__":
+    # Example: https://voe.sx/e/brrfb6svahr0
+
+    # logging.basicConfig(level=logging.DEBUG)
+
+    link = input("Enter VOE Link: ").strip()
+    if not link:
+        print("Error: No link provided")
+        sys.exit(1)
+
+    try:
+        print("=" * 25)
+
+        direct_link = get_direct_link_from_voe(link)
+        print("Direct link:", direct_link)
+        print("=" * 25)
+
+        print("Preview image:", get_preview_image_link_from_voe(link))
+        print("=" * 25)
+
+        print(f'mpv "{direct_link}" --user-agent="{DEFAULT_USER_AGENT}"')
+
+        print("=" * 25)
+    except ValueError as e:
+        print("Error:", e)

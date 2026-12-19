@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from aniworld.web import db
+from aniworld_plus.web import db
 
 
 def episodes_of(queue_id):
@@ -181,7 +181,7 @@ def test_the_queue_comes_back_with_progress(client, queue_item):
 
 def test_progress_carries_the_numbers_the_queue_shows(client, queue_item):
     """The percentage and the speed under the bar come straight from here."""
-    from aniworld.models.common import common
+    from aniworld_plus.models.common import common
 
     queue_item("Naruto")
     with common._ffmpeg_progress_lock:
@@ -325,7 +325,7 @@ def test_skipping_without_a_session_is_a_404(client, queue_item):
 
 
 def test_skipping_tells_the_waiting_session_to_give_up(client, queue_item):
-    from aniworld.playwright import captcha
+    from aniworld_plus.playwright import captcha
 
     queue_id = queue_item()
     session = captcha.CaptchaSession()

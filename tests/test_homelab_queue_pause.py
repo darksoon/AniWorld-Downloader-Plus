@@ -4,7 +4,7 @@ from datetime import datetime
 
 import pytest
 
-from aniworld.web import queue_pause
+from aniworld_plus.web import queue_pause
 
 
 @pytest.fixture(autouse=True)
@@ -88,7 +88,7 @@ def test_pause_api(client):
 
 
 def test_worker_does_not_claim_while_paused(client, monkeypatch):
-    from aniworld.web import db, worker
+    from aniworld_plus.web import db, worker
 
     db.add_to_queue("X", "https://s.to/serie/x", ["e1"], "German Dub", "VOE")
     queue_pause.set_paused(True)

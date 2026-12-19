@@ -5,8 +5,8 @@ from unittest.mock import Mock
 import pytest
 from niquests.exceptions import Timeout
 
-from aniworld import AniworldEpisode, AniworldSeries, aniskip
-from aniworld.aniskip import get_all_seasons_by_query, tenrai
+from aniworld_plus import AniworldEpisode, AniworldSeries, aniskip
+from aniworld_plus.aniskip import get_all_seasons_by_query, tenrai
 
 
 def anime(mal_id, title="Example", *, kind="TV", **relations):

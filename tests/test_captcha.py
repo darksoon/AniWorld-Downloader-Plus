@@ -6,10 +6,10 @@ from unittest.mock import MagicMock, Mock, call
 import pytest
 from patchright.sync_api import Error
 
-from aniworld import autodeps, config
-from aniworld.extractors.common import ProviderUnavailable
-from aniworld.models.common.http import PlayerVerificationTimeout
-from aniworld.playwright import captcha
+from aniworld_plus import autodeps, config
+from aniworld_plus.extractors.common import ProviderUnavailable
+from aniworld_plus.models.common.http import PlayerVerificationTimeout
+from aniworld_plus.playwright import captcha
 
 SOURCE = "https://s.to/serie/example/staffel-1/episode-1"
 PLAYER = "https://rotating-provider.example/e/video"
@@ -18,7 +18,7 @@ PLAYER = "https://rotating-provider.example/e/video"
 @pytest.fixture(autouse=True)
 def _no_force_cancel(monkeypatch):
     """The queue ids used here have no row; nothing is force cancelled."""
-    from aniworld.models.common import common
+    from aniworld_plus.models.common import common
 
     monkeypatch.setattr(common, "_force_cancel_requested", lambda *a: False)
 
@@ -120,7 +120,7 @@ def test_browser_prepares_chromium_and_display_before_launch(browser, monkeypatc
 def test_player_session_profile_is_opt_in_and_local(
     browser, player_frame, monkeypatch, tmp_path, host, enabled, queue_id, profile_name
 ):
-    from aniworld.models.common import common
+    from aniworld_plus.models.common import common
 
     handle, page = browser
     monkeypatch.setattr(config, "ANIWORLD_CONFIG_DIR", tmp_path)
@@ -421,7 +421,7 @@ def test_player_challenge_does_not_repeat_continue_while_turnstile_is_pending(
 def test_player_solves_the_episode_page_modal(
     browser, player_frame, monkeypatch, queued
 ):
-    from aniworld.models.common import common
+    from aniworld_plus.models.common import common
 
     _, page = browser
     monkeypatch.setattr(captcha._local, "queue_id", 9 if queued else None)
@@ -566,7 +566,7 @@ def test_player_leaves_unrelated_submit_buttons_alone(browser, monkeypatch, manu
 def test_player_selects_the_requested_track_once_after_a_dialog_closes(
     browser, player_frame, monkeypatch, queued
 ):
-    from aniworld.models.common import common
+    from aniworld_plus.models.common import common
 
     _, page = browser
     monkeypatch.setattr(captcha._local, "queue_id", 9 if queued else None)
@@ -614,7 +614,7 @@ def test_player_selects_the_requested_track_once_after_a_dialog_closes(
 def test_sto_switches_away_from_default_player_dialog(
     browser, player_frame, monkeypatch, queued
 ):
-    from aniworld.models.common import common
+    from aniworld_plus.models.common import common
 
     _, page = browser
     monkeypatch.setattr(captcha._local, "queue_id", 9 if queued else None)
@@ -861,7 +861,7 @@ def test_manual_player_timeout_closes_browser_and_logs_account_hint(
 
 
 def test_force_cancel_closes_the_manual_player(browser, monkeypatch):
-    from aniworld.models.common import common
+    from aniworld_plus.models.common import common
 
     handle, _ = browser
     monkeypatch.setattr(captcha._local, "queue_id", 9)
@@ -1704,7 +1704,7 @@ def test_skipping_in_the_viewer_ends_the_wait_with_a_parkable_timeout(
 ):
     """The queue viewer's "Skip for now" ends the wait at once. The error reads
     like a player timeout, which is what the worker parks an episode on."""
-    from aniworld.web import worker
+    from aniworld_plus.web import worker
 
     handle, page = browser
     monkeypatch.setattr(captcha._local, "queue_id", 42)
@@ -1749,7 +1749,7 @@ def _queue_solve_setup(browser, monkeypatch):
 def test_a_timed_out_sto_modal_in_the_queue_is_parkable(browser, monkeypatch):
     """An unsolved s.to modal must park the episode, not fail it as
     "Failed to resolve provider URL"."""
-    from aniworld.web import worker
+    from aniworld_plus.web import worker
 
     handle, _page = _queue_solve_setup(browser, monkeypatch)
     monkeypatch.setenv("ANIWORLD_CAPTCHA_TIMEOUT", "1")
@@ -1776,7 +1776,7 @@ def test_sto_modal_asks_for_a_parkable_timeout(monkeypatch):
 
 
 def test_a_force_cancel_ends_the_captcha_wait(browser, monkeypatch):
-    from aniworld.models.common import common
+    from aniworld_plus.models.common import common
 
     handle, page = _queue_solve_setup(browser, monkeypatch)
     monkeypatch.setattr(common, "_force_cancel_requested", lambda *a: True)

@@ -2,8 +2,8 @@
 
 import pytest
 
-from aniworld.web import completeness, db
-from aniworld.web.media import episode_files_in_folder
+from aniworld_plus.web import completeness, db
+from aniworld_plus.web.media import episode_files_in_folder
 
 URL = "https://aniworld.to/anime/stream/naruto"
 

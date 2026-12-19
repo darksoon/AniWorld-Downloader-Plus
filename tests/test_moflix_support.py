@@ -9,13 +9,13 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from aniworld import search
-from aniworld.extractors.common import ProviderUnavailable
-from aniworld.extractors.provider import gupload, moflixclick, vidara
-from aniworld.models.common.provider_map import host_to_provider
-from aniworld.models.moflix_stream import series as moflix
-from aniworld.providers import normalize_url, resolve_provider
-from aniworld.search import fetch_moflix_movies, query_moflix
+from aniworld_plus import search
+from aniworld_plus.extractors.common import ProviderUnavailable
+from aniworld_plus.extractors.provider import gupload, moflixclick, vidara
+from aniworld_plus.models.common.provider_map import host_to_provider
+from aniworld_plus.models.moflix_stream import series as moflix
+from aniworld_plus.providers import normalize_url, resolve_provider
+from aniworld_plus.search import fetch_moflix_movies, query_moflix
 
 
 def _response(*, payload=None, text=""):
@@ -477,7 +477,7 @@ def test_vidara_rate_limit_stops_immediate_retries(monkeypatch):
 
 @pytest.mark.parametrize("provider", ["Gupload", "MoflixClick", "Vidara"])
 def test_moflix_provider_headers_avoid_encoded_playlists(provider):
-    from aniworld.config import PROVIDER_HEADERS_D
+    from aniworld_plus.config import PROVIDER_HEADERS_D
 
     if provider in {"Gupload", "MoflixClick"}:
         assert PROVIDER_HEADERS_D[provider]["Accept-Encoding"] == "identity"

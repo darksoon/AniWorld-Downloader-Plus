@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlparse
 import niquests
 import pytest
 
-from aniworld.models.mangafire_to import series
+from aniworld_plus.models.mangafire_to import series
 
 
 @pytest.fixture

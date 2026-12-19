@@ -10,7 +10,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from aniworld import autodeps, config
+from aniworld_plus import autodeps, config
 
 INVALID_BASES = [None, "", " \t ", "relative/cache", "../cache", "~/cache"]
 
@@ -97,7 +97,7 @@ def test_config_initialization_sets_mpv_and_script_directories(
     else:
         expected = home / "AppData" / "Roaming" if os.name == "nt" else home / ".config"
     spec = importlib.util.spec_from_file_location(
-        "aniworld._test_platform_config", config.__file__
+        "aniworld_plus._test_platform_config", config.__file__
     )
     loaded = importlib.util.module_from_spec(spec)
 

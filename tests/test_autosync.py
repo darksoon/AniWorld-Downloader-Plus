@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from aniworld.web import autosync, db
+from aniworld_plus.web import autosync, db
 
 
 # ---------------------------------------------------------------------------
@@ -598,7 +598,7 @@ def test_a_whole_cycle_in_new_only_mode(feed, monkeypatch, new_only, downloads):
 
 
 def test_new_only_is_off_by_default():
-    from aniworld.web.settings_store import autosync_new_only, read_settings
+    from aniworld_plus.web.settings_store import autosync_new_only, read_settings
 
     assert autosync_new_only() is False
     assert read_settings()["autosync_new_only"] is False
@@ -1111,7 +1111,7 @@ def test_by_hand_only_the_picked_episodes_are_queued(monkeypatch, downloads):
 
 
 def test_language_tags_of_other_tools_are_understood(monkeypatch):
-    from aniworld.models.common import common
+    from aniworld_plus.models.common import common
 
     monkeypatch.setattr(
         common,

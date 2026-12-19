@@ -2,7 +2,7 @@
 
 import pytest
 
-from aniworld.web import apikeys, db
+from aniworld_plus.web import apikeys, db
 
 
 def headers(raw):
@@ -109,7 +109,7 @@ def test_a_read_key_cannot_start_a_download(client, api_key):
 
 def test_search_stays_open_to_read_keys(client, api_key, monkeypatch):
     """Search is a POST only because the query goes in the body."""
-    from aniworld.web import sitesearch
+    from aniworld_plus.web import sitesearch
 
     monkeypatch.setattr(sitesearch, "search", lambda site, keyword, **kwargs: [])
     raw, _ = api_key(scope="read")
@@ -175,7 +175,7 @@ def test_an_admin_key_can_change_settings(client, api_key):
     )
     assert response.status_code == 200
 
-    from aniworld.web import settings_store
+    from aniworld_plus.web import settings_store
 
     assert settings_store.htv_enabled() is True
 

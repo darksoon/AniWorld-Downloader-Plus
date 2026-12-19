@@ -56,8 +56,8 @@ block_network(_NETWORK_GUARD)
 # These scripts are manual checks against live providers, never CI tests.
 collect_ignore_glob = ["test_providers_*.py"]
 
-from aniworld.web import app as web_app
-from aniworld.web import db
+from aniworld_plus.web import app as web_app
+from aniworld_plus.web import db
 
 # Prefixes wiped between tests. Settings live in the environment, so without
 # this a test that flips a setting would change the next one's behaviour.
@@ -105,7 +105,7 @@ def no_background_threads(monkeypatch):
     then failed. It shows up as an unrelated test failing on the queue order,
     on a different test each run, and only when the timing lines up.
     """
-    from aniworld.web import autosync, diskwatch, worker
+    from aniworld_plus.web import autosync, diskwatch, worker
 
     monkeypatch.setattr(worker, "ensure_started", lambda: None)
     monkeypatch.setattr(autosync, "ensure_started", lambda: None)
@@ -121,7 +121,7 @@ def fresh_autosync_anchor(monkeypatch):
     That moment is remembered in a module global, so without this a test that
     looks at the schedule would fix the anchor for every test after it.
     """
-    from aniworld.web import autosync
+    from aniworld_plus.web import autosync
 
     monkeypatch.setattr(autosync, "_anchored_at", None)
 
@@ -133,7 +133,7 @@ def cli_terminal(monkeypatch):
     pytest's stdin is never a TTY, and entry refuses interactive search and
     menus without one. Tests of that refusal patch is_interactive back.
     """
-    from aniworld import console_messages, entry, logger
+    from aniworld_plus import console_messages, entry, logger
 
     monkeypatch.setattr(entry, "is_interactive", lambda: True)
     console_messages.set_verbosity()
@@ -152,7 +152,7 @@ def downloads(clean_env):
 @pytest.fixture(autouse=True)
 def fresh_source_store(monkeypatch, tmp_path):
     """Remembered episode sources live in this test's folder, never in ~/.aniworld."""
-    from aniworld.models.common import numbering
+    from aniworld_plus.models.common import numbering
 
     monkeypatch.setattr(
         numbering, "_sources", numbering._SourceStore(tmp_path / "episode-sources.db")
@@ -245,7 +245,7 @@ def episode_file(downloads):
 @pytest.fixture
 def api_key():
     """Mint a working API key and return (raw key, id)."""
-    from aniworld.web import apikeys
+    from aniworld_plus.web import apikeys
 
     def factory(scope="write", name="test key", expires_days=None):
         raw = apikeys.generate()
@@ -266,7 +266,7 @@ def _empty_catalogue(request, monkeypatch):
     """The aniworld.to catalogue stays empty unless a test brings its own."""
     if request.module.__name__.endswith("test_catalog"):
         return
-    from aniworld.web import catalog
+    from aniworld_plus.web import catalog
 
     monkeypatch.setattr(catalog, "entries", list)
 
@@ -274,7 +274,7 @@ def _empty_catalogue(request, monkeypatch):
 @pytest.fixture(autouse=True)
 def _no_retry_pause(monkeypatch):
     """Failed episodes get a second try after a pause; tests do not wait for it."""
-    from aniworld.web import worker
+    from aniworld_plus.web import worker
 
     monkeypatch.setattr(worker, "_RETRY_PAUSE", 0)
 

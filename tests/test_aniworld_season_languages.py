@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from aniworld.models import AniworldSeason
-from aniworld.web.views import api_media
+from aniworld_plus.models import AniworldSeason
+from aniworld_plus.web.views import api_media
 
 BASE = "https://aniworld.to/anime/stream/example"
 

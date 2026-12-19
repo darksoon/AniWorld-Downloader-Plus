@@ -16,8 +16,8 @@ code, is kept in [`LICENSES/MIT-AniWorld-Downloader.txt`](LICENSES/MIT-AniWorld-
 ## MediaForge
 
 Parts of the web UI design (theme tokens, app shell, shared components and a
-few small helpers under `src/aniworld/web/static/mf/`, and the error
-explanations in `src/aniworld/web/error_explain.py`) are based on MediaForge,
+few small helpers under `src/aniworld_plus/web/static/mf/`, and the error
+explanations in `src/aniworld_plus/web/error_explain.py`) are based on MediaForge,
 <https://github.com/PD-Codes/MediaForge>, Copyright (c) PD-Codes Team, licensed
 under the GNU General Public License v3.0 or later. Files taken from it say so
 in their header. The separately licensed captcha solver of MediaForge is not

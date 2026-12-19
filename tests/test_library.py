@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from aniworld.web import db, library
+from aniworld_plus.web import db, library
 
 
 # ---------------------------------------------------------------------------

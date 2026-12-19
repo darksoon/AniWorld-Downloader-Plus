@@ -1,6 +1,6 @@
 import json
 
-from aniworld.models import (
+from aniworld_plus.models import (
     AniworldEpisode,
     AniworldSeason,
     AniworldSeries,

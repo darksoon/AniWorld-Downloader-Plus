@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from aniworld.web import diskwatch
+from aniworld_plus.web import diskwatch
 
 
 @pytest.fixture
@@ -64,7 +64,7 @@ def test_a_hanging_disk_marks_storage_unavailable(background, monkeypatch):
 
 
 def test_health_reports_a_stuck_disk_without_waiting(client, background, monkeypatch):
-    from aniworld.web import worker
+    from aniworld_plus.web import worker
 
     monkeypatch.setattr(worker, "is_alive", lambda: True)
     monkeypatch.setattr(diskwatch, "_latest", diskwatch._stuck(_result(50)))
@@ -76,7 +76,7 @@ def test_health_reports_a_stuck_disk_without_waiting(client, background, monkeyp
 def test_storage_waits_for_a_measurement_of_a_new_path(
     client, background, monkeypatch, tmp_path
 ):
-    from aniworld.web import paths
+    from aniworld_plus.web import paths
 
     woken = []
     monkeypatch.setattr(diskwatch, "refresh_soon", lambda: woken.append(1))
@@ -87,8 +87,8 @@ def test_storage_waits_for_a_measurement_of_a_new_path(
 
 
 def test_public_health_names_no_titles_or_urls(client, queue_item, monkeypatch):
-    from aniworld.playwright import captcha
-    from aniworld.web import db, queue_pause
+    from aniworld_plus.playwright import captcha
+    from aniworld_plus.web import db, queue_pause
 
     monkeypatch.setattr(
         captcha,

@@ -19,7 +19,7 @@ services:
     #   - ./.env
 
     # Uncomment "environment:" and only the settings you want to override.
-    # See src/aniworld/.env.example for setting descriptions.
+    # See src/aniworld_plus/.env.example for setting descriptions.
     # environment:
     #   # Web UI
     #   ANIWORLD_UI_LANGUAGE: "en"  # en | de

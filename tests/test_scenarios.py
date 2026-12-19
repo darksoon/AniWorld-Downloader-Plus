@@ -9,7 +9,7 @@ import sqlite3
 
 import pytest
 
-from aniworld.web import db, library, media, paths, settings_store, worker
+from aniworld_plus.web import db, library, media, paths, settings_store, worker
 
 
 @pytest.fixture
@@ -178,7 +178,7 @@ def test_changing_the_format_does_not_disturb_finished_downloads(client, episode
 
 def test_a_queued_item_uses_the_provider_it_was_queued_with(client):
     """Changing the fallback order later must not rewrite queued items."""
-    from aniworld.web.media import WORKING_PROVIDERS
+    from aniworld_plus.web.media import WORKING_PROVIDERS
 
     queue_id = client.post(
         "/api/download", json={"episodes": ["ep1"], "provider": "Vidoza"}
@@ -547,7 +547,7 @@ def test_the_toggles_on_the_settings_page_match_the_api(client):
 
 
 def test_every_site_has_a_checkbox_on_the_settings_page(client):
-    from aniworld.web.media import SITE_KEYS
+    from aniworld_plus.web.media import SITE_KEYS
 
     body = client.get("/settings").get_data(as_text=True)
     for site in SITE_KEYS:
@@ -567,7 +567,7 @@ def test_the_settings_page_is_split_into_sections(client):
 
 
 def test_the_users_section_only_exists_with_accounts(client, auth_client):
-    from aniworld.web import db
+    from aniworld_plus.web import db
 
     # the users card lives in the Advanced tab
     assert 'id="userTableBody"' not in client.get("/settings").get_data(as_text=True)
@@ -584,7 +584,7 @@ def test_every_site_says_what_it_is(client):
     import re
 
     body = client.get("/settings").get_data(as_text=True)
-    from aniworld.web.media import SITE_KEYS
+    from aniworld_plus.web.media import SITE_KEYS
 
     for site in SITE_KEYS:
         assert f'data-i18n="settings.enable_{site}_hint"' in body, site

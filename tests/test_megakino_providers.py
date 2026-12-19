@@ -2,9 +2,9 @@
 
 import pytest
 
-from aniworld.config import Audio, Subtitles
-from aniworld.extractors import provider_functions
-from aniworld.models.megakino import MegaKinoEpisode
+from aniworld_plus.config import Audio, Subtitles
+from aniworld_plus.extractors import provider_functions
+from aniworld_plus.models.megakino import MegaKinoEpisode
 
 
 @pytest.fixture(params=["movie", "series"])
@@ -87,7 +87,7 @@ def test_pages_ignore_hosters_without_a_registered_extractor(
 
 
 def test_gxplayer_stream_url_uses_m3u8_extension(monkeypatch):
-    from aniworld.extractors.provider import megakino
+    from aniworld_plus.extractors.provider import megakino
 
     monkeypatch.setattr(
         megakino,

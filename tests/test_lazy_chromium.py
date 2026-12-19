@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, Mock
 
 import pytest
 
-from aniworld import autodeps, entry
+from aniworld_plus import autodeps, entry
 
 
 @pytest.mark.parametrize("path", ["/app/Downloads", "Videos", ""])
@@ -32,7 +32,7 @@ def test_http_only_actions_do_not_prepare_browser(monkeypatch, path, action):
 
 
 def test_web_startup_does_not_prepare_browser(monkeypatch):
-    from aniworld import web
+    from aniworld_plus import web
 
     ensure = Mock(side_effect=AssertionError("unexpected browser setup"))
     monkeypatch.setattr(autodeps, "ensure_patchright_chromium", ensure)
@@ -149,7 +149,7 @@ def test_default_cache_is_selected_before_browser_probe(
 def test_failed_browser_install_keeps_missing_browser_error(
     browser_install, monkeypatch
 ):
-    from aniworld.playwright import captcha
+    from aniworld_plus.playwright import captcha
 
     browser_install.install.side_effect = subprocess.CalledProcessError(1, "install")
     monkeypatch.setattr(autodeps, "_ensure_xvfb", Mock())

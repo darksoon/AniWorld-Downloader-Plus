@@ -134,7 +134,7 @@ in `~/.aniworld` keep working. Coming from Plus 5.11 or older: run
 
 AniWorld and SerienStream are the main focus of the project.
 
-See the supported sites documentation (see `src/aniworld/.env.example`) for accepted URLs, search capabilities and site switches. These are implemented integrations; availability depends on the source, title, hoster and connection.
+See the supported sites documentation (see `src/aniworld_plus/.env.example`) for accepted URLs, search capabilities and site switches. These are implemented integrations; availability depends on the source, title, hoster and connection.
 
 | Site | Content | Interfaces | Web UI default |
 | --- | --- | --- | --- |
@@ -152,7 +152,7 @@ See the supported sites documentation (see `src/aniworld/.env.example`) for acce
 | Kinox | Movies and series | CLI, Python, Web UI | Disabled |
 | BurningSeries | Series | CLI, Python, Web UI | Disabled |
 
-"Disabled by default" refers to Web UI visibility; direct CLI URLs remain accepted. Hanime (`hanime.tv`), HentaiTV (`hentai.tv`) and HentaiHaven (`hentaihaven.xxx`) have optional Web UI tabs, enabled with `ANIWORLD_ENABLE_HTV=1`, `ANIWORLD_ENABLE_HENTAITV=1` and `ANIWORLD_ENABLE_HENTAIHAVEN=1`. AnimeIDHentai (`animeidhentai.com`) supports direct CLI URLs and Python use. See adult-site usage (see `src/aniworld/.env.example`) for examples.
+"Disabled by default" refers to Web UI visibility; direct CLI URLs remain accepted. Hanime (`hanime.tv`), HentaiTV (`hentai.tv`) and HentaiHaven (`hentaihaven.xxx`) have optional Web UI tabs, enabled with `ANIWORLD_ENABLE_HTV=1`, `ANIWORLD_ENABLE_HENTAITV=1` and `ANIWORLD_ENABLE_HENTAIHAVEN=1`. AnimeIDHentai (`animeidhentai.com`) supports direct CLI URLs and Python use. See adult-site usage (see `src/aniworld_plus/.env.example`) for examples.
 
 ### Stream Hosters
 
@@ -171,7 +171,7 @@ Sites list the titles; stream hosters provide the video links. The table describ
 | Vidmoly | Implemented | Implemented |
 | Vidoza | Implemented | Implemented |
 
-If a hoster fails, the downloader can try others in your configured fallback order, provided the title offers them in the selected language. It does not automatically switch languages. Use the live provider checks (see `src/aniworld/.env.example`) to test current source and hoster links. Those scripts resolve URLs; a complete download and playback or decoding check are needed to verify the resulting file.
+If a hoster fails, the downloader can try others in your configured fallback order, provided the title offers them in the selected language. It does not automatically switch languages. Use the live provider checks (see `src/aniworld_plus/.env.example`) to test current source and hoster links. Those scripts resolve URLs; a complete download and playback or decoding check are needed to verify the resulting file.
 
 
 ## CLI Usage
@@ -261,7 +261,7 @@ The Compose file includes configuration examples. Set persistent options in its 
 
 ## Configuration and Integrations
 
-Configuration lives in `~/.aniworld/.env` by default. Set `ANIWORLD_INSTALL_FOLDER` to change the app data directory. See [`src/aniworld/.env.example`](https://github.com/darksoon/AniWorld-Downloader-Plus/blob/main/src/aniworld/.env.example) for available settings and defaults.
+Configuration lives in `~/.aniworld/.env` by default. Set `ANIWORLD_INSTALL_FOLDER` to change the app data directory. See [`src/aniworld_plus/.env.example`](https://github.com/darksoon/AniWorld-Downloader-Plus/blob/main/src/aniworld_plus/.env.example) for available settings and defaults.
 
 Many settings can be changed in the Web UI. Those marked *resets after restart* must also be set in your `.env` or deployment environment to persist. Saved themes, database records, and Discord bot settings are stored separately and survive restarts when the app data is retained.
 
@@ -285,7 +285,7 @@ Keys have read, read-and-download, or full-access permissions. They cannot manag
 
 **Appearance:** use **Settings → Appearance** for custom CSS and background shaders. The [`themes/`](https://github.com/darksoon/AniWorld-Downloader-Plus/tree/main/themes) directory contains a light theme and a documented CSS template. For community themes and installation instructions, see [aniworld-themes](https://github.com/SiroxCW/aniworld-themes) by SiroxCW. To recover from a theme that hides controls, open `/settings?nocss=1`.
 
-**Python:** all public site models are available from `aniworldplus` or `aniworld.models`. Search and genre functions share `aniworld.search`; see Genre Search (see `src/aniworld/.env.example`) for supported filters and site limits. The [`examples/`](https://github.com/darksoon/AniWorld-Downloader-Plus/tree/main/examples) directory demonstrates models, metadata, downloads, and genre queries.
+**Python:** all public site models are available from `aniworldplus` or `aniworld.models`. Search and genre functions share `aniworld.search`; see Genre Search (see `src/aniworld_plus/.env.example`) for supported filters and site limits. The [`examples/`](https://github.com/darksoon/AniWorld-Downloader-Plus/tree/main/examples) directory demonstrates models, metadata, downloads, and genre queries.
 
 
 ## Contributing

@@ -2,7 +2,7 @@
 
 import pytest
 
-from aniworld.web import catalog, completeness, db
+from aniworld_plus.web import catalog, completeness, db
 
 PAGE = """
 <ul>

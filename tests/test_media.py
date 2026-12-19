@@ -6,9 +6,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from aniworld import extractors
-from aniworld.models.mangafire_to import series as mangafire
-from aniworld.web import db, media
+from aniworld_plus import extractors
+from aniworld_plus.models.mangafire_to import series as mangafire
+from aniworld_plus.web import db, media
 
 
 # ---------------------------------------------------------------------------

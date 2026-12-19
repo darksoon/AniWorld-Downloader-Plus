@@ -64,7 +64,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 
 # Prepare the optional browser extension in the image, outside the user's config volume.
 RUN ANIWORLD_INSTALL_FOLDER=/tmp/aniworld-ublock-setup aniworldplus --setup-ublock && \
-    package_dir="$(python -c 'from sysconfig import get_path; print(get_path("purelib"))')/aniworld" && \
+    package_dir="$(python -c 'from sysconfig import get_path; print(get_path("purelib"))')/aniworld_plus" && \
     mv /tmp/aniworld-ublock-setup/ublock-lite "$package_dir/ublock-lite" && \
     chmod -R a+rX "$package_dir/ublock-lite" && \
     rm -rf /tmp/aniworld-ublock-setup
@@ -141,7 +141,7 @@ ENV PATH="/opt/venv/bin:$PATH" \
     NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
 
 # Chromium writes generated rules into the unpacked extension directory.
-RUN package_dir="$(python -c 'from sysconfig import get_path; print(get_path("purelib"))')/aniworld" && \
+RUN package_dir="$(python -c 'from sysconfig import get_path; print(get_path("purelib"))')/aniworld_plus" && \
     chown -R aniworld:aniworld /app/Downloads /home/aniworld/.aniworld "$package_dir/ublock-lite"
 
 USER aniworld

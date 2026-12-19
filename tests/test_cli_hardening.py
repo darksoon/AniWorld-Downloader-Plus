@@ -12,9 +12,9 @@ from typing import ClassVar
 import pytest
 from dotenv import dotenv_values
 
-from aniworld import arguments
-from aniworld.cli import client as client_module
-from aniworld.cli.client import (
+from aniworld_plus import arguments
+from aniworld_plus.cli import client as client_module
+from aniworld_plus.cli.client import (
     ApiError,
     Client,
     InvalidServer,
@@ -22,8 +22,8 @@ from aniworld.cli.client import (
     parse_server,
     resolve_connection,
 )
-from aniworld.env import ENV_TEMPLATE_PATH
-from aniworld.secrets_policy import is_secret
+from aniworld_plus.env import ENV_TEMPLATE_PATH
+from aniworld_plus.secrets_policy import is_secret
 
 SECRET_WORDS = ("TOKEN", "SECRET", "PASS", "KEY")
 
@@ -50,7 +50,7 @@ def test_every_secret_template_key_is_masked_in_the_debug_dump(monkeypatch, caps
 
 
 def test_is_secret_is_shared_with_config_command():
-    from aniworld.cli.commands import config
+    from aniworld_plus.cli.commands import config
 
     assert config.is_secret is is_secret
     assert is_secret("anIWorld_api_key")
@@ -234,7 +234,7 @@ def test_server_credentials_become_basic_auth_and_are_never_shown():
 
 
 def test_bad_server_flag_is_exit_2_with_one_line(capsys):
-    from aniworld.cli import commands
+    from aniworld_plus.cli import commands
 
     code = commands.run(["--server", "http://user:pw@host:abc", "queue", "status"])
     err = capsys.readouterr().err
@@ -244,8 +244,8 @@ def test_bad_server_flag_is_exit_2_with_one_line(capsys):
 
 
 def test_unexpected_errors_are_one_line(monkeypatch, capsys):
-    from aniworld.cli import commands
-    from aniworld.cli.commands import queue
+    from aniworld_plus.cli import commands
+    from aniworld_plus.cli.commands import queue
 
     def boom(ctx):
         raise RuntimeError("kaputt\nsecond line")
@@ -262,7 +262,7 @@ def test_unexpected_errors_are_one_line(monkeypatch, capsys):
 
 
 def test_server_and_key_precedence(monkeypatch, tmp_path):
-    from aniworld import env
+    from aniworld_plus import env
 
     env_file = tmp_path / ".env"
     env_file.write_text(
@@ -310,7 +310,7 @@ LINE_BREAKS = [
 
 @pytest.mark.parametrize("char", LINE_BREAKS)
 def test_persist_refuses_values_that_could_add_a_line(tmp_path, char):
-    from aniworld.env import EnvValueError, persist_env_values
+    from aniworld_plus.env import EnvValueError, persist_env_values
 
     env_file = tmp_path / ".env"
     env_file.write_text("ANIWORLD_LANGUAGE=German Dub\n")
@@ -321,14 +321,14 @@ def test_persist_refuses_values_that_could_add_a_line(tmp_path, char):
 
 @pytest.mark.parametrize("key", ["BAD KEY", "Ä_KEY", "1KEY", "KEY=1", ""])
 def test_persist_refuses_bad_keys(tmp_path, key):
-    from aniworld.env import EnvValueError, persist_env_values
+    from aniworld_plus.env import EnvValueError, persist_env_values
 
     with pytest.raises(EnvValueError):
         persist_env_values(tmp_path / ".env", {key: "1"})
 
 
 def test_rewrite_keeps_a_value_with_a_unicode_separator_on_its_line(tmp_path):
-    from aniworld.env import persist_env_values
+    from aniworld_plus.env import persist_env_values
 
     env_file = tmp_path / ".env"
     env_file.write_bytes("ANIWORLD_A='one ANIWORLD_EVIL=1'\r\nANIWORLD_B=2\n".encode())
@@ -339,7 +339,7 @@ def test_rewrite_keeps_a_value_with_a_unicode_separator_on_its_line(tmp_path):
 
 
 def test_merge_does_not_split_on_unicode_separators(tmp_path):
-    from aniworld.env import _merged_env_text
+    from aniworld_plus.env import _merged_env_text
 
     merged = _merged_env_text(
         "ANIWORLD_A=\nANIWORLD_B=\n", "ANIWORLD_A=x ANIWORLD_B=evil\n"
@@ -350,7 +350,7 @@ def test_merge_does_not_split_on_unicode_separators(tmp_path):
 
 @pytest.mark.parametrize("char", [" ", "\x85", "\x00", "\n"])
 def test_config_set_refuses_line_breaks(char, capsys):
-    from aniworld.cli import commands
+    from aniworld_plus.cli import commands
 
     code = commands.run(["config", "set", "language", f"German Dub{char}X=1"])
     assert code == 2
@@ -359,7 +359,7 @@ def test_config_set_refuses_line_breaks(char, capsys):
 
 @pytest.mark.parametrize("char", [" ", "\x1e"])
 def test_settings_api_refuses_line_breaks(char):
-    from aniworld.web.settings_store import SettingsError, update_settings
+    from aniworld_plus.web.settings_store import SettingsError, update_settings
 
     with pytest.raises(SettingsError):
         update_settings({"download_path": f"/tmp/x{char}ANIWORLD_EVIL=1"})
@@ -367,7 +367,7 @@ def test_settings_api_refuses_line_breaks(char):
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
 def test_unchanged_env_is_still_made_private(tmp_path):
-    from aniworld.env import persist_env_values
+    from aniworld_plus.env import persist_env_values
 
     env_file = tmp_path / ".env"
     env_file.write_text("ANIWORLD_LANGUAGE=x\n")
@@ -378,7 +378,7 @@ def test_unchanged_env_is_still_made_private(tmp_path):
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
 def test_new_database_is_private(tmp_path, monkeypatch):
-    from aniworld.web import db
+    from aniworld_plus.web import db
 
     path = tmp_path / "new.db"
     monkeypatch.setattr(db, "DB_PATH", path)
@@ -392,7 +392,7 @@ def test_new_database_is_private(tmp_path, monkeypatch):
 def _output(**kwargs):
     import io
 
-    from aniworld.cli.ui import Output
+    from aniworld_plus.cli.ui import Output
 
     kwargs.setdefault("file", io.StringIO())
     kwargs.setdefault("err_file", io.StringIO())
@@ -401,7 +401,7 @@ def _output(**kwargs):
 
 
 def test_clean_strips_control_characters_but_keeps_tab_and_newline():
-    from aniworld.cli.ui import clean
+    from aniworld_plus.cli.ui import clean
 
     assert clean("a\x1b]0;pwned\x07b\x9bc\rd\x7fe\tf\ng") == "a]0;pwnedbcde\tf\ng"
 
@@ -431,9 +431,9 @@ def test_explicit_plain_is_ascii_only():
 def test_non_utf8_stream_gets_the_ascii_mask(tmp_path, monkeypatch):
     import io
 
-    from aniworld.cli import commands
-    from aniworld.cli.commands import config as cfg
-    from aniworld.cli.ui import Output
+    from aniworld_plus.cli import commands
+    from aniworld_plus.cli.commands import config as cfg
+    from aniworld_plus.cli.ui import Output
 
     env = tmp_path / ".env"
     env.write_text("ANIWORLD_WEB_ADMIN_PASS=hunter2\n")
@@ -450,8 +450,8 @@ def test_non_utf8_stream_gets_the_ascii_mask(tmp_path, monkeypatch):
 def test_config_get_secret_on_a_terminal_shows_the_mask(tmp_path, monkeypatch):
     import io
 
-    from aniworld.cli import commands
-    from aniworld.cli.commands import config as cfg
+    from aniworld_plus.cli import commands
+    from aniworld_plus.cli.commands import config as cfg
 
     class Tty(io.StringIO):
         def isatty(self):
@@ -469,7 +469,7 @@ def test_config_get_secret_on_a_terminal_shows_the_mask(tmp_path, monkeypatch):
 # Polling, paging, narrow terminals
 # ---------------------------------------------------------------------------
 def _run(argv, transport, *, width=120, json_mode=False):
-    from aniworld.cli import commands
+    from aniworld_plus.cli import commands
 
     out = _output(width=width, json_mode=json_mode, force_terminal=False)
     code = commands.run(
@@ -481,7 +481,7 @@ def _run(argv, transport, *, width=120, json_mode=False):
 
 
 def test_poller_retries_then_gives_up():
-    from aniworld.cli.commands import Poller
+    from aniworld_plus.cli.commands import Poller
 
     out = _output()
     sleeps = []
@@ -596,7 +596,7 @@ def test_narrow_terminal_keeps_id_and_title(width):
     [("v5.8.4", 0), ("v99.0.0", 1), (OSError("offline"), 3)],
 )
 def test_both_update_checks_share_their_exit_codes(monkeypatch, capsys, latest, code):
-    from aniworld import appinfo, entry
+    from aniworld_plus import appinfo, entry
 
     def fetch(timeout=5):
         if isinstance(latest, Exception):
@@ -636,7 +636,7 @@ def test_autosync_exit_code_is_the_same_with_json(path, argv, payload):
 
 
 def test_declined_confirmation_is_exit_2_and_json(monkeypatch):
-    from aniworld.cli.commands import Context
+    from aniworld_plus.cli.commands import Context
 
     monkeypatch.setattr(Context, "confirm", lambda self, question: False)
 
@@ -775,7 +775,7 @@ def test_queue_add_takes_language_and_provider_from_the_env(monkeypatch):
 
 
 def test_queue_add_help_names_the_defaults(capsys):
-    from aniworld.cli import commands
+    from aniworld_plus.cli import commands
 
     assert commands.run(["queue", "add", "--help"]) == 0
     text = " ".join(capsys.readouterr().out.split())
@@ -790,7 +790,7 @@ def test_config_set_force_refuses_odd_keys(key):
 
 @pytest.mark.parametrize("value", ["0", "-3", "x"])
 def test_search_limit_must_be_positive(value, capsys):
-    from aniworld.cli import commands
+    from aniworld_plus.cli import commands
 
     assert commands.run(["search", "x", "--limit", value]) == 2
 
@@ -819,9 +819,9 @@ def test_completion_json():
 def test_broken_pipe_is_a_quiet_exit_0(tmp_path, monkeypatch):
     import io
 
-    from aniworld.cli import commands
-    from aniworld.cli.commands import config as cfg
-    from aniworld.cli.ui import Output
+    from aniworld_plus.cli import commands
+    from aniworld_plus.cli.commands import config as cfg
+    from aniworld_plus.cli.ui import Output
 
     class Closed(io.StringIO):
         def write(self, text):
@@ -845,7 +845,7 @@ def test_https_against_plain_http_says_so(make_server):
 
 
 def test_single_failed_url_is_only_in_the_summary(capsys):
-    from aniworld.models.common.batch import run_batch
+    from aniworld_plus.models.common.batch import run_batch
 
     def run(url):
         raise ValueError("Unsupported URL: notaurl")

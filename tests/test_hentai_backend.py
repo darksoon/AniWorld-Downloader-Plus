@@ -8,18 +8,18 @@ from types import SimpleNamespace
 
 import pytest
 
-from aniworld import entry, search
-from aniworld.config import Audio, Subtitles
-from aniworld.models import (
+from aniworld_plus import entry, search
+from aniworld_plus.config import Audio, Subtitles
+from aniworld_plus.models import (
     AnimeIDHentaiEpisode,
     HentaiHavenEpisode,
     HentaiHavenSeries,
     HentaiTVEpisode,
 )
-from aniworld.models.hentai_tv import episode as episode_module
-from aniworld.models.hentai_tv import http
-from aniworld.models.hentai_tv.page import page_objects
-from aniworld.providers import resolve_provider
+from aniworld_plus.models.hentai_tv import episode as episode_module
+from aniworld_plus.models.hentai_tv import http
+from aniworld_plus.models.hentai_tv.page import page_objects
+from aniworld_plus.providers import resolve_provider
 
 HENTAI = "https://hentai.tv/hentai/example-episode-2"
 ANIMEID = "https://animeidhentai.com/641/example-episode-2-sub-eng"
@@ -193,7 +193,7 @@ def test_haven_missing_or_invalid_media(monkeypatch, data):
 
 
 def test_haven_asks_the_stream_api_when_the_page_has_no_source(monkeypatch):
-    from aniworld.models.hentaihaven import episode as haven_module
+    from aniworld_plus.models.hentaihaven import episode as haven_module
 
     data = {
         "videoId": 42,
@@ -226,7 +226,7 @@ def test_haven_asks_the_stream_api_when_the_page_has_no_source(monkeypatch):
 
 
 def test_haven_stream_url_is_requested_once_until_refreshed(monkeypatch):
-    from aniworld.models.hentaihaven import episode as haven_module
+    from aniworld_plus.models.hentaihaven import episode as haven_module
 
     data = {"videoId": 42, "slug": "Example-2", "indexableSource": "$undefined"}
     monkeypatch.setattr(
@@ -249,8 +249,8 @@ def test_haven_stream_url_is_requested_once_until_refreshed(monkeypatch):
 
 
 def test_haven_watch_retry_fetches_a_fresh_stream(monkeypatch, tmp_path):
-    from aniworld.models.common import common
-    from aniworld.models.hentaihaven import episode as haven_module
+    from aniworld_plus.models.common import common
+    from aniworld_plus.models.hentaihaven import episode as haven_module
 
     data = {"videoId": 42, "slug": "Example-2", "indexableSource": "$undefined"}
     monkeypatch.setattr(
@@ -280,7 +280,7 @@ def test_haven_watch_retry_fetches_a_fresh_stream(monkeypatch, tmp_path):
 
 
 def test_haven_series_excludes_recommendations_and_sorts(monkeypatch):
-    from aniworld.models.hentaihaven import series as module
+    from aniworld_plus.models.hentaihaven import series as module
 
     url = "https://hentaihaven.xxx/watch/example/"
     html = "".join(
@@ -433,8 +433,8 @@ def test_haven_download_uses_shared_hls_pipeline_and_skips_existing(
 ):
     import ffmpeg
 
-    from aniworld.models.common import common
-    from aniworld.models.hentaihaven import episode as haven_module
+    from aniworld_plus.models.common import common
+    from aniworld_plus.models.hentaihaven import episode as haven_module
 
     if resolution:
         monkeypatch.setenv(
@@ -533,7 +533,7 @@ def test_haven_download_retries_failed_subtitles(
 ):
     import ffmpeg
 
-    from aniworld.models.hentaihaven import episode as haven_module
+    from aniworld_plus.models.hentaihaven import episode as haven_module
 
     data = {"videoId": 42, "indexableSource": "https://media.example/m"}
     monkeypatch.setattr(
@@ -597,7 +597,7 @@ def test_haven_download_retries_failed_subtitles(
 def test_haven_existing_english_subtitles_are_preserved(
     monkeypatch, tmp_path, language
 ):
-    from aniworld.models.hentaihaven import episode as haven_module
+    from aniworld_plus.models.hentaihaven import episode as haven_module
 
     episode = HentaiHavenEpisode(HAVEN, selected_path=tmp_path)
     monkeypatch.setattr(haven_module, "episode_download", lambda self: None)
@@ -622,7 +622,7 @@ def test_haven_existing_english_subtitles_are_preserved(
 
 @pytest.mark.parametrize("extension", ["mkv", "mp4"])
 def test_haven_without_subtitle_track_downloads_as_is(monkeypatch, tmp_path, extension):
-    from aniworld.models.hentaihaven import episode as haven_module
+    from aniworld_plus.models.hentaihaven import episode as haven_module
 
     monkeypatch.setattr(HentaiHavenEpisode, "stream_url", "https://media.example/m")
     path = tmp_path / f"video.{extension}"
@@ -647,7 +647,7 @@ def test_haven_without_subtitle_track_downloads_as_is(monkeypatch, tmp_path, ext
 
 def test_manual_hls_fetch_leaves_fmp4_playlists_alone(monkeypatch, tmp_path):
     """Concatenating fMP4 segments without their init segment is unplayable."""
-    from aniworld.models.common import common
+    from aniworld_plus.models.common import common
 
     playlist = '#EXTM3U\n#EXT-X-MAP:URI="i.mp4"\n#EXTINF:2,\nhb1.jpg\n#EXT-X-ENDLIST\n'
 
@@ -664,7 +664,7 @@ def test_manual_hls_fetch_leaves_fmp4_playlists_alone(monkeypatch, tmp_path):
 
 def test_manual_hls_fetch_follows_highest_bandwidth_variant(monkeypatch, tmp_path):
     """A master listing the best variant first must not fall back to the worst."""
-    from aniworld.models.common import common
+    from aniworld_plus.models.common import common
 
     master = (
         "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=5000000\nhigh.m3u8\n"
@@ -690,7 +690,7 @@ def test_manual_hls_fetch_follows_highest_bandwidth_variant(monkeypatch, tmp_pat
 def test_manual_hls_remuxes_highest_variant_with_requested_audio(monkeypatch, tmp_path):
     import ffmpeg
 
-    from aniworld.models.common import common, hls
+    from aniworld_plus.models.common import common, hls
 
     master = (
         '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="sound",LANGUAGE="de",DEFAULT=YES,URI="de.m3u8"\n'
@@ -741,8 +741,8 @@ def test_manual_hls_remuxes_highest_variant_with_requested_audio(monkeypatch, tm
 @pytest.fixture
 def force_cancel(monkeypatch):
     """Run the test as web queue item 7, which has been force-cancelled."""
-    from aniworld.playwright import captcha
-    from aniworld.web import db as web_db
+    from aniworld_plus.playwright import captcha
+    from aniworld_plus.web import db as web_db
 
     monkeypatch.setattr(captcha._local, "queue_id", 7, raising=False)
     monkeypatch.setattr(web_db, "is_queue_force_cancelled", lambda qid: qid == 7)
@@ -752,7 +752,7 @@ def force_cancel(monkeypatch):
 def test_direct_http_download_honours_force_cancel(
     monkeypatch, tmp_path, request, queued
 ):
-    from aniworld.models.common import common
+    from aniworld_plus.models.common import common
 
     if queued:
         request.getfixturevalue("force_cancel")
@@ -784,7 +784,7 @@ def test_direct_http_download_honours_force_cancel(
 def test_parallel_hls_download_stops_on_force_cancel(
     monkeypatch, tmp_path, force_cancel
 ):
-    from aniworld.models.common import common, hls
+    from aniworld_plus.models.common import common, hls
 
     playlist = "#EXTM3U\n" + "#EXTINF:2,\ns.ts\n" * 3 + "#EXT-X-ENDLIST\n"
     monkeypatch.setattr(hls, "_fetch_text", lambda url, headers: playlist)
@@ -795,9 +795,9 @@ def test_parallel_hls_download_stops_on_force_cancel(
 
 
 def test_parallel_hls_force_cancel_skips_waiting_segments(monkeypatch, tmp_path):
-    from aniworld.models.common import common, hls
-    from aniworld.playwright import captcha
-    from aniworld.web import db
+    from aniworld_plus.models.common import common, hls
+    from aniworld_plus.playwright import captcha
+    from aniworld_plus.web import db
 
     cancelled = threading.Event()
     both_started = threading.Barrier(2, action=cancelled.set, timeout=5)
@@ -831,7 +831,7 @@ def test_parallel_hls_force_cancel_skips_waiting_segments(monkeypatch, tmp_path)
 
 
 def test_manual_hls_download_stops_on_force_cancel(monkeypatch, tmp_path, force_cancel):
-    from aniworld.models.common import common
+    from aniworld_plus.models.common import common
 
     playlist = "#EXTM3U\n" + "#EXTINF:2,\nhb.jpg\n" * 3 + "#EXT-X-ENDLIST\n"
     fetched = []

@@ -3,8 +3,8 @@ from types import SimpleNamespace
 import niquests
 import pytest
 
-from aniworld import search
-from aniworld.models.kinox import series
+from aniworld_plus import search
+from aniworld_plus.models.kinox import series
 
 
 def test_top_100_preserves_ranking_and_uses_configured_domain(monkeypatch):

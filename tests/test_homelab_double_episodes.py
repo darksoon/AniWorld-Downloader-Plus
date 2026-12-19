@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from aniworld.web import autosync, filehealth
-from aniworld.web.media import episode_files_in_folder, episode_keys
+from aniworld_plus.web import autosync, filehealth
+from aniworld_plus.web.media import episode_files_in_folder, episode_keys
 
 
 @pytest.mark.parametrize(
@@ -89,8 +89,8 @@ def test_a_multidub_folder_keeps_every_language(tmp_path, monkeypatch):
 # ------------------------------------------------------------- audit fixes
 from types import SimpleNamespace
 
-from aniworld.models.common import numbering
-from aniworld.web import completeness
+from aniworld_plus.models.common import numbering
+from aniworld_plus.web import completeness
 
 
 def _plain_episodes(season_number, count):

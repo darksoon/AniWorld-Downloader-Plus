@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 from dotenv import dotenv_values
 
-from aniworld.env import merge_env, quote_env_value
-from aniworld.web import settings_store, webhook
+from aniworld_plus.env import merge_env, quote_env_value
+from aniworld_plus.web import settings_store, webhook
 
 EXAMPLE = Path(settings_store.__file__).parents[1] / ".env.example"
 PLACEHOLDER = settings_store.SECRET_PLACEHOLDER
@@ -90,7 +90,7 @@ def test_saving_applies_at_once_and_survives_a_restart(client, env_file):
 def test_the_startup_rewrite_keeps_the_saved_values(client, env_file, monkeypatch):
     """Every start rebuilds the .env from the template, quotes included."""
     # merge_env also loads the file into os.environ, which would outlive the test
-    monkeypatch.setattr("aniworld.env.load_dotenv", lambda *args, **kwargs: None)
+    monkeypatch.setattr("aniworld_plus.env.load_dotenv", lambda *args, **kwargs: None)
     save(client, url="https://ntfy.sh/topic", headers=JELLYFIN_HEADER, body=TRICKY_BODY)
     merge_env(EXAMPLE, env_file)
 
@@ -218,7 +218,7 @@ def test_the_test_button_without_a_url_explains(client):
 
 def test_the_test_button_needs_an_admin():
     """It makes the server send a request, so it is not for every user."""
-    from aniworld.web.views import ADMIN_ENDPOINTS
+    from aniworld_plus.web.views import ADMIN_ENDPOINTS
 
     assert "api.send_test_webhook" in ADMIN_ENDPOINTS
 

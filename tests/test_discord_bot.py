@@ -12,7 +12,7 @@ from threading import Event, Thread
 
 import pytest
 
-from aniworld.web import discord_bot
+from aniworld_plus.web import discord_bot
 
 
 class FakeClient:

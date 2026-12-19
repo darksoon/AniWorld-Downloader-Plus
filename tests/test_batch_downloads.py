@@ -10,9 +10,9 @@ import sys
 
 import pytest
 
-from aniworld import entry
-from aniworld.models import AniworldEpisode, AniworldSeason, AniworldSeries
-from aniworld.models.common.batch import _label, run_each
+from aniworld_plus import entry
+from aniworld_plus.models import AniworldEpisode, AniworldSeason, AniworldSeries
+from aniworld_plus.models.common.batch import _label, run_each
 
 
 class FakeEpisode:
@@ -140,7 +140,7 @@ def test_no_season_still_loops_episodes_unguarded():
     """A provider added later must not reintroduce the bug."""
     from pathlib import Path
 
-    models = Path(__file__).resolve().parent.parent / "src" / "aniworld" / "models"
+    models = Path(__file__).resolve().parent.parent / "src" / "aniworld_plus" / "models"
     offenders = []
     for path in models.rglob("*.py"):
         text = path.read_text(encoding="utf-8")
@@ -172,17 +172,17 @@ class FakeSeason:
 
 _SERIES_PROVIDERS = [
     (
-        "aniworld.models.aniworld_to.series",
+        "aniworld_plus.models.aniworld_to.series",
         "AniworldSeries",
         "https://aniworld.to/anime/stream/example-series",
     ),
     (
-        "aniworld.models.s_to.series",
+        "aniworld_plus.models.s_to.series",
         "SerienstreamSeries",
         "https://serienstream.to/serie/example-series",
     ),
     (
-        "aniworld.models.hanime_tv.series",
+        "aniworld_plus.models.hanime_tv.series",
         "HanimeTVSeries",
         "https://hanime.tv/videos/hentai/example-video-1",
     ),
@@ -254,7 +254,7 @@ def test_no_series_still_loops_season_episodes_unguarded():
     season.download()/.watch()/.syncplay()."""
     from pathlib import Path
 
-    models = Path(__file__).resolve().parent.parent / "src" / "aniworld" / "models"
+    models = Path(__file__).resolve().parent.parent / "src" / "aniworld_plus" / "models"
     offenders = []
     for path in models.rglob("*.py"):
         text = path.read_text(encoding="utf-8")

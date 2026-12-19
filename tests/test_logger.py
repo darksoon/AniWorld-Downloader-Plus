@@ -3,7 +3,7 @@
 import io
 import logging
 
-from aniworld.logger import get_logger
+from aniworld_plus.logger import get_logger
 
 
 def test_app_warning_is_not_duplicated_by_root_logging():

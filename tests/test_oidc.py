@@ -7,7 +7,7 @@ import logging
 import pytest
 from flask import Flask
 
-from aniworld.web import auth
+from aniworld_plus.web import auth
 
 
 @pytest.fixture(params=["authlib", "requests"])

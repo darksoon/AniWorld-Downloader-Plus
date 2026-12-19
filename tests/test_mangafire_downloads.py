@@ -13,7 +13,7 @@ from zipfile import ZIP_STORED, ZipFile
 import pytest
 from PIL import Image
 
-from aniworld.models.mangafire_to import series as manga
+from aniworld_plus.models.mangafire_to import series as manga
 
 DARLING = "https://mangafire.to/title/zlwvm-darling-in-the-franxx"
 VELVET_KISS = "https://mangafire.to/title/z9w-velvet-kisss"
@@ -451,7 +451,9 @@ def test_pillow_is_only_required_for_epub(
             raise ModuleNotFoundError("No module named 'PIL'", name="PIL")
         return original_import(name, *args, **kwargs)
 
-    monkeypatch.delitem(sys.modules, "aniworld.models.mangafire_to.epub", raising=False)
+    monkeypatch.delitem(
+        sys.modules, "aniworld_plus.models.mangafire_to.epub", raising=False
+    )
     monkeypatch.setattr(builtins, "__import__", without_pillow)
     item = chapter(format=format)
     folder = tmp_path / item.folder_name
@@ -1030,7 +1032,7 @@ def test_web_format_selection_lists_volume_pages(client, volume_api):
 
 
 def test_worker_preserves_volume_url_and_page_selection(tmp_path, volume_api):
-    from aniworld.web import worker
+    from aniworld_plus.web import worker
 
     provider, volume = worker._build_episode(
         f"{DARLING}/volume/250113",
@@ -1060,7 +1062,7 @@ def test_explicit_chapters_override_automatic_volume_selection(
 
 
 def test_cli_recognizes_source_volume_urls(volume_api):
-    from aniworld.entry import model_for_url
+    from aniworld_plus.entry import model_for_url
 
     _, _, calls = volume_api
     volume = model_for_url(f"{DARLING}/volume/250113")
