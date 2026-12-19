@@ -458,7 +458,7 @@ def test_pillow_is_only_required_for_epub(
     if format == "epub":
         archive = folder.with_name(folder.name + ".epub")
         archive.write_bytes(b"existing book")
-        with pytest.raises(RuntimeError, match=r'pip install "aniworld\[epub\]"'):
+        with pytest.raises(RuntimeError, match=r'pip install "aniworld-plus\[epub\]"'):
             item.download(folder)
         fetch.assert_not_called()
         assert not folder.exists()
