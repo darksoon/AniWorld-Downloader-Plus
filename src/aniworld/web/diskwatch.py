@@ -13,6 +13,7 @@ so a dead mount cannot pile up stuck threads either.
 
 from __future__ import annotations
 
+import os
 import shutil
 import threading
 import time
@@ -45,6 +46,7 @@ def measure():
                 "path": location.get("path"),
                 "exists": location.get("exists", True),
                 "free": disk_guard.free_bytes(location["path"]),
+                "device": _device(location["path"]),
             }
         )
     storage = None
@@ -66,6 +68,16 @@ def measure():
         "locations": locations,
         "storage": storage,
     }
+
+
+def _device(path):
+    """Which filesystem a folder is on: libraries on one disk share its space."""
+    from . import disk_guard
+
+    try:
+        return os.stat(disk_guard.existing_parent(path)).st_dev
+    except (OSError, TypeError):
+        return None
 
 
 def _stuck(previous):

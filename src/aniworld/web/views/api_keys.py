@@ -79,6 +79,7 @@ def health():
                 "label": location["label"],
                 "free_gb": None if free is None else round(free / 1024**3, 1),
                 "low": low,
+                "device": location.get("device"),
             }
         )
         if low:

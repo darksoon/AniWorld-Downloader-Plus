@@ -30,6 +30,7 @@ window.addTranslations("de", {
   "home.status.window": "Download-Fenster {window}",
   "home.status.disk": "Speicher",
   "home.status.disk_free": "{size} frei",
+  "home.status.disk_more": "+{n} weitere",
   "index.seasons_failed_confirm": "Diese konnten nicht geladen werden und würden fehlen: {list}. Den Rest trotzdem einreihen?",
   "index.watch": "Benachrichtigen, sobald es auf Deutsch kommt",
   "index.watching": "Auf der Merkliste",
