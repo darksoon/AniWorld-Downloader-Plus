@@ -20,6 +20,7 @@ from ...autodeps import DependencyManager
 from ...extractors.common import ProviderUnavailable
 from .http import PlayerLinkGone, PlayerVerificationTimeout
 from .numbering import EPISODE_URL_PREFIX
+from .paths import move_into_place, remove_staging_folder, staging_path
 
 try:
     from ...autodeps import get_player_path, get_syncplay_path
@@ -384,7 +385,7 @@ def _cleanup_episode_download(self):
         ".convert.mp4",
     ):
         try:
-            self._episode_path.with_suffix(suffix).unlink(missing_ok=True)
+            staging_path(self._episode_path, suffix).unlink(missing_ok=True)
         except OSError:
             pass
 
@@ -392,10 +393,11 @@ def _cleanup_episode_download(self):
         from .hls import cleanup_temp_files
 
         for suffix in (".temp_full.mkv", ".temp_audio.mkv"):
-            temp_path = self._episode_path.with_suffix(suffix)
+            temp_path = staging_path(self._episode_path, suffix)
             cleanup_temp_files(temp_path.with_suffix(".hlswork"))
     except (ImportError, OSError):
         pass
+    remove_staging_folder(self._episode_path)
 
 
 def _reset_provider_resolution_cache(self):
@@ -943,12 +945,13 @@ def _finalize_episode(temp_path, episode_path, label="", owner=None):
     target_ext = episode_path.suffix.lower().lstrip(".")
 
     if target_ext == source_ext or target_ext not in ("mkv", "mp4"):
-        os.replace(temp_path, episode_path)
+        move_into_place(temp_path, episode_path)
+        remove_staging_folder(episode_path)
         if owner is not None:
             _finalize_resolution_naming(owner)
         return
 
-    converted = episode_path.with_suffix(f".convert.{target_ext}")
+    converted = staging_path(episode_path, f".convert.{target_ext}")
     output_kwargs = {"c": "copy", "map": "0"}
     if target_ext == "mp4":
         output_kwargs["movflags"] = "+faststart"
@@ -980,15 +983,16 @@ def _finalize_episode(temp_path, episode_path, label="", owner=None):
             label=label,
         )
 
-    os.replace(converted, episode_path)
+    move_into_place(converted, episode_path)
     temp_path.unlink(missing_ok=True)
+    remove_staging_folder(episode_path)
     if owner is not None:
         _finalize_resolution_naming(owner)
 
 
 def _download_direct_http(episode_path, stream_url, file_name):
     """Download a video via direct HTTP (e.g. pixeldrain). Shared helper."""
-    temp_file = episode_path.with_suffix(".temp_dl.mp4")
+    temp_file = staging_path(episode_path, ".temp_dl.mp4")
     ep_label = file_name or ""
 
     try:
@@ -1099,8 +1103,8 @@ def _download_hls_stream(
 ):
     """Download a Hanime HLS stream with per-segment retries."""
     ep_label = file_name or ""
-    temp_full = episode_path.with_suffix(".temp_full.mkv")
-    temp_prefix = episode_path.with_suffix(".hanime_hls")
+    temp_full = staging_path(episode_path, ".temp_full.mkv")
+    temp_prefix = staging_path(episode_path, ".hanime_hls")
     stream_metadata = {"metadata:s:a:0": f"language={audio_lang}"}
 
     try:
@@ -1684,9 +1688,9 @@ def download(self):
                 # track instead of the default one.
                 select_rendition = getattr(self, "_separate_audio_rendition", False)
 
-                temp_audio = self._episode_path.with_suffix(".temp_audio.mkv")
-                temp_video = self._episode_path.with_suffix(".temp_video.mkv")
-                temp_full = self._episode_path.with_suffix(".temp_full.mkv")
+                temp_audio = staging_path(self._episode_path, ".temp_audio.mkv")
+                temp_video = staging_path(self._episode_path, ".temp_video.mkv")
+                temp_full = staging_path(self._episode_path, ".temp_full.mkv")
 
                 if full_stream_needed:
                     logger.debug(
@@ -1741,7 +1745,7 @@ def download(self):
                             ffmpeg.input(str(self._episode_path)),
                             ffmpeg.input(str(temp_full)),
                         ]
-                        output_path = self._episode_path.with_suffix(".new.mkv")
+                        output_path = staging_path(self._episode_path, ".new.mkv")
                         _run_ffmpeg_with_progress(
                             ffmpeg.output(
                                 *inputs, str(output_path), c="copy", **episode_metadata
@@ -1827,7 +1831,7 @@ def download(self):
                 if need_video:
                     inputs.append(ffmpeg.input(str(temp_video)))
 
-                output_path = self._episode_path.with_suffix(".new.mkv")
+                output_path = staging_path(self._episode_path, ".new.mkv")
                 _run_ffmpeg_with_progress(
                     ffmpeg.output(
                         *inputs, str(output_path), c="copy", **episode_metadata

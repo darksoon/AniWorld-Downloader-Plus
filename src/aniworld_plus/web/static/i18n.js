@@ -391,6 +391,9 @@
       "settings.downloads": "Downloads",
       "settings.download_path": "Downloadpfad",
       "settings.download_path_hint": "Gilt sofort für neue Downloads.",
+      "settings.temp_dir": "Zwischenordner (optional)",
+      "settings.temp_dir_hint":
+        "Unfertige Dateien landen hier, erst die fertige Folge wird an den Downloadort verschoben. Leer lassen, damit sie wie bisher neben der Folge liegen.",
       "settings.preview_episode": "Episode",
       "settings.preview_movie": "Film",
       "settings.preview_hint":

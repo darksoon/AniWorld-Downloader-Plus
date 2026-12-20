@@ -191,6 +191,7 @@
     }
 
     el("downloadPath").value = settings.download_path || "";
+    el("tempDir").value = settings.temp_dir || "";
     el("uiLanguage").value = settings.ui_language;
     el("outputFormat").value = settings.output_format;
 
@@ -229,6 +230,14 @@
 
   el("downloadPath").addEventListener("keydown", (event) => {
     if (event.key === "Enter") el("saveDownloadPathBtn").click();
+  });
+
+  el("saveTempDirBtn").addEventListener("click", () => {
+    save({ temp_dir: el("tempDir").value.trim() });
+  });
+
+  el("tempDir").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") el("saveTempDirBtn").click();
   });
 
   /* ===== Free space under the download path =====

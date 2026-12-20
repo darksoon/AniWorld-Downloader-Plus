@@ -396,7 +396,12 @@ def _coverage(series_url, have, refresh=False):
         for episode in episodes:
             total += 1
             if episode.url not in downloaded_urls:
-                known = languages.get(episode.url) if languages else None
+                if not languages:
+                    known = None  # the provider does not say
+                else:
+                    # s.to lists an announced episode without any language
+                    # badge, so it is absent from the map: not out yet
+                    known = languages.get(episode.url, ())
                 missing[episode.url] = list(known) if known is not None else None
     if total:  # an empty scrape is more likely a hiccup than a series with nothing
         try:

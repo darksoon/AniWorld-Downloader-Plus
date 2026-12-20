@@ -512,6 +512,7 @@ def _collect_webhook(payload, updates):
 def read_settings():
     return {
         "download_path": str(paths.default_download_path()),
+        "temp_dir": os.environ.get("ANIWORLD_TEMP_DIR", "").strip(),
         "lang_separation": paths.lang_separation_enabled(),
         "disable_english_sub": english_sub_disabled(),
         "season_episode_numbers": _flag("ANIWORLD_SEASON_EPISODE_NUMBERS"),
@@ -642,6 +643,13 @@ def update_settings(data):
             # An empty value would silently fall back to ~/Downloads
             raise SettingsError("The download path cannot be empty")
         updates["ANIWORLD_DOWNLOAD_PATH"] = download_path
+
+    if "temp_dir" in data:
+        # Empty switches staging off: partial files stay beside the episode
+        temp_dir = str(data["temp_dir"] or "").strip()
+        if temp_dir and not os.path.isabs(os.path.expanduser(temp_dir)):
+            raise SettingsError("The temp folder must be an absolute path")
+        updates["ANIWORLD_TEMP_DIR"] = temp_dir
 
     for field, key in _BOOL_SETTINGS.items():
         if field in data:

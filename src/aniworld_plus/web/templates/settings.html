@@ -261,6 +261,14 @@
         <p class="sv3-disk" id="diskSpace" hidden></p>
         <p class="sv3-note" data-i18n="settings.download_path_hint">Applies to new downloads immediately.</p>
 
+        <label class="sv3-label" for="tempDir" data-i18n="settings.temp_dir">Temp folder (optional)</label>
+        <div class="sv3-path">
+          <input type="text" id="tempDir" class="sv3-input" placeholder="/path/to/temp" spellcheck="false"
+            autocomplete="off" />
+          <button class="btn btn-primary" id="saveTempDirBtn" type="button" data-i18n="common.save">Save</button>
+        </div>
+        <p class="sv3-note" data-i18n="settings.temp_dir_hint">Partial files are written here and only the finished episode is moved to the download location. Leave empty to keep them beside the episode.</p>
+
         <div class="path-preview" id="pathPreview">
           <div class="path-preview-row">
             <span class="path-preview-label" data-i18n="settings.preview_episode">Episode</span>
