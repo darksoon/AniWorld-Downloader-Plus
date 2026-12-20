@@ -1223,3 +1223,16 @@
   font-size: 0.75rem;
   white-space: normal;
 }
+
+/* Manual match: which site a hit is from (#11) */
+.sv-match .check-suggestion .sv-match-site {
+  margin-left: auto;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+/* "Dub pending": load now in another language (#13) */
+.sv-anyway {
+  margin-left: 8px;
+  white-space: nowrap;
+}

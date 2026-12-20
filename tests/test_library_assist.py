@@ -342,3 +342,58 @@ def test_queue_missing_refuses_bad_episode_lists(client, episodes):
         "/api/library/queue-missing", json={"folder": "X", "episodes": episodes}
     )
     assert response.status_code == 400
+
+
+# --- #13: "dub pending" episodes loaded in another language -----------------
+
+
+def test_queue_language_passes_folder_episodes_and_language(client, monkeypatch):
+    seen = {}
+
+    def fake(folder, where, episodes, language):
+        seen.update(folder=folder, where=where, episodes=episodes, language=language)
+        return {"status": "queued", "episodes": 1, "language": language}
+
+    monkeypatch.setattr(autosync, "queue_in_language", fake)
+    url = "https://aniworld.to/anime/stream/x/staffel-1/episode-2"
+    response = client.post(
+        "/api/library/queue-language",
+        json={"folder": "X", "episodes": [url], "language": "German Sub"},
+    )
+    assert response.status_code == 200
+    assert response.get_json()["status"] == "queued"
+    assert seen == {
+        "folder": "X",
+        "where": None,
+        "episodes": [url],
+        "language": "German Sub",
+    }
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"folder": "X", "episodes": ["u"]},
+        {"folder": "X", "episodes": [], "language": "German Sub"},
+        {"folder": "X", "episodes": "u", "language": "German Sub"},
+        {"episodes": ["u"], "language": "German Sub"},
+    ],
+)
+def test_queue_language_refuses_bad_requests(client, body):
+    assert client.post("/api/library/queue-language", json=body).status_code == 400
+
+
+def test_queue_language_refuses_an_unknown_language(client):
+    response = client.post(
+        "/api/library/queue-language",
+        json={"folder": "X", "episodes": ["u"], "language": "Klingon"},
+    )
+    assert response.status_code == 400
+
+
+def test_queue_language_for_an_unknown_folder_is_404(client):
+    response = client.post(
+        "/api/library/queue-language",
+        json={"folder": "Nope", "episodes": ["u"], "language": "German Sub"},
+    )
+    assert response.status_code == 404

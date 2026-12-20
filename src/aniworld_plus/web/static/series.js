@@ -702,12 +702,23 @@
             aria-label="${escape(fill(t("series.pick_one", "Pick {ep}"), { ep: label }))}" />`
         : "";
       const name = titleOfUrl(url);
+      let anyway = "";
+      if (kind === "waiting") {
+        const have = (data.episode_languages || {})[url] || [];
+        const pick = LANGUAGE_ORDER.find((l) => have.includes(l) && l !== "Japanese");
+        if (pick) {
+          anyway = `<button type="button" class="btn btn-secondary btn-xs sv-anyway" data-action="queue-anyway"
+              data-url="${escape(url)}" data-lang="${escape(pick)}"
+              title="${escape(t("series.anyway_hint", "Load it now in this language; the folder keeps waiting for its own"))}">
+              <i class="fa-solid fa-download" aria-hidden="true"></i> ${escape(fill(t("series.anyway", "Load in {lang}"), { lang: pick }))}</button>`;
+        }
+      }
       return `<tr class="${selectable ? "" : "is-info"}">
           <td class="sv-col-box">${box}</td>
           <td class="sv-col-ep">${escape(label)}</td>
           ${withTitles ? `<td class="sv-col-title" title="${escape(name)}">${escape(name)}</td>` : ""}
           <td title="${escape(reasons[kind])}">${statusChip(kind)}<span class="sv-reason-sub">${escape(reasons[kind])}</span></td>
-          <td class="sv-col-lang">${langBadges((data.episode_languages || {})[url])}</td>
+          <td class="sv-col-lang">${langBadges((data.episode_languages || {})[url])}${anyway}</td>
         </tr>`;
     };
 
@@ -914,12 +925,44 @@
     const sto = row.site === "sto";
     return `<section class="sv-card sv-match check-match" data-site="${sto ? "sto" : "aniworld"}">
         <label class="sv-match-label" for="svMatchInput">${escape(t("series.match", "Match manually"))}</label>
-        <input type="search" id="svMatchInput" class="check-match-input" value="${escape(row.folder)}"
+        <input type="search" id="svMatchInput" class="check-match-input" value="${escape(cleanTitle(row.folder))}"
           placeholder="${escape(
             sto ? t("library.match_placeholder_sto", "Search s.to...") : t("library.match_placeholder", "Search aniworld.to...")
           )}" />
+        <p class="sv-card-hint">${escape(
+          t("series.match_hint", "Searches aniworld.to and s.to by title. You can also paste a series link from either site.")
+        )}</p>
         <div class="check-match-results" id="svMatchResults"></div>
       </section>`;
+  }
+
+  /* "Adventure Time (2010) {tvdb-152831}" -> "Adventure Time": tags from
+     other tools and dots/underscores only get in the search's way. */
+  function cleanTitle(name) {
+    return String(name || "")
+      .replace(/\s*[([{].*$/, "")
+      .replace(/[._;]+|\s+-\s+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim() || String(name || "");
+  }
+
+  /* A pasted link from aniworld.to or s.to, cut back to the series page. */
+  function seriesLinkOf(text) {
+    let link;
+    try {
+      link = new URL(text.trim());
+    } catch (e) {
+      return null;
+    }
+    const host = link.hostname.replace(/^www\./, "");
+    let m = /^\/anime\/(?:stream\/)?([a-z0-9-]+)/i.exec(link.pathname);
+    if (host === "aniworld.to" && m) return { url: `https://aniworld.to/anime/stream/${m[1]}`, slug: m[1], site: "aniworld.to" };
+    m = /^\/serie\/(?:stream\/)?([a-z0-9-]+)/i.exec(link.pathname);
+    if (m) return { url: `${link.protocol}//${link.host}/serie/${m[1]}`, slug: m[1], site: host };
+    return null;
+  }
+  function slugTitle(slug) {
+    return slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
   }
 
   function wireMatch() {
@@ -930,8 +973,19 @@
     const sto = box.dataset.site === "sto";
     let timer = null;
     let seq = 0;
+    const pickButton = (hit, site) => `<button type="button" class="check-suggestion" data-action="match-pick"
+        data-url="${escape(hit.url)}" data-title="${escape(hit.title)}">
+        ${hit.poster_url && window.mfSafeUrl(hit.poster_url) ? `<img src="${escape(window.mfSafeUrl(hit.poster_url))}" alt="" loading="lazy" />` : ""}
+        <span>${escape(hit.title)}</span>${site ? `<small class="sv-match-site">${escape(site)}</small>` : ""}</button>`;
     const run = async () => {
-      const keyword = input.value.trim();
+      const raw = input.value.trim();
+      const link = seriesLinkOf(raw);
+      if (link) {
+        seq++;
+        results.innerHTML = pickButton({ url: link.url, title: slugTitle(link.slug) }, link.site);
+        return;
+      }
+      const keyword = cleanTitle(raw);
       // s.to has no local catalogue: every search goes to the site
       if (keyword.length < (sto ? 3 : 2)) {
         results.innerHTML = "";
@@ -939,31 +993,35 @@
       }
       const mine = ++seq;
       results.innerHTML = `<div class="sync-row-detail">${escape(t("library.match_searching", "Searching..."))}</div>`;
-      let found;
-      try {
-        if (sto) {
-          found = await apiSend("/api/search", "POST", { site: "sto", keyword });
-        } else {
-          found = await apiFetch(`/api/library/catalog?q=${encodeURIComponent(keyword)}`);
-          if (mine === seq && !(found.results || []).length) {
-            found = await apiSend("/api/search", "POST", { site: "aniworld", keyword });
-          }
+      // The library's own site first, then the other one: a cartoon can sit
+      // in the anime library and still only be on s.to (#11)
+      const searchAniworld = async () => {
+        let found = await apiFetch(`/api/library/catalog?q=${encodeURIComponent(keyword)}`);
+        if (!(found.results || []).length) found = await apiSend("/api/search", "POST", { site: "aniworld", keyword });
+        return (found.results || []).map((hit) => ({ hit, site: "aniworld.to" }));
+      };
+      const searchSto = async () =>
+        keyword.length < 3
+          ? []
+          : ((await apiSend("/api/search", "POST", { site: "sto", keyword })).results || []).map((hit) => ({ hit, site: "s.to" }));
+      let hits = [];
+      let failed = null;
+      for (const search of sto ? [searchSto, searchAniworld] : [searchAniworld, searchSto]) {
+        try {
+          hits = await search();
+        } catch (error) {
+          failed = failed || error;
+          hits = [];
         }
-      } catch (error) {
-        if (mine === seq) results.innerHTML = `<div class="sync-row-detail">${escape(error.message)}</div>`;
+        if (mine !== seq) return;
+        if (hits.length) break;
+      }
+      if (!hits.length && failed) {
+        results.innerHTML = `<div class="sync-row-detail">${escape(failed.message)}</div>`;
         return;
       }
-      if (mine !== seq) return;
-      const hits = (found.results || []).slice(0, 8);
       results.innerHTML = hits.length
-        ? hits
-            .map(
-              (hit) => `<button type="button" class="check-suggestion" data-action="match-pick"
-                data-url="${escape(hit.url)}" data-title="${escape(hit.title)}">
-                ${hit.poster_url && window.mfSafeUrl(hit.poster_url) ? `<img src="${escape(window.mfSafeUrl(hit.poster_url))}" alt="" loading="lazy" />` : ""}
-                <span>${escape(hit.title)}</span></button>`
-            )
-            .join("")
+        ? hits.slice(0, 8).map(({ hit, site }) => pickButton(hit, site)).join("")
         : `<div class="sync-row-detail">${escape(t("library.match_none", "Nothing found, try another spelling."))}</div>`;
     };
     input.addEventListener("input", () => {
@@ -1221,6 +1279,19 @@
             ? t("library.bell_now_on", "Telegram: you get a message for new episodes")
             : t("library.bell_now_off", "Telegram: no more messages for this series")
         );
+      } else if (action === "queue-anyway") {
+        const res = await apiSend("/api/library/queue-language", "POST", {
+          folder: row.folder,
+          where: row.where || "",
+          episodes: [el.dataset.url],
+          language: el.dataset.lang
+        });
+        showToast(
+          res.status === "queued"
+            ? fill(t("series.anyway_queued", "Queued in {lang}"), { lang: el.dataset.lang })
+            : t("series.anyway_busy", "This episode is already in the queue")
+        );
+        if (res.status === "queued") el.disabled = true;
       } else if (action === "queue-picked") {
         const res = await apiSend("/api/library/queue-missing", "POST", {
           folder: row.folder,

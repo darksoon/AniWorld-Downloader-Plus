@@ -704,6 +704,57 @@ def backfill_candidates(skip_folders=(), limit=BACKFILL_MAX_SERIES):
     return candidates
 
 
+def queue_in_language(folder_name, where, episodes, language):
+    """Queue picked episodes in a language other than the folder's own.
+
+    For "dub pending" episodes the user wants now anyway (say German Sub in a
+    German Dub folder). The download lands in the same folder; AutoSync keeps
+    waiting for the folder's own language as before.
+    """
+    if language not in FLAG_TO_LABEL.values():
+        raise ValueError("Unknown language")
+    for folder, path_id, lang_folder, root_name in _library_folders():
+        if folder.name != folder_name:
+            continue
+        if (
+            where is not None
+            and _where({"root_name": root_name, "lang_folder": lang_folder}) != where
+        ):
+            continue
+        series_url, title = _folder_series_url(folder_name, path_id)
+        if not series_url:
+            raise LookupError("This folder is not matched to a series yet")
+        if not db.get_folder_match(folder_name):
+            db.set_folder_match(folder_name, normalize_url(series_url), title or "")
+        wanted = []
+        busy = db.active_episode_urls(series_url, language, path_id)
+        for url in episodes:
+            url = normalize_url(url)
+            if url not in busy and url not in wanted:
+                wanted.append(url)
+        if not wanted:
+            return {"status": "up-to-date", "language": language, "episodes": 0}
+        queue_id = db.add_to_queue(
+            title=title or folder_name,
+            series_url=series_url,
+            episodes=wanted,
+            language=language,
+            provider=_default_provider(),
+            custom_path_id=path_id,
+            source="autosync",
+        )
+        from . import worker
+
+        worker.ensure_started()
+        return {
+            "status": "queued",
+            "language": language,
+            "episodes": len(wanted),
+            "queue_id": queue_id,
+        }
+    raise LookupError("No such folder in the library")
+
+
 def queue_missing(folder_name, where=None, episodes=None):
     """Queue the missing episodes of one library folder (the library's button).
 

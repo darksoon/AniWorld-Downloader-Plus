@@ -38,6 +38,9 @@ def register(bp):
     )
     bp.add_url_rule("/library/match", view_func=library_match, methods=["POST"])
     bp.add_url_rule(
+        "/library/queue-language", view_func=library_queue_language, methods=["POST"]
+    )
+    bp.add_url_rule(
         "/library/file/delete", view_func=library_file_delete, methods=["POST"]
     )
     bp.add_url_rule("/library/catalog", view_func=library_catalog)
@@ -598,6 +601,33 @@ def library_queue_missing():
             **{k: row.get(k) for k in ("status", "episodes", "language", "reason")},
         }
     )
+
+
+def library_queue_language():
+    """Queue picked episodes in another language ("dub pending" ones, #13)."""
+    _guard()
+    data = _json_body()
+    folder, language = _text(data, "folder"), _text(data, "language")
+    episodes = data.get("episodes")
+    if not folder or not language:
+        return jsonify({"error": "folder and language are required"}), 400
+    if (
+        not isinstance(episodes, list)
+        or not episodes
+        or not all(isinstance(u, str) for u in episodes)
+    ):
+        return jsonify({"error": "episodes must be a non-empty list of URLs"}), 400
+    from .. import autosync
+
+    try:
+        row = autosync.queue_in_language(
+            folder, _text(data, "where") or None, episodes, language
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except LookupError as exc:
+        return jsonify({"error": str(exc)}), 404
+    return jsonify({"ok": True, **row})
 
 
 def library_check_ignore():
