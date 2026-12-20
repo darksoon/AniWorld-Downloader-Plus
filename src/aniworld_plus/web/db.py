@@ -533,6 +533,43 @@ def active_episode_urls(series_url, language=None, custom_path_id=None):
     return urls
 
 
+def episode_queue_states(series_url, custom_path_id=None):
+    """{normalized episode URL: "downloading" | "queued"} for one copy of a series.
+
+    Any language counts: the series page only asks "is this already on its
+    way". "downloading" is the episode a running item is on right now.
+    """
+    from ..providers import normalize_url
+
+    target = normalize_url(series_url or "")
+    if not target:
+        return {}
+    with session() as conn:
+        rows = conn.execute(
+            "SELECT series_url, custom_path_id, episodes, status, current_url "
+            "FROM download_queue WHERE status IN ('queued', 'running')"
+        ).fetchall()
+    states = {}
+    for row in rows:
+        if normalize_url(row[0] or "") != target or row[1] != custom_path_id:
+            continue
+        try:
+            items = json.loads(row[2] or "[]")
+        except ValueError:
+            continue
+        current = normalize_url(row[4] or "") if row[3] == "running" else ""
+        for item in items:
+            url = item.get("url") if isinstance(item, dict) else item
+            if not isinstance(url, str) or not url:
+                continue
+            url = normalize_url(url)
+            if current and url == current:
+                states[url] = "downloading"
+            else:
+                states.setdefault(url, "queued")
+    return states
+
+
 def add_to_queue(
     title,
     series_url,

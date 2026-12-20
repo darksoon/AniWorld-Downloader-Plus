@@ -138,6 +138,8 @@
   const STATES = {
     present: { icon: "fa-check", label: () => t("series.state_present", "Present") },
     missing: { icon: "fa-circle", regular: true, label: () => t("series.state_missing", "Missing") },
+    queued: { icon: "fa-clock-rotate-left", label: () => t("series.state_queued", "In queue") },
+    downloading: { icon: "fa-arrow-down", label: () => t("series.state_downloading", "Downloading") },
     extra: { icon: "fa-circle", regular: true, label: () => t("series.state_extra", "Not loaded") },
     waiting: { icon: "fa-clock", regular: true, label: () => t("series.state_waiting", "Dub pending") },
     unreleased: { icon: "fa-hourglass-half", label: () => t("series.state_unreleased", "Not aired") },
@@ -146,9 +148,21 @@
     ignored: { icon: "fa-eye-slash", label: () => t("series.state_ignored", "Ignored") },
     unknown: { icon: "fa-question", label: () => t("series.state_unknown", "Unknown") }
   };
-  const LEGEND_ORDER = ["present", "missing", "extra", "waiting", "unreleased", "broken", "duplicate", "ignored", "unknown"];
+  const LEGEND_ORDER = ["present", "downloading", "queued", "missing", "extra", "waiting", "unreleased", "broken", "duplicate", "ignored", "unknown"];
 
   const GAP_FILL_MAX = 2000; // highest episode number gaps are filled up to
+
+  /* "queued" / "downloading" when the episode is already in the queue (#14) */
+  function queueState(data, url) {
+    const states = (data && data.queue_states) || {};
+    return states[url] || states[String(url || "").replace(/\/+$/, "")] || "";
+  }
+  /* Downloaded since the last check: the file is there, the report not yet */
+  function onDisk(data, url) {
+    const where = parseUrl(url);
+    if (!where) return false;
+    return (data.present || []).some((pair) => String(pair[0]) === where.season && Number(pair[1]) === where.episode);
+  }
 
   function buildSeasons(data) {
     const row = data.row || {};
@@ -162,10 +176,11 @@
       if (!seasons.has(where.season)) seasons.set(where.season, new Map());
       seasons.get(where.season).set(where.episode, { state, ...(extra || {}) });
     };
-    (row.missing_episodes || []).forEach((url) => put(parseUrl(url), "missing", { url }));
-    (row.extras || []).forEach((url) => put(parseUrl(url), "extra", { url }));
+    const queued = (url, fallback) => queueState(data, url) || fallback;
+    (row.missing_episodes || []).forEach((url) => put(parseUrl(url), queued(url, "missing"), { url }));
+    (row.extras || []).forEach((url) => put(parseUrl(url), queued(url, "extra"), { url }));
     (data.unreleased_episodes || []).forEach((url) => put(parseUrl(url), "unreleased", { url }));
-    (data.waiting_episodes || []).forEach((url) => put(parseUrl(url), "waiting", { url }));
+    (data.waiting_episodes || []).forEach((url) => put(parseUrl(url), queued(url, "waiting"), { url }));
     (row.ignored_episodes || []).forEach((url) => put(parseUrl(url), "ignored", { url }));
     (data.present || []).forEach((pair) => put({ season: String(pair[0]), episode: Number(pair[1]) }, "present"));
     (row.problems || []).forEach((problem) => {
@@ -210,7 +225,7 @@
           [...seasons.get(key).values()].some((e) => ["missing", "broken", "waiting"].includes(e.state))
         ) || keys[0] || null;
     }
-    if (!view.picked) view.picked = new Set(row.missing_episodes || []);
+    if (!view.picked) view.picked = new Set(pickable().filter((url) => (row.missing_episodes || []).includes(url)));
     if (!view.listOpen) view.listOpen = new Set(view.season ? [view.season] : []);
 
     const focusKey = keyOf(document.activeElement);
@@ -666,10 +681,11 @@
   }
 
   function renderMissing(row, data) {
-    const missing = row.missing_episodes || [];
-    const extras = row.extras || [];
-    const pickable = [...missing, ...extras];
-    const waiting = data.waiting_episodes || [];
+    const missing = (row.missing_episodes || []).filter((url) => !onDisk(data, url));
+    const extras = (row.extras || []).filter((url) => !onDisk(data, url));
+    // what is already in the queue cannot be picked a second time
+    const pickable = [...missing, ...extras].filter((url) => !queueState(data, url));
+    const waiting = (data.waiting_episodes || []).filter((url) => !onDisk(data, url));
     const unreleased = data.unreleased_episodes || [];
     const ignored = row.ignored_episodes || [];
     const picked = view.picked;
@@ -688,9 +704,12 @@
     }
 
     const withTitles = hasTitles();
-    const line = (url, kind) => {
+    const line = (url, listKind) => {
+      const kind = queueState(data, url) || listKind;
       const selectable = kind === "missing" || kind === "extra";
       const reasons = {
+        queued: t("series.reason_queued", "Waiting in the download queue"),
+        downloading: t("series.reason_downloading", "Is being downloaded right now"),
         missing: t("series.reason_missing", "Not found in library"),
         extra: t("series.reason_extra", "Film or special, picked only on request"),
         waiting: fill(t("series.reason_waiting", "Not out in {lang} yet"), { lang: lang || "?" }),
@@ -955,10 +974,19 @@
       return null;
     }
     const host = link.hostname.replace(/^www\./, "");
-    let m = /^\/anime\/(?:stream\/)?([a-z0-9-]+)/i.exec(link.pathname);
-    if (host === "aniworld.to" && m) return { url: `https://aniworld.to/anime/stream/${m[1]}`, slug: m[1], site: "aniworld.to" };
-    m = /^\/serie\/(?:stream\/)?([a-z0-9-]+)/i.exec(link.pathname);
-    if (m) return { url: `${link.protocol}//${link.host}/serie/${m[1]}`, slug: m[1], site: host };
+    // slugs on both sites are lower case with dashes; "marvels_luke_cage"
+    // used to stop at the underscore and match "marvels" (#15)
+    const slugOf = (raw) => raw.toLowerCase().replace(/[_\s]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+    let m = /^\/anime\/(?:stream\/)?([\w%-]+)/i.exec(link.pathname);
+    if (host === "aniworld.to" && m) {
+      const slug = slugOf(decodeURIComponent(m[1]));
+      return { url: `https://aniworld.to/anime/stream/${slug}`, slug, site: "aniworld.to" };
+    }
+    m = /^\/serie\/(?:stream\/)?([\w%-]+)/i.exec(link.pathname);
+    if (m) {
+      const slug = slugOf(decodeURIComponent(m[1]));
+      return { url: `${link.protocol}//${link.host}/serie/${slug}`, slug, site: host };
+    }
     return null;
   }
   function slugTitle(slug) {
@@ -1078,6 +1106,14 @@
     }
     render();
     loadTitles();
+    // queued episodes turn into "downloading", then into files (#14)
+    clearTimeout(view.queueTimer);
+    if (Object.keys(data.queue_states || {}).length) {
+      view.queueTimer = setTimeout(() => {
+        if (view.matchOpen || view.menuOpen || document.hidden) view.queueTimer = setTimeout(load, 15000);
+        else load();
+      }, 15000);
+    }
   }
 
   /* Titles come after the page: the first visit may have to load the season pages */
@@ -1136,7 +1172,10 @@
   /* ===== Actions ===== */
   function pickable() {
     const row = view.data.row;
-    return [...(row.missing_episodes || []), ...(row.extras || [])];
+    // in the queue or on disk since the last check: nothing left to pick
+    return [...(row.missing_episodes || []), ...(row.extras || [])].filter(
+      (url) => !queueState(view.data, url) && !onDisk(view.data, url)
+    );
   }
 
   function pickedUrls() {
@@ -1346,11 +1385,32 @@
         });
         showToast(t("library.file_deleted", "Deleted"));
       } else if (action === "match-pick") {
-        await apiSend("/api/library/match", "POST", {
-          folder: row.folder,
-          series_url: el.dataset.url,
-          title: el.dataset.title
-        });
+        // matching re-checks the title online and can take a few seconds (#11)
+        body.querySelectorAll('button[data-action="match-pick"]').forEach((b) => (b.disabled = true));
+        el.classList.add("is-busy");
+        el.insertAdjacentHTML(
+          "beforeend",
+          `<small class="sv-match-busy"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> ${escape(
+            t("series.match_busy", "Matching and checking...")
+          )}</small>`
+        );
+        try {
+          await apiSend("/api/library/match", "POST", {
+            folder: row.folder,
+            where: row.where || "",
+            series_url: el.dataset.url,
+            title: el.dataset.title
+          });
+        } catch (error) {
+          body.querySelectorAll('button[data-action="match-pick"]').forEach((b) => (b.disabled = false));
+          el.classList.remove("is-busy");
+          el.querySelector(".sv-match-busy")?.remove();
+          if (error.status === 404) {
+            showToast(t("series.match_not_found", "The site has no series under this link. Check the spelling."));
+            return;
+          }
+          throw error;
+        }
         view.matchOpen = false;
         view.picked = null;
         showToast(t("library.match_saved", "Matched"));

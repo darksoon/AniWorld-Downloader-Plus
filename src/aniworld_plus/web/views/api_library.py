@@ -288,7 +288,7 @@ def library_series():
     from ..media import episode_files_in_folder
 
     present, waiting, unreleased, poster, folder_path = [], [], [], None, None
-    episode_languages = {}
+    episode_languages, queue_states = {}, {}
     for path, label, path_id in completeness._title_folders(paths.download_roots()):
         if path.name != folder or (label or "") != where:
             continue
@@ -304,6 +304,11 @@ def library_series():
         if paths.lang_separation_enabled():
             params["lang_folder"] = path.parent.name
         poster = "/api/library/poster?" + urlencode(params)
+        if row.get("series_url"):
+            try:
+                queue_states = db.episode_queue_states(row["series_url"], path_id)
+            except Exception:  # best-effort, the page works without it
+                queue_states = {}
         if row.get("series_url") and have:
             try:
                 cached = db.completeness_cached_coverage(
@@ -327,6 +332,7 @@ def library_series():
             "waiting_episodes": waiting,
             "unreleased_episodes": unreleased,
             "episode_languages": episode_languages,
+            "queue_states": queue_states,
             "poster": poster,
             "folder_path": folder_path,
             "repairs": [
@@ -527,7 +533,20 @@ def library_match():
         or not pattern.fullmatch(url.rstrip("/"))
     ):
         return jsonify({"error": "Not a series URL this app supports"}), 400
+    from .. import db
+
+    previous = db.get_folder_match(folder)
     series_url = completeness.set_match(folder, url, _text(data, "title"))
+    # A link to a page the site does not have (a typo, a made-up slug) would
+    # leave the title on "error": put the old match back and say so (#15)
+    row = completeness._report_row(folder, _text(data, "where"))
+    if row and row.get("status") == "error" and "404" in str(row.get("reason") or ""):
+        if previous:
+            db.set_folder_match(folder, previous["series_url"], previous["title"])
+        else:
+            db.remove_folder_match(folder)
+        completeness._refresh_row(folder)
+        return jsonify({"error": "not_found", "series_url": series_url}), 404
     return jsonify({"ok": True, "series_url": series_url})
 
 

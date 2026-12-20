@@ -119,6 +119,60 @@ def test_match_endpoint_stores_the_match(client):
     assert db.get_folder_match("Kono Suba") is None
 
 
+def test_a_link_the_site_does_not_have_keeps_the_old_match(client, monkeypatch):
+    """#15: a 404 page must not replace a working match and leave an error."""
+    db.set_folder_match("Kono Suba", KONOSUBA, "KonoSuba")
+    monkeypatch.setattr(completeness, "_refresh_row", lambda *a, **k: None)
+    monkeypatch.setattr(
+        completeness,
+        "_report_row",
+        lambda folder, where: {
+            "folder": folder,
+            "status": "error",
+            "reason": "404 Client Error: Not Found for url",
+        },
+    )
+    response = client.post(
+        "/api/library/match",
+        json={
+            "folder": "Kono Suba",
+            "series_url": "https://aniworld.to/anime/stream/konosuba-typo",
+        },
+    )
+    assert response.status_code == 404
+    assert db.get_folder_match("Kono Suba")["series_url"] == KONOSUBA
+
+
+def test_a_404_without_an_old_match_leaves_none(client, monkeypatch):
+    monkeypatch.setattr(completeness, "_refresh_row", lambda *a, **k: None)
+    monkeypatch.setattr(
+        completeness,
+        "_report_row",
+        lambda folder, where: {"status": "error", "reason": "404 Client Error"},
+    )
+    response = client.post(
+        "/api/library/match",
+        json={"folder": "Kono Suba", "series_url": KONOSUBA + "-typo"},
+    )
+    assert response.status_code == 404
+    assert db.get_folder_match("Kono Suba") is None
+
+
+def test_queue_states_mark_the_running_episode():
+    """#14: the series page shows queued and running episodes as such."""
+    ep1, ep2 = KONOSUBA + "/staffel-1/episode-1", KONOSUBA + "/staffel-1/episode-2"
+    qid = db.add_to_queue("KonoSuba", KONOSUBA, [ep1, ep2], "German Sub", "VOE")
+    assert db.episode_queue_states(KONOSUBA) == {ep1: "queued", ep2: "queued"}
+    with db.session() as conn:
+        conn.execute(
+            "UPDATE download_queue SET status = 'running', current_url = ? WHERE id = ?",
+            (ep2, qid),
+        )
+    assert db.episode_queue_states(KONOSUBA) == {ep1: "queued", ep2: "downloading"}
+    # another library is another copy
+    assert db.episode_queue_states(KONOSUBA, custom_path_id=7) == {}
+
+
 def test_cloud_endpoint(client):
     response = client.post(
         "/api/library/autosync", json={"series_url": KONOSUBA, "enabled": False}
