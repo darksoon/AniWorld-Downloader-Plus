@@ -386,22 +386,26 @@ def _coverage(series_url, have, refresh=False):
     total = 0
     missing = {}
     titles = {}
+    seasons = []
     for season in series.seasons:
         episodes = season.episodes
+        seasons.append((episodes, _episode_languages(season, episodes)))
+    # s.to lists an announced episode without any language badge. When the
+    # series shows badges at all, an episode without one is not out yet, even
+    # in a season that has nothing but announced episodes so far.
+    has_badges = any(languages for _episodes, languages in seasons)
+    for episodes, languages in seasons:
         _collect_titles(titles, episodes)
-        languages = _episode_languages(season, episodes)
         downloaded_urls = set(
             downloaded_episode_owners(episodes, have, strict=False).values()
         )
         for episode in episodes:
             total += 1
             if episode.url not in downloaded_urls:
-                if not languages:
-                    known = None  # the provider does not say
+                if languages or has_badges:
+                    known = (languages or {}).get(episode.url, ())
                 else:
-                    # s.to lists an announced episode without any language
-                    # badge, so it is absent from the map: not out yet
-                    known = languages.get(episode.url, ())
+                    known = None  # the provider does not say
                 missing[episode.url] = list(known) if known is not None else None
     if total:  # an empty scrape is more likely a hiccup than a series with nothing
         try:

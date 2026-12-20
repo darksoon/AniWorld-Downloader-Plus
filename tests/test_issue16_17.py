@@ -121,3 +121,42 @@ def test_check_one_replaces_only_that_row(monkeypatch, tmp_path):
     assert saved["missing_episodes"] == 3
     assert completeness.check_one("Unknown", "Serien") is None
     completeness._state["report"] = None
+
+
+def test_season_with_only_announced_episodes_is_not_missing(monkeypatch):
+    # 3 Body Problem: season 1 has badges, season 2 only an announced episode
+    s1 = [
+        SimpleNamespace(
+            url=f"https://s.to/serie/b/staffel-1/episode-{n}", episode_number=n
+        )
+        for n in (1, 2)
+    ]
+    s2 = [
+        SimpleNamespace(
+            url="https://s.to/serie/b/staffel-2/episode-1", episode_number=1
+        )
+    ]
+    series = SimpleNamespace(
+        seasons=[
+            SimpleNamespace(
+                episodes=s1, episode_languages={1: ("German Dub",), 2: ("German Dub",)}
+            ),
+            SimpleNamespace(episodes=s2, episode_languages={}),
+        ]
+    )
+    monkeypatch.setattr(
+        completeness,
+        "resolve_provider",
+        lambda url: SimpleNamespace(series_cls=lambda url: series),
+    )
+    monkeypatch.setattr(
+        completeness,
+        "downloaded_episode_owners",
+        lambda e, h, strict=False: {
+            i: ep.url for i, ep in enumerate(e) if "staffel-1" in ep.url
+        },
+    )
+    _total, missing = completeness._coverage(
+        "https://s.to/serie/b", set(), refresh=True
+    )
+    assert missing == {s2[0].url: []}
