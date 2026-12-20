@@ -8,7 +8,7 @@ import ffmpeg
 import pytest
 
 from aniworld_plus.models import AniworldEpisode
-from aniworld_plus.models.common import common
+from aniworld_plus.models.common import common, hls
 
 
 def test_manual_hls_reports_segment_progress_in_terminal(tmp_path, monkeypatch, capsys):
@@ -255,3 +255,48 @@ def test_cancel_during_parallel_fetch_is_not_swallowed(tmp_path, monkeypatch):
         common._download_full_stream(
             stream_url, tmp_path / "e.mkv", {}, {}, {}, "copy", "", "deu"
         )
+
+
+@pytest.mark.parametrize("master", [False, True])
+@pytest.mark.parametrize("newline", ["\n", "\r\n", "\r"])
+def test_parallel_hls_fetches_each_playlist_once(
+    tmp_path, monkeypatch, master, newline
+):
+    root = "https://cdn.example/"
+    playlists = {
+        root + "video.m3u8": newline.join(
+            ["#EXTM3U", "#EXTINF:2,", "a.ts", "#EXT-X-ENDLIST"]
+        )
+    }
+    if master:
+        playlists[root + "master.m3u8"] = (
+            "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nvideo.m3u8"
+        )
+    monkeypatch.setattr(hls, "_fetch_text", lambda url, headers: playlists.pop(url))
+    monkeypatch.setattr(hls, "_fetch_bytes", lambda *_: b"segment")
+
+    url = root + ("master.m3u8" if master else "video.m3u8")
+    [video] = hls.download_hls_parallel(url, tmp_path / "out")
+    assert video.read_bytes() == b"segment"
+    assert not playlists
+
+
+def test_parallel_hls_still_rejects_playlists_without_endlist(tmp_path, monkeypatch):
+    monkeypatch.setattr(hls, "_fetch_text", lambda *_: "#EXTM3U\n#EXTINF:2,\na.ts\n")
+    with pytest.raises(hls.HLSUnsupported, match="ENDLIST"):
+        hls.download_hls_parallel("https://cdn.example/movie.m3u8", tmp_path / "out")
+
+
+def test_parallel_hls_refreshes_a_playlist_that_was_still_growing(
+    tmp_path, monkeypatch
+):
+    partial = "#EXTM3U\n#EXTINF:2,\na.ts\n"
+    complete = partial + "#EXTINF:2,\nb.ts\n#EXT-X-ENDLIST\n"
+    monkeypatch.setattr(hls, "_fetch_text", Mock(side_effect=[partial, complete]))
+    monkeypatch.setattr(
+        hls, "_fetch_bytes", lambda url, _: url.rsplit("/", 1)[1].encode()
+    )
+    [video] = hls.download_hls_parallel(
+        "https://cdn.example/movie.m3u8", tmp_path / "out"
+    )
+    assert video.read_bytes() == b"a.tsb.ts"

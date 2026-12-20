@@ -79,7 +79,6 @@ class MoflixEpisode:
         self.__episode_id = None
 
         self.__selected_path_param = selected_path
-        self.__selected_language_param = selected_language
         self.__selected_provider_param = selected_provider
 
         self.__provider_data = None
@@ -91,9 +90,6 @@ class MoflixEpisode:
         self.__provider_url = None
 
         self.__base_folder = None
-        self.__folder_path = None
-        self.__file_name = None
-        self.__file_extension = None
         self.__episode_path = None
 
         self.__is_downloaded = None
@@ -316,7 +312,6 @@ class MoflixEpisode:
         self.__selected_path = None
         self.__is_downloaded = None
         self.__base_folder = None
-        self.__folder_path = None
         self.__episode_path = None
 
     @property

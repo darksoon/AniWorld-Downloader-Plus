@@ -13,6 +13,8 @@ having the loop grind on through the rest of the season.
 """
 
 from ...config import logger
+from .common import DownloadCancelled
+from .http import PlayerVerificationTimeout
 
 
 class EpisodesFailed(Exception):
@@ -25,7 +27,13 @@ class EpisodesFailed(Exception):
     def __init__(self, failures, total=None):
         self.failures = list(failures or [])
         self.total = total
-        message = f"{len(self.failures)} episode(s) failed"
+        seasons = sum(
+            isinstance(item, tuple) and str(item[0]).startswith("Season ")
+            for item in self.failures
+        )
+        message = f"{len(self.failures) - seasons} episode(s) failed"
+        if seasons:
+            message = f"{seasons} season(s) and " + message
         if total:
             message += f" (of {total})"
         super().__init__(message)
@@ -59,11 +67,34 @@ def run_each(episodes, action):
 
 
 def run_seasons(seasons, action):
-    """Run each season's own batch and collect the reported episode failures."""
+    """Keep both season and episode failures without abandoning later seasons.
+
+    A season that fails as a whole (its page did not load, say) is recorded as
+    "Season N" and the next season still runs. Cancelling and a player check
+    that timed out still stop everything.
+    """
     failures = []
-    for season in seasons:
-        failures.extend(getattr(season, action)() or [])
+    for index, season in enumerate(seasons, 1):
+        try:
+            failures.extend(getattr(season, action)() or [])
+        except (DownloadCancelled, PlayerVerificationTimeout):
+            raise
+        except Exception as exc:
+            try:
+                number = season.season_number
+            except (AttributeError, ValueError):
+                number = index
+            name = f"Season {number}"
+            logger.error("%s failed: %s", name, exc)
+            failures.append((name, exc))
     return failures
+
+
+def _has_season_failure(exc):
+    return any(
+        isinstance(item, tuple) and str(item[0]).startswith("Season ")
+        for item in exc.failures
+    )
 
 
 def run_batch(items, action, run, label):
@@ -74,6 +105,9 @@ def run_batch(items, action, run, label):
     for item in items:
         try:
             run(item)
+        except DownloadCancelled:
+            # Cancelling ends the whole batch, not just this item.
+            raise
         except EpisodesFailed as exc:
             # The episodes were logged and summarised where they failed.
             failures.append((label(item), exc))
@@ -90,8 +124,10 @@ def run_batch(items, action, run, label):
 
     # A single item that only failed inside (a season whose episodes already
     # printed their own summary) needs no second summary around it.
+    # A season that failed as a whole was only logged, so say it here.
     already_reported = len(items) == 1 and all(
-        isinstance(exc, EpisodesFailed) for _label_, exc in failures
+        isinstance(exc, EpisodesFailed) and not _has_season_failure(exc)
+        for _label_, exc in failures
     )
     if not already_reported:
         report(len(items), failures, action)
