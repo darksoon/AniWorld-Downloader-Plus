@@ -789,3 +789,26 @@ html[data-theme="light"] .empty-state .empty-art { filter: none; }
   .queue-item-actions { flex-wrap: wrap; flex-shrink: 1; align-items: center; }
   .queue-item-actions .btn { white-space: nowrap; }
 }
+
+/* Auto-Sync switch in the poster corner (#18) */
+.lib-card-sync {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  z-index: 2;
+  transition: transform 0.12s ease, color 0.12s ease;
+}
+.lib-card-sync.is-on { color: var(--accent, #8b5cf6); }
+.lib-card-sync.is-off { color: var(--text-secondary); opacity: 0.85; }
+.lib-card-sync:hover { transform: scale(1.1); opacity: 1; }
+.lib-card-sync:focus-visible { outline: 2px solid var(--accent, #8b5cf6); outline-offset: 2px; }
+.lib-card-sync[data-busy] { opacity: 0.5; pointer-events: none; }

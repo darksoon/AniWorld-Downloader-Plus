@@ -188,6 +188,8 @@
       "library.grid.f_problem": "Dateiprobleme",
       "library.grid.f_unmatched": "Nicht gefunden",
       "library.grid.f_complete": "Vollständig",
+      "library.grid.f_sync_on": "Auto-Sync an",
+      "library.grid.f_sync_off": "Auto-Sync aus",
       "library.grid.f_waiting": "Synchro folgt",
       "library.grid.f_extras": "Komplett bis auf Specials",
       "library.grid.f_multi": "Mehrere Filter wählen: Es erscheinen nur Titel, auf die alle passen",

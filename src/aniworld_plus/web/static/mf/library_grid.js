@@ -68,7 +68,7 @@
 
   // Zustand eines Titels für Filter und Markierung
   /* Filters can be combined: a title shows only if it has every picked tag. */
-  const FILTER_KEYS = ["incomplete", "problem", "waiting", "extras", "unmatched", "complete"];
+  const FILTER_KEYS = ["incomplete", "problem", "waiting", "extras", "unmatched", "complete", "sync_on", "sync_off"];
   function loadFilters() {
     try {
       const saved = JSON.parse(localStorage.getItem("aw-lib-filters") || "null");
@@ -95,6 +95,7 @@
     } else {
       tags.add("unmatched");
     }
+    if (row.series_url) tags.add(row.autosync === false ? "sync_off" : "sync_on");
     return tags;
   }
   function matchesFilters(row) {
@@ -316,6 +317,49 @@
     return `/series?folder=${encodeURIComponent(row.folder)}&where=${encodeURIComponent(row.where || "")}`;
   }
 
+  /* Auto-Sync on/off right on the poster (#18), without opening the series */
+  const SYNC_ON =
+    '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg>';
+  const SYNC_OFF =
+    '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M19.35 10.04A7.49 7.49 0 0 0 12 4c-1.48 0-2.85.43-4.01 1.17M5.35 8.04A5.994 5.994 0 0 0 1 14c0 3.31 2.69 6 6 6h11.5M22.6 17.3A5 5 0 0 0 19.35 10.04"/><path stroke="currentColor" stroke-width="1.8" d="M3 3l18 18"/></svg>';
+  function syncToggle(row) {
+    const on = row.autosync !== false;
+    const label = on
+      ? t("library.cloud_on", "Auto: new episodes download by themselves. Click for manual.")
+      : t("library.cloud_off", "Manual: nothing downloads by itself. Click for auto.");
+    return `<span class="lib-card-sync ${on ? "is-on" : "is-off"}" role="switch" tabindex="0" aria-checked="${on}"
+      data-sync="${esc(row.folder)}" title="${esc(label)}" aria-label="${esc(label)}">${on ? SYNC_ON : SYNC_OFF}</span>`;
+  }
+
+  async function toggleSync(node) {
+    const row = reportRow(node.dataset.sync);
+    if (!row || !row.series_url || node.dataset.busy) return;
+    const enabled = row.autosync === false;
+    node.dataset.busy = "1";
+    try {
+      await apiSend("/api/library/autosync", "POST", {
+        series_url: row.series_url,
+        title: row.folder,
+        enabled,
+      });
+    } catch (error) {
+      delete node.dataset.busy;
+      showToast(error.message);
+      return;
+    }
+    // every row of this series (dub and sub copy) follows
+    for (const other of report.values()) {
+      if (other.series_url === row.series_url) other.autosync = enabled;
+    }
+    showToast(
+      enabled
+        ? t("library.cloud_now_on", "Auto: this series now downloads by itself")
+        : t("library.cloud_now_off", "Manual: this series no longer downloads by itself")
+    );
+    renderGrid();
+    filterChanged();
+  }
+
   function card({ entry, row }) {
     const loc = current();
     const flag = flagOf(row);
@@ -327,7 +371,7 @@
         <div class="lib-card-poster">
           <span class="lib-card-initial" aria-hidden="true">${initial}</span>
           <img loading="lazy" decoding="async" alt="" src="${esc(poster)}" onerror="this.remove()" />
-          ${row && row.series_url && row.autosync === false ? `<span class="lib-card-manual" title="${esc(t("library.grid.manual_hint", "Manual: does not download new episodes by itself"))}">${esc(t("library.grid.manual", "Manual"))}</span>` : ""}
+          ${row && row.series_url ? syncToggle(row) : ""}
         </div>
         <div class="v2lib-card-body">
           <div class="lib-card-title">${esc(entry.folder)}</div>
@@ -557,9 +601,24 @@
   });
 
   grid.addEventListener("click", (event) => {
+    const sync = event.target.closest("[data-sync]");
+    if (sync) {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleSync(sync);
+      return;
+    }
     const cardNode = event.target.closest(".lib-card");
     if (!cardNode || cardNode.tagName === "A") return; // links go to /series
     openDetail(cardNode.dataset.folder);
+  });
+
+  grid.addEventListener("keydown", (event) => {
+    const sync = event.target.closest("[data-sync]");
+    if (!sync || (event.key !== "Enter" && event.key !== " ")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    toggleSync(sync);
   });
 
   detailBody.addEventListener("click", (event) => {
