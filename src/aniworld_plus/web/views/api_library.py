@@ -642,10 +642,17 @@ def library_queue_language():
         row = autosync.queue_in_language(
             folder, _text(data, "where") or None, episodes, language
         )
-    except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+    except ValueError:
+        return jsonify({"error": "Unknown language"}), 400
     except LookupError as exc:
-        return jsonify({"error": str(exc)}), 404
+        # only our own fixed texts go out, never an exception's details
+        known = {
+            "This folder is not matched to a series yet",
+            "No such folder in the library",
+        }
+        text = str(exc)
+        message = next((k for k in known if k == text), "No such folder in the library")
+        return jsonify({"error": message}), 404
     return jsonify({"ok": True, **row})
 
 
