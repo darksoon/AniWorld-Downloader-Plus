@@ -653,6 +653,8 @@
   margin: 0 0 16px;
   padding: 0;
   display: grid;
+  /* minmax(0, …): a long file name must not widen the list past the card */
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 
@@ -660,6 +662,7 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
+  min-width: 0;
   padding: 12px 14px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
@@ -721,6 +724,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
   padding-top: 8px;
   margin-top: 8px;
   border-top: 1px solid var(--border);
