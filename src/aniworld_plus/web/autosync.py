@@ -380,7 +380,58 @@ def find_candidates():
                     "root_name": root_name,
                 }
             )
-    return candidates
+    return _one_copy_per_place(candidates)
+
+
+def _one_copy_per_place(candidates):
+    """Keep one folder per series, library and language.
+
+    Two folders for the same show side by side ("Show" and a media manager's
+    "Show (2025) [imdbid-…]") are one copy split in two, not two copies. Filling
+    in the near-empty one re-downloads the whole series, so only the folder
+    with the most episodes is synced; the other is left alone. A dub and a sub
+    of the same show stay two copies. A folder whose language cannot be told
+    (no video in it yet) counts as a split of whichever copy sits next to it.
+    """
+    groups = {}
+    for candidate in candidates:
+        base = (
+            normalize_url(candidate["series_url"]),
+            candidate["custom_path_id"],
+            candidate["lang_folder"],
+        )
+        try:
+            count = len(episodes_in_folder(candidate["folder"]))
+        except OSError:
+            count = 0
+        try:
+            languages = frozenset(
+                detect_languages(candidate["folder"], candidate["lang_folder"])
+            )
+        except Exception:
+            languages = frozenset()
+        groups.setdefault(base, []).append((count, languages, candidate))
+
+    kept_ids = set()
+    for members in groups.values():
+        if len(members) == 1:
+            kept_ids.add(id(members[0][2]))
+            continue
+        known = [m for m in members if m[1]]
+        clusters = {}
+        for member in known or members:
+            clusters.setdefault(member[1], []).append(member)
+        for cluster in clusters.values():
+            best = max(cluster, key=lambda m: m[0])
+            kept_ids.add(id(best[2]))
+        for count, _languages, candidate in members:
+            if id(candidate) not in kept_ids:
+                logger.info(
+                    "AutoSync: %s splits a copy of %s, syncing the fuller folder",
+                    candidate["folder"].name,
+                    candidate["title"],
+                )
+    return [c for c in candidates if id(c) in kept_ids]
 
 
 # ---------------------------------------------------------------------------

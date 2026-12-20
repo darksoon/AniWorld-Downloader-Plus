@@ -324,9 +324,13 @@
 
     const running = status && status.running;
     const nextText = running ? t("autosync.running", "Running...") : shortWhen(status && status.next_run, true);
-    const checked = ago(seriesData.checked_at);
+    // Every run reads the site's new-episodes list once and covers every
+    // followed series, so a series was last checked when Auto-Sync last ran.
+    const lastRun = seriesData.last_run || (status && status.last_run) || null;
     listBox.innerHTML = rows
       .map((row) => {
+        const checkedAt = row.autosync ? lastRun : null;
+        const checked = checkedAt ? ago(checkedAt) : "—";
         const key = keyOf(row);
         const selected = key === selectedKey;
         // the state first: on a phone the end of this line gets cut
@@ -353,8 +357,8 @@
             </span>
             <span class="as-row-col as-row-col-checked">
               <span class="as-col-label">${esc(t("autosync.v3.last_checked", "Last checked"))}</span>
-              <span class="as-col-value" title="${esc(formatTime(seriesData.checked_at))}"
-                ${seriesData.checked_at ? `data-ago="${esc(seriesData.checked_at)}"` : ""}>${esc(checked)}</span>
+              <span class="as-col-value" title="${esc(checkedAt ? formatTime(checkedAt) : "")}"
+                ${checkedAt ? `data-ago="${esc(checkedAt)}"` : ""}>${esc(checked)}</span>
             </span>
             <span class="as-row-col">
               <span class="as-col-label">${esc(t("autosync.next_run", "Next run"))}</span>
@@ -376,7 +380,7 @@
     }
     el("asListFoot").textContent = t(
       "autosync.v3.list_foot",
-      "\"Last checked\" is the last library check. The cloud switches Auto-Sync on or off per series."
+      "\"Last checked\" is the last Auto-Sync run: each run reads the list of new episodes once and so checks every followed series. The cloud switches Auto-Sync on or off per series."
     );
   }
 

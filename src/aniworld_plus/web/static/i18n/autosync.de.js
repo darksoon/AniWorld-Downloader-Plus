@@ -28,7 +28,7 @@ window.addTranslations("de", {
   "autosync.v3.complete": "vollständig",
   "autosync.v3.last_checked": "Zuletzt geprüft",
   "autosync.v3.manual": "Manuell",
-  "autosync.v3.list_foot": "„Zuletzt geprüft“ ist die letzte Bibliotheksprüfung. Die Wolke schaltet Auto-Sync pro Serie ein oder aus.",
+  "autosync.v3.list_foot": "„Zuletzt geprüft“ ist der letzte Auto-Sync-Lauf: Jeder Lauf liest einmal die Liste neuer Folgen und prüft damit alle verfolgten Serien. Die Wolke schaltet Auto-Sync pro Serie ein oder aus.",
   "autosync.v3.episodes_to_queue": "Folgen zum Einreihen",
   "autosync.v3.and_more": "und {n} weitere",
   "autosync.v3.not_checked": "Noch nicht geprüft",
