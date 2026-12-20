@@ -28,7 +28,7 @@
   const state = {
     view: store.get("aw-lib-view", "grid"),
     location: store.get("aw-lib-location", ""),
-    filter: store.get("aw-lib-filter", "all"),
+    filters: loadFilters(),
     sort: store.get("aw-lib-sort", "name"),
     q: "",
   };
@@ -67,6 +67,42 @@
   }
 
   // Zustand eines Titels für Filter und Markierung
+  /* Filters can be combined: a title shows only if it has every picked tag. */
+  const FILTER_KEYS = ["incomplete", "problem", "waiting", "extras", "unmatched", "complete"];
+  function loadFilters() {
+    try {
+      const saved = JSON.parse(localStorage.getItem("aw-lib-filters") || "null");
+      if (Array.isArray(saved)) return saved.filter((key) => FILTER_KEYS.includes(key));
+      const old = localStorage.getItem("aw-lib-filter"); // single filter from 5.12.6 and older
+      return old && FILTER_KEYS.includes(old) ? [old] : [];
+    } catch (e) {
+      return [];
+    }
+  }
+  function saveFilters() {
+    store.set("aw-lib-filters", JSON.stringify(state.filters));
+  }
+
+  /* Every tag that fits a title; unlike flagOf a title can have several. */
+  function tagsOf(row) {
+    const tags = new Set();
+    if (!row) return tags;
+    if ((row.problems || []).length) tags.add("problem");
+    if (row.status === "complete" || row.status === "incomplete") {
+      tags.add(row.status);
+      if (row.waiting) tags.add("waiting");
+      if (row.status === "complete" && (row.extras || []).length) tags.add("extras");
+    } else {
+      tags.add("unmatched");
+    }
+    return tags;
+  }
+  function matchesFilters(row) {
+    if (!state.filters.length) return true;
+    const tags = tagsOf(row);
+    return state.filters.every((key) => tags.has(key));
+  }
+
   function flagOf(row) {
     if (!row) return "unchecked";
     if ((row.problems || []).length) return "problem";
@@ -193,27 +229,32 @@
   }
 
   function renderFilters() {
-    const counts = { all: 0, incomplete: 0, complete: 0, problem: 0, unmatched: 0 };
+    const counts = { all: 0 };
+    FILTER_KEYS.forEach((key) => (counts[key] = 0));
+    const add = (row) => {
+      counts.all += 1;
+      tagsOf(row).forEach((key) => (counts[key] += 1));
+    };
     if (state.view === "list") {
       // The list shows every library, so count the whole report
-      report.forEach((row) => {
-        counts.all += 1;
-        const flag = flagOf(row);
-        if (flag in counts) counts[flag] += 1;
-      });
+      report.forEach(add);
     } else {
-      titles.forEach((entry) => {
-        counts.all += 1;
-        const flag = flagOf(reportRow(entry.folder));
-        if (flag in counts) counts[flag] += 1;
-      });
+      titles.forEach((entry) => add(reportRow(entry.folder)));
     }
-    if (state.filter !== "all" && !counts[state.filter]) state.filter = "all";
+    // A picked filter nothing fits any more is dropped
+    const kept = state.filters.filter((key) => counts[key]);
+    if (kept.length !== state.filters.length) {
+      state.filters = kept;
+      saveFilters();
+    }
     filterChips.querySelectorAll("[data-filter]").forEach((chip) => {
-      chip.classList.toggle("is-active", chip.dataset.filter === state.filter);
+      const key = chip.dataset.filter;
+      const active = key === "all" ? !state.filters.length : state.filters.includes(key);
+      chip.classList.toggle("is-active", active);
+      chip.setAttribute("aria-pressed", active ? "true" : "false");
       const count = chip.querySelector(".chip-count");
-      if (count) count.textContent = counts[chip.dataset.filter] || 0;
-      chip.hidden = chip.dataset.filter !== "all" && !counts[chip.dataset.filter];
+      if (count) count.textContent = counts[key] || 0;
+      chip.hidden = key !== "all" && !counts[key];
     });
   }
 
@@ -223,7 +264,7 @@
       .map((entry) => ({ entry, row: reportRow(entry.folder) }))
       .filter(({ entry, row }) => {
         if (q && !entry.folder.toLowerCase().includes(q)) return false;
-        return state.filter === "all" || flagOf(row) === state.filter;
+        return matchesFilters(row);
       });
     rows.sort((a, b) => {
       if (state.sort === "missing") {
@@ -435,8 +476,7 @@
   window.LibFilter = function (where, folder) {
     const q = state.q.toLowerCase();
     if (q && !String(folder).toLowerCase().includes(q)) return false;
-    if (state.filter === "all") return true;
-    return flagOf(report.get(`${where}|${folder}`)) === state.filter;
+    return matchesFilters(report.get(`${where}|${folder}`));
   };
   function filterChanged() {
     document.dispatchEvent(new CustomEvent("library-filter-changed"));
@@ -472,8 +512,8 @@
     if (!chip || chip.dataset.loc === state.location) return;
     state.location = chip.dataset.loc;
     store.set("aw-lib-location", state.location);
-    state.filter = "all";
-    store.set("aw-lib-filter", "all");
+    state.filters = [];
+    saveFilters();
     renderLocations();
     try {
       await loadTitles();
@@ -486,8 +526,15 @@
   filterChips.addEventListener("click", (event) => {
     const chip = event.target.closest("[data-filter]");
     if (!chip) return;
-    state.filter = chip.dataset.filter;
-    store.set("aw-lib-filter", state.filter);
+    const key = chip.dataset.filter;
+    if (key === "all") {
+      state.filters = [];
+    } else if (state.filters.includes(key)) {
+      state.filters = state.filters.filter((other) => other !== key);
+    } else {
+      state.filters = [...state.filters, key];
+    }
+    saveFilters();
     renderGrid();
     filterChanged();
   });
