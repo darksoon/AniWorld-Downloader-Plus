@@ -931,6 +931,56 @@ def run_check(limit=None, refresh=False, path_ids=None):
         _run_lock.release()
 
 
+def check_one(folder_name, where=""):
+    """Check one title afresh and put its row into the saved report.
+
+    Bypasses the cache for this title only, so a page can be brought up to
+    date in seconds instead of re-checking the whole library. Returns the new
+    row, None when the folder does not exist (any more).
+    """
+    if not _run_lock.acquire(blocking=False):
+        raise RuntimeError("A completeness check is already running")
+    try:
+        where = where or ""
+        hit = None
+        for folder, label, path_id in _title_folders():
+            if _name(folder) == folder_name and (label or "") == where:
+                hit = (folder, label, path_id)
+                break
+        if hit is None:
+            return None
+        folder, label, path_id = hit
+        row = _check_folder(
+            folder, label, refresh=True, sites=sites_for_path(path_id, _root_sites())
+        )
+        with _state_lock:
+            report = _state.get("report") or _load_report() or {"results": []}
+            rows = [
+                r
+                for r in report.get("results") or []
+                if (r.get("folder"), r.get("where") or "") != (folder_name, where)
+            ]
+            if row is not None:
+                rows.append(row)
+                rows.sort(
+                    key=lambda r: (
+                        (r.get("where") or "").lower(),
+                        str(r.get("folder") or "").lower(),
+                    )
+                )
+            report = {**report, "results": rows, "checked": len(rows)}
+            _recount(report)
+            _state["report"] = report
+        _save_report(report)
+        try:
+            settle_finished_queue([row] if row else [])
+        except Exception as exc:  # pragma: no cover - the row matters more
+            logger.debug("completeness: could not settle the queue: %s", exc)
+        return row
+    finally:
+        _run_lock.release()
+
+
 def _rows_of_unavailable_roots(names):
     """Rows of the last report that belong to a library not mounted now."""
     if not names:

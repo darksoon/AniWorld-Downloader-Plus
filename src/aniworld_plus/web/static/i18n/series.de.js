@@ -62,6 +62,8 @@ window.addTranslations("de", {
   "series.copy_lang": "Deine Kopie",
   "series.col_languages": "Online auf",
   "series.recheck": "Bibliothek prüfen",
+  "series.recheck_one": "Nur diese Serie prüfen",
+  "series.recheck_one_hint": "Prüft nur diesen Titel neu gegen die Seite, ohne Cache.",
   "series.recheck_hint": "Prüft die ganze Bibliothek auf Vollständigkeit und zeigt danach diesen Titel neu an.",
   "series.redownload": "Neu laden",
   "series.repairing": "Wird neu geladen",

@@ -84,3 +84,40 @@ def test_relative_temp_dir_is_refused():
 
     with pytest.raises(settings_store.SettingsError):
         settings_store.update_settings({"temp_dir": "relative/dir"})
+
+
+def test_check_one_replaces_only_that_row(monkeypatch, tmp_path):
+    folder = tmp_path / "12 12 12"
+    folder.mkdir()
+    monkeypatch.setattr(
+        completeness, "_title_folders", lambda roots=None: [(folder, "Serien", 1)]
+    )
+    monkeypatch.setattr(completeness, "_root_sites", lambda: None)
+    monkeypatch.setattr(completeness, "sites_for_path", lambda pid, sites=None: None)
+    seen = {}
+
+    def fake_check(f, where, refresh=False, sites=None, cached_files=False):
+        seen["refresh"] = refresh
+        return {"folder": f.name, "where": where, "status": "complete", "missing": 0}
+
+    monkeypatch.setattr(completeness, "_check_folder", fake_check)
+    saved = {}
+    monkeypatch.setattr(completeness, "_save_report", lambda r: saved.update(r))
+    monkeypatch.setattr(completeness, "settle_finished_queue", lambda rows: None)
+    other = {"folder": "Other", "where": "Serien", "status": "incomplete", "missing": 3}
+    old = {
+        "folder": "12 12 12",
+        "where": "Serien",
+        "status": "incomplete",
+        "missing": 1,
+    }
+    completeness._state["report"] = {"results": [old, other]}
+
+    row = completeness.check_one("12 12 12", "Serien")
+    assert row["status"] == "complete" and seen["refresh"] is True
+    results = {r["folder"]: r for r in saved["results"]}
+    assert results["12 12 12"]["status"] == "complete"
+    assert results["Other"] == other
+    assert saved["missing_episodes"] == 3
+    assert completeness.check_one("Unknown", "Serien") is None
+    completeness._state["report"] = None

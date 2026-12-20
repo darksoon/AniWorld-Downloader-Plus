@@ -31,6 +31,7 @@ def register(bp):
         "/library/check/ignore", view_func=library_check_ignore, methods=["POST"]
     )
     bp.add_url_rule("/library/check/status", view_func=library_check_status)
+    bp.add_url_rule("/library/check/one", view_func=library_check_one, methods=["POST"])
     bp.add_url_rule("/library/series", view_func=library_series)
     bp.add_url_rule("/library/series/titles", view_func=library_series_titles)
     bp.add_url_rule(
@@ -265,6 +266,28 @@ def library_check_status():
     data = completeness.state()
     data["autosync_enabled"] = autosync_enabled()
     return jsonify(data)
+
+
+def library_check_one():
+    """Check only one title afresh (series page button), synchronously."""
+    _guard()
+    if not _sent_as_json():
+        return jsonify({"error": "Content-Type must be application/json"}), 415
+    data = request.get_json(silent=True) or {}
+    folder = str(data.get("folder") or "").strip()
+    where = str(data.get("where") or "").strip()
+    if not folder:
+        return jsonify({"error": "folder is required"}), 400
+    try:
+        row = completeness.check_one(folder, where)
+    except RuntimeError as exc:
+        return jsonify({"error": str(exc)}), 409
+    except Exception:  # network or parser trouble
+        logger.exception("Checking one title failed")
+        return jsonify({"error": "Could not check this title (see log)"}), 502
+    if row is None:
+        return jsonify({"error": "Folder not found"}), 404
+    return jsonify({"ok": True, "row": row})
 
 
 def library_series():

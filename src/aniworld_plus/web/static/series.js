@@ -393,7 +393,12 @@
     const actions = [
       `<button type="button" class="btn btn-primary sv-check" data-action="check" ${view.checking ? "disabled" : ""}
         title="${escape(t("series.recheck_hint", "Runs the completeness check for the whole library, then shows this title again."))}">
-        <i class="fa-solid ${view.checking ? "fa-spinner fa-spin" : "fa-rotate"}" aria-hidden="true"></i> ${escape(checkLabel)}</button>`
+        <i class="fa-solid ${view.checking ? "fa-spinner fa-spin" : "fa-rotate"}" aria-hidden="true"></i> ${escape(checkLabel)}</button>`,
+      `<button type="button" class="btn btn-secondary" data-action="check-one" ${view.checking || view.checkingOne ? "disabled" : ""}
+        title="${escape(t("series.recheck_one_hint", "Checks only this title against the site again, without the cache."))}">
+        <i class="fa-solid ${view.checkingOne ? "fa-spinner fa-spin" : "fa-arrows-rotate"}" aria-hidden="true"></i> ${escape(
+          view.checkingOne ? t("library.check_running", "Checking...") : t("series.recheck_one", "Check this title")
+        )}</button>`
     ];
     if (matched) {
       const auto = row.autosync !== false;
@@ -1291,6 +1296,18 @@
 
     el.disabled = true;
     try {
+      if (action === "check-one") {
+        view.checkingOne = true;
+        render();
+        try {
+          await apiSend("/api/library/check/one", "POST", { folder, where });
+        } finally {
+          view.checkingOne = false;
+        }
+        view.picked = null;
+        await load();
+        return;
+      }
       if (action === "check") {
         await apiSend("/api/library/check", "POST");
         view.checking = true;
