@@ -10,7 +10,7 @@ import time
 
 from ..logger import get_logger
 from ..providers import normalize_url, resolve_provider
-from . import db, disk_guard, history, paths, queue_pause, webhook
+from . import db, disk_guard, history, mirror, paths, queue_pause, webhook
 from .media import mangafire_format
 
 logger = get_logger(__name__)
@@ -318,6 +318,42 @@ def _process(item):
                 remember("retry", exc)
                 parked[index] = entry
                 return False
+            # Every hoster failed: the sister site (aniworld <-> s.to) may
+            # still have the episode, saved under the usual name
+            if (
+                episode is not None
+                and mirror.applies(provider, exc)
+                and not db.cancel_flags(queue_id)[0]
+            ):
+                twin = None
+                try:
+                    twin = mirror.mirror_episode(
+                        episode,
+                        lambda u: _build_episode(u, extra, item, selected_path)[1],
+                    )
+                    if twin is not None:
+                        logger.warning(
+                            "All hosters of %s failed, loading %s instead",
+                            url,
+                            twin.url,
+                        )
+                        captcha._local.queue_id = queue_id
+                        try:
+                            twin.download()
+                        finally:
+                            captcha._local.queue_id = None
+                        episode = twin
+                        remember(history.file_status(episode_path(), started_wall))
+                        return True
+                except Exception as mirror_exc:
+                    captcha._local.queue_id = None
+                    logger.warning(
+                        "Sister site failed too for %s: %s",
+                        getattr(twin, "url", url),
+                        mirror_exc,
+                    )
+                    exc = RuntimeError(f"{exc} | Sister site: {mirror_exc}")
+                    last_error[-1] = str(exc)
             if not last_try and not db.cancel_flags(queue_id)[0]:
                 logger.warning(
                     "Download failed for %s: %s (will retry at the end)", url, exc

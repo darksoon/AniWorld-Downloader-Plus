@@ -529,6 +529,7 @@ def read_settings():
         "autosync_schedule": autosync_schedule_description(),
         "path_preview": preview_paths(),
         "movie_folder": _flag("ANIWORLD_MOVIE_FOLDER", "1"),
+        "mirror_fallback": _flag("ANIWORLD_MIRROR_FALLBACK", "1"),
         "reuse_existing_folder": _flag("ANIWORLD_REUSE_EXISTING_FOLDER"),
         "ui_language": ui_language(),
         "output_format": output_format(),
@@ -560,6 +561,7 @@ _BOOL_SETTINGS = {
     "autosync_new_only": "ANIWORLD_AUTOSYNC_NEW_ONLY",
     "autosync_backfill": "ANIWORLD_AUTOSYNC_BACKFILL",
     "movie_folder": "ANIWORLD_MOVIE_FOLDER",
+    "mirror_fallback": "ANIWORLD_MIRROR_FALLBACK",
     "reuse_existing_folder": "ANIWORLD_REUSE_EXISTING_FOLDER",
     **{f"enable_{site}": site_env_key(site) for site in SITE_KEYS},
 }

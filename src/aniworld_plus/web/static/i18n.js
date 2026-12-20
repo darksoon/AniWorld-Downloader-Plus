@@ -563,6 +563,9 @@
       "settings.output_format_hint":
         "Container für heruntergeladene Dateien. MP4 ist am kompatibelsten mit Playern und Plex.",
       "settings.movie_folder": "Filme in eigenen Ordner legen",
+      "settings.mirror_fallback": "Auf die Schwesterseite ausweichen, wenn alle Hoster scheitern",
+      "settings.mirror_fallback_hint":
+        "Funktioniert kein Hoster einer aniworld.to-Folge, wird dieselbe Folge von s.to geladen (und umgekehrt). Die Serie wird über die IMDb-ID zugeordnet, die Datei behält ihren gewohnten Namen.",
       "settings.movie_folder_hint":
         'Ist die Option aus, landet ein Film direkt im Downloadpfad statt in einem "Titel (Jahr)"-Ordner.',
       "settings.appearance": "Aussehen",

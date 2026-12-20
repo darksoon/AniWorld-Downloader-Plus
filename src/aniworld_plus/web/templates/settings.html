@@ -337,6 +337,14 @@
         {% call card("h-behavior", "fa-download", "settings.v3.folders", "Files and folders", "settings.v3.folders_desc", "How downloads are named and where in the library they go.") %}
         <div class="sv3-toggles">
           <label class="sv3-toggle">
+            <input type="checkbox" class="sv3-switch" role="switch" id="mirrorFallback" data-setting="mirror_fallback"
+              aria-describedby="mirrorFallbackHint" />
+            <span class="sv3-toggle-text">
+              <span class="sv3-toggle-title" data-i18n="settings.mirror_fallback">Try the sister site when all hosters fail</span>
+              <span class="sv3-toggle-hint" id="mirrorFallbackHint" data-i18n="settings.mirror_fallback_hint">If no hoster of an aniworld.to episode works, the same episode is loaded from s.to (and the other way round). The series is matched by its IMDb ID and the file keeps its usual name.</span>
+            </span>
+          </label>
+          <label class="sv3-toggle">
             <input type="checkbox" class="sv3-switch" role="switch" id="seasonEpisodeNumbers" data-setting="season_episode_numbers"
               aria-describedby="seasonEpisodeNumbersHint seasonEpisodeNumbersMigration" />
             <span class="sv3-toggle-text">
