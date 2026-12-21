@@ -15,14 +15,14 @@ from niquests import Session
 from urllib3.exceptions import InsecureRequestWarning
 
 try:
-    from ...config import GLOBAL_SESSION, STO_DOMAINS, STO_HOST_RE, STO_IP
+    from ...config import GLOBAL_SESSION, STO_DOMAINS, STO_HOST_RE
     from ..common.http import (
         PlayerLinkGone,
         raise_for_gone_player_link,
         raise_for_hoster_status,
     )
 except ImportError:
-    from aniworld_plus.config import GLOBAL_SESSION, STO_DOMAINS, STO_HOST_RE, STO_IP
+    from aniworld_plus.config import GLOBAL_SESSION, STO_DOMAINS, STO_HOST_RE
     from aniworld_plus.models.common.http import (
         PlayerLinkGone,
         raise_for_gone_player_link,
@@ -211,15 +211,6 @@ def sto_get(url, session=None, timeout=10, *, preferred_host=None, **kwargs):
                 _active_idx = idx
             return response
 
-    # Last resort: the raw IP with a Host header.
-    ip_kwargs = dict(kwargs)
-    ip_kwargs["verify"] = False
-    response = fetch(
-        f"https://{STO_IP}{path}",
-        ip_kwargs,
-        extra_headers={"Host": STO_DOMAINS[0]},
-    )
-    if response is not None:
-        return response
-
+    # No raw-IP fallback: its certificate cannot be checked, and an unchecked
+    # answer would decide which file lands in the library.
     raise last_err or RuntimeError(f"all serienstream hosts failed for {url}")

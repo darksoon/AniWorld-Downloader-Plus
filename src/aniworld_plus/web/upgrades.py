@@ -265,8 +265,14 @@ def _upsert(kind, path, **values):
             "SELECT id, status FROM homelab_upgrades WHERE kind = ? AND path = ?",
             (kind, path),
         ).fetchone()
-        if row and row["status"] in ("done", "dismissed", "queued", "failed"):
-            return row["id"]
+        if row and row["status"] in (
+            "done",
+            "dismissed",
+            "queued",
+            "failed",
+            "available",
+        ):
+            return row["id"]  # "available" stays: no new push every run
         values = {("where_" if k == "where" else k): v for k, v in values.items()}
         if row:
             sets = ", ".join(f"{key} = ?" for key in values)
@@ -849,6 +855,25 @@ def _still_running(entry):
     return db.episode_url_active(entry.get("source_url") or "")
 
 
+QUEUE_GRACE = 600  # seconds a swap may take from moving aside to being queued
+
+
+def _age(entry):
+    """Seconds since the swap began; large when unknown."""
+    try:
+        since = datetime.strptime(entry["swapped_at"], "%Y-%m-%d %H:%M:%S")
+    except (TypeError, ValueError):
+        return float("inf")
+    return time.time() - since.replace(tzinfo=UTC).timestamp()
+
+
+def _age_of(path):
+    try:
+        return time.time() - path.stat().st_mtime
+    except OSError:
+        return float("inf")
+
+
 def _parked_too_long(entry):
     """The swap's download sat parked (an unsolved captcha) for two days."""
     item = _queue_item(entry)
@@ -903,6 +928,8 @@ def _settle(entry):
 
     backup = Path(entry["backup"])
     original = Path(entry["path"])
+    if not entry.get("queue_id") and _age(entry) < QUEUE_GRACE:
+        return None  # moved aside a moment ago, its download is being queued
     if _still_running(entry):
         if backup.exists() and _parked_too_long(entry):
             # Nobody solved the captcha: the film is not hidden any longer
@@ -935,6 +962,11 @@ def _settle(entry):
     written = _written_files(entry)
     if written is None:
         return None
+    if not written and original.is_file() and _age_of(original) < _age(entry):
+        # Written after the swap began but missing from the history (it never
+        # stops a download): it is the swap's own file, judge it instead of
+        # laying the old copy over it.
+        written = [original]
     old_probe = _probe(backup)
     if _unjudged(old_probe):
         return None  # a failed probe must never make the old file look empty

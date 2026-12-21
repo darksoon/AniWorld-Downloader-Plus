@@ -1,5 +1,6 @@
 """Download queue and captcha endpoints."""
 
+import re
 import threading
 
 from flask import Response, jsonify, request
@@ -54,6 +55,9 @@ def register(bp):
 _enqueue_lock = threading.Lock()
 
 
+_PLAIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ()+_-]{0,39}")
+
+
 def start_download():
     data = request.get_json(silent=True) or {}
     episodes = data.get("episodes") or []
@@ -62,6 +66,12 @@ def start_download():
 
     language = data.get("language", "German Dub")
     provider = data.get("provider", "VOE")
+    # Both end up in folder names (language folders): plain short words only
+    for value in (language, provider):
+        if not isinstance(value, str) or not _PLAIN.fullmatch(value):
+            return jsonify({"error": "invalid language or provider"}), 400
+    if len(episodes) > 5000:
+        return jsonify({"error": "too many episodes in one request"}), 400
     # Self-hosted sites only carry English Sub, the setting would lock them out
     if (
         language == "English Sub"
@@ -191,6 +201,8 @@ def list_queue():
         offset = int(args.get("offset", 0))
     except ValueError:
         return jsonify({"error": "limit and offset must be whole numbers"}), 400
+    limit = min(limit, 1000)
+    offset = min(offset, 10**9)  # SQLite takes 64-bit numbers only
     if limit < 1 or offset < 0:
         return jsonify(
             {"error": "limit must be positive and offset cannot be negative"}

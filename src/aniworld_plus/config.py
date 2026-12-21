@@ -457,7 +457,7 @@ SERIENSTREAM_EPISODE_PATTERN = re.compile(
 )
 
 MEGAKINO_SERIES_PATTERN = re.compile(
-    r"^https?://(?:www\.)?megakino[\w-]*\.[^/]+/(?:action|films|serials)/[^?#]+(?:\.html)?/?(?:#mkep=\d+)?$",
+    r"^https?://(?:www\.)?megakino[\w-]*\.[a-z0-9-]+/(?:action|films|serials)/[^?#]+(?:\.html)?/?(?:#mkep=\d+)?$",
     re.IGNORECASE,
 )
 
@@ -471,7 +471,7 @@ MANGA_FIRE_CHAPTER_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
-FILMPALAST_HOST_PATTERN = r"(?:www\.)?filmpalast\.[^/]+"
+FILMPALAST_HOST_PATTERN = r"(?:www\.)?filmpalast\.[a-z0-9-]+"
 
 FILMPALAST_SERIES_PATTERN = re.compile(
     rf"^https?://{FILMPALAST_HOST_PATTERN}/stream/[^/?#]+/?$",
@@ -480,7 +480,7 @@ FILMPALAST_SERIES_PATTERN = re.compile(
 
 # The trailing (?:\?[^#]*)? lets per-episode URLs (…?s=1&e=2) resolve too.
 KINOX_SERIES_PATTERN = re.compile(
-    r"^https?://(?:www\.)?kinox[\w.-]*\.[^/]+/Stream/[^/?#]+?(?:\.html)?(?:\?[^#]*)?/?$",
+    r"^https?://(?:www\.)?kinox[\w-]*\.[a-z0-9-]+/Stream/[^/?#]+?(?:\.html)?(?:\?[^#]*)?/?$",
     re.IGNORECASE,
 )
 

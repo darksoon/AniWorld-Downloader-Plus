@@ -325,6 +325,7 @@ def test_a_film_moved_aside_counts_as_busy_for_autosync(tmp_path, monkeypatch):
 
 def test_without_a_queue_id_the_history_is_read_by_url(tmp_path, monkeypatch):
     entry_id, film, _backup, queue_id = _swap(tmp_path, monkeypatch)
+    monkeypatch.setattr(upgrades, "QUEUE_GRACE", 0)
     upgrades._update(entry_id, queue_id=None)
     film.write_bytes(b"new and better")
     _finish(queue_id, film)
@@ -354,3 +355,13 @@ def test_the_api_never_shows_an_unexpected_error_text():
     assert upgrades.public_error(LookupError("The file is gone")) == "The file is gone"
     secret = LookupError("[Errno 13] Permission denied: '/mnt/data/x.mkv'")
     assert upgrades.public_error(secret) == "The action could not be done"
+
+
+def test_an_available_upgrade_is_not_reset_on_every_scan(tmp_path, monkeypatch):
+    film = tmp_path / "F (2026).mkv"
+    film.write_bytes(b"x")
+    values = {"title": "F", "label": "TS", "source_url": "https://x/f"}
+    entry_id = upgrades._upsert(upgrades.KIND_QUALITY, str(film), **values)
+    upgrades._update(entry_id, status="available")
+    upgrades._upsert(upgrades.KIND_QUALITY, str(film), **values)
+    assert upgrades.get(entry_id)["status"] == "available"

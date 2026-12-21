@@ -1687,7 +1687,11 @@
     );
     if (item && hasLiveCaptcha(item)) {
       openCaptcha(id);
-    } else if (waiting) {
+    } else if (
+      waiting &&
+      // a link alone never starts a download: ask first
+      window.confirm(t("queue.captcha_resume", "Resume the parked download and open its captcha?"))
+    ) {
       apiSend(`/api/queue/${waiting.id}/unpark`, "POST")
         .then(() => {
           autoCaptcha = { id: waiting.id, until: Date.now() + 900000 };

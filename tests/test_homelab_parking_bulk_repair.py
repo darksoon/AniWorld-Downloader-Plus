@@ -402,6 +402,7 @@ def test_an_unmounted_library_keeps_the_repair_open(broken, monkeypatch):
 
 
 def test_settle_puts_the_old_file_back_when_the_download_failed(broken, monkeypatch):
+    monkeypatch.setattr(completeness, "REPAIR_QUEUE_GRACE", 0)
     completeness.repair_reported_file("Show", "", "Season 1/Show S01E02.mkv")
     backup = broken["bad"].parent / "Show S01E02.mkv.defekt"
     monkeypatch.setattr(completeness.db, "episode_url_active", lambda url: False)

@@ -772,7 +772,7 @@
       else state = t("autosync.watch_pending", "Not checked yet");
       return `
         <tr>
-          <td><a href="${esc(row.series_url)}" target="_blank" rel="noopener noreferrer">${esc(row.title || row.series_url)}</a></td>
+          <td><a href="${esc(window.mfSafeUrl ? window.mfSafeUrl(row.series_url) : "")}" target="_blank" rel="noopener noreferrer">${esc(row.title || row.series_url)}</a></td>
           <td title="${esc(row.last_error || "")}">${esc(state)}</td>
           <td>${esc(whenLocal(row.checked_at))}</td>
           <td><button class="btn btn-danger" data-unwatch="${esc(row.id)}">${esc(t("common.remove", "Remove"))}</button></td>
@@ -827,7 +827,7 @@
         (row) => `
         <tr>
           <td>${esc(row.title || "-")}</td>
-          <td><a href="${esc(row.series_url)}" target="_blank" rel="noopener noreferrer">${esc(row.series_url)}</a></td>
+          <td><a href="${esc(window.mfSafeUrl ? window.mfSafeUrl(row.series_url) : "")}" target="_blank" rel="noopener noreferrer">${esc(row.series_url)}</a></td>
           <td>
             <button class="btn btn-danger" data-remove="${esc(row.id)}">${esc(t("common.remove", "Remove"))}</button>
           </td>

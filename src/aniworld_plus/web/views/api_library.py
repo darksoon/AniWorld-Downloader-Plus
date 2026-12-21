@@ -87,7 +87,8 @@ def _guard():
 def _location_args():
     path_id = request.args.get("path_id", "").strip()
     lang_folder = request.args.get("lang_folder", "").strip() or None
-    return (int(path_id) if path_id.isdigit() else None), lang_folder
+    valid = path_id.isdigit() and len(path_id) < 10  # SQLite: 64-bit numbers only
+    return (int(path_id) if valid else None), lang_folder
 
 
 def library_locations():

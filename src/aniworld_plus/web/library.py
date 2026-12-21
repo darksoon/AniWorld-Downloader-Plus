@@ -340,6 +340,11 @@ def delete(
         raise LibraryError("Nothing found to delete")
 
     if season is None:
+        if any(_set_aside(f) for f in target.rglob("*") if f.is_file()):
+            # a repair or a swap is running: that file is the only good copy
+            raise LibraryError(
+                "A file in this folder is being repaired or replaced; try again later"
+            )
         try:
             shutil.rmtree(target)
         except OSError as exc:

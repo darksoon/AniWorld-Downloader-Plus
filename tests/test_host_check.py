@@ -14,11 +14,11 @@ def _clean_env(monkeypatch):
 @pytest.mark.parametrize(
     "host",
     [
-        "aniworld.lan",
-        "aniworld.lan:80",
+        "mediabox.lan",
+        "mediabox.lan:80",
         "ANIWORLD.LAN.",
-        "192.168.8.112:8080",
-        "192.168.8.112",
+        "192.168.1.10:8080",
+        "192.168.1.10",
         "127.0.0.1:8080",
         "[::1]:8080",
         "[fe80::1%25eth0]:8080",
@@ -35,7 +35,8 @@ def test_local_names_and_addresses_are_allowed(host):
 
 
 @pytest.mark.parametrize(
-    "host", ["evil.example", "evil.example:8080", "aniworld.lan.evil.example", ""]
+    "host",
+    ["evil.example", "evil.example:8080", "mediabox.lan.evil.example", ""],
 )
 def test_foreign_names_are_rejected(host):
     assert not hostcheck.host_allowed(host)
@@ -62,7 +63,8 @@ def test_a_star_turns_the_check_off(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "host", ["aniworld.lan", "192.168.8.112:8080", "127.0.0.1:8080", "[::1]:8080"]
+    "host",
+    ["mediabox.lan", "192.168.1.10:8080", "127.0.0.1:8080", "[::1]:8080"],
 )
 def test_the_app_answers_for_allowed_hosts(client, host):
     response = client.get("/api/health", headers={"Host": host})

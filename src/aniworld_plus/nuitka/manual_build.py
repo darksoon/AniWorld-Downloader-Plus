@@ -7,9 +7,9 @@ def build():
             "python",
             "-m",
             "nuitka",
-            "src/aniworld",
+            "src/aniworld_plus",
         ],
-        check=False,
+        check=True,
     )
 
 

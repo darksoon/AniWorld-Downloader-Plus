@@ -60,9 +60,14 @@ FORBIDDEN_CHARS = re.compile(r'[<>:"/\\|?*]')
 SINGLE_ATTEMPT_PROVIDERS = frozenset({"MoflixClick"})
 
 
+_CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
+
+
 def clean_title(title: str) -> str:
     """Clean a string to make it safe for use as a filename."""
-    return FORBIDDEN_CHARS.sub("", title).strip()
+    text = _CONTROL_CHARS.sub("", FORBIDDEN_CHARS.sub("", title)).strip()
+    # "." and ".." would step out of the folder
+    return "" if text.strip(".") == "" else text
 
 
 def _naming_template_uses_resolution():
@@ -259,6 +264,29 @@ def format_command_for_shell(cmd, windows: bool | None = None) -> str:
     return shlex.join([str(part) for part in cmd])
 
 
+_ISO639_B_TO_T = {
+    "ger": "deu",
+    "fre": "fra",
+    "dut": "nld",
+    "cze": "ces",
+    "chi": "zho",
+    "gre": "ell",
+    "per": "fas",
+    "rum": "ron",
+    "slo": "slk",
+    "ice": "isl",
+    "mac": "mkd",
+    "may": "msa",
+    "alb": "sqi",
+    "arm": "hye",
+    "baq": "eus",
+    "bur": "mya",
+    "geo": "kat",
+    "tib": "bod",
+    "wel": "cym",
+}
+
+
 def check_downloaded(episode_path):
     episode_path = Path(episode_path).expanduser()
     result = {
@@ -275,12 +303,14 @@ def check_downloaded(episode_path):
     try:
         probe = ffmpeg.probe(episode_path)
     except ffmpeg.Error:
+        result["unreadable"] = True
         return result
 
     streams = probe.get("streams", [])
 
     for s in streams:
         lang = s.get("tags", {}).get("language", "und")
+        lang = _ISO639_B_TO_T.get(lang, lang)  # mkvmerge writes "ger" for "deu"
         if s.get("codec_type") == "video":
             result["video_langs"].add(lang)
         elif s.get("codec_type") == "audio":
@@ -377,6 +407,7 @@ def _cleanup_episode_download(self):
     """Remove partial files left by an interrupted or failed episode download."""
     for suffix in (
         ".temp_full.mkv",
+        ".temp_dl.mp4",
         ".temp_audio.mkv",
         ".temp_video.mkv",
         ".temp_full.seg.ts",
@@ -729,6 +760,20 @@ def _run_ffmpeg_with_progress(node, overwrite_output=True, label=""):
     stats_period = "10" if debug_mode else "1"
 
     args = ffmpeg.compile(node, overwrite_output=overwrite_output)
+    # A local remux (e.g. the "+faststart" pass) prints no progress lines for a
+    # while; a growing output file is progress too.
+    out_file = args[-2] if args and args[-1] == "-y" and len(args) > 1 else args[-1]
+    out_size = [-1]
+
+    def _output_grew():
+        try:
+            size = os.path.getsize(out_file)
+        except (OSError, TypeError):
+            return False
+        grew = size > out_size[0]
+        out_size[0] = size
+        return grew
+
     if "-stats_period" not in args:
         args.insert(-1, "-stats_period")
         args.insert(-1, stats_period)
@@ -781,6 +826,8 @@ def _run_ffmpeg_with_progress(node, overwrite_output=True, label=""):
                 line_str = line_queue.get(timeout=1.0)
             except queue.Empty:
                 # No new line within 1 s – just check the stall timer
+                if _output_grew():
+                    last_change = time.monotonic()
                 if time.monotonic() - last_change > STALL_TIMEOUT:
                     logger.warning(
                         "[FFmpeg] Stall detected – no progress for "
@@ -861,7 +908,7 @@ def _run_ffmpeg_with_progress(node, overwrite_output=True, label=""):
                     _print_cli_progress(percent, cur_time_str, cur_speed_str, label)
 
                 # --- stall and force cancel detection ---
-                if cur_frame != last_frame or cur_time != last_time:
+                if cur_frame != last_frame or cur_time != last_time or _output_grew():
                     last_frame = cur_frame
                     last_time = cur_time
                     last_change = time.monotonic()
@@ -1743,6 +1790,19 @@ def download(self):
                             audio_code,
                         )
 
+                    if self._episode_path.exists() and check.get("unreadable"):
+                        # Muxing into a file ffmpeg cannot read fails every
+                        # time; keep it aside instead of deleting it.
+                        aside = self._episode_path.with_name(
+                            self._episode_path.name + ".unreadable"
+                        )
+                        if self._episode_path.stat().st_size == 0:
+                            self._episode_path.unlink()
+                        else:
+                            os.replace(self._episode_path, aside)
+                            logger.warning(
+                                f"Unreadable file kept as {aside.name}: {ep_label}"
+                            )
                     if self._episode_path.exists():
                         inputs = [
                             ffmpeg.input(str(self._episode_path)),

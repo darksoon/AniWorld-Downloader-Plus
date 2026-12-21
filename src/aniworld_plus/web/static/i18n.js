@@ -149,6 +149,7 @@
       "queue.window.hint": "Downloads starten nur in diesem Zeitfenster. Ohne Zeitfenster wird rund um die Uhr geladen.",
       "queue.window.invalid": "Bitte zwei verschiedene Uhrzeiten wählen",
       "queue.captcha_gone": "Dieses Captcha ist nicht mehr offen",
+      "queue.captcha_resume": "Geparkten Download fortsetzen und sein Captcha öffnen?",
       "queue.resume_failed": "Die {n} fehlgeschlagenen Folgen erneut laden",
       "queue.resume_short": "Fehlende nachladen",
       "queue.status.partial": "{ok} von {total}, {failed} fehlgeschlagen",

@@ -159,6 +159,8 @@ def _protect_endpoints(app, csrf):
 def create_app(auth_enabled=False, sso_enabled=False, force_sso=False):
     app = Flask(__name__)
     app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 31536000
+    # No request body bigger than this (episode lists, settings, custom CSS)
+    app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 * 1024
     app.config["AUTH_ENABLED"] = auth_enabled
 
     version = get_version()
@@ -215,6 +217,23 @@ def create_app(auth_enabled=False, sso_enabled=False, force_sso=False):
             )
         return response
 
+    def _block_cross_site_reads():
+        """API reads that scrape a site (or fetch a given URL) may be heavy:
+        an <img> on another website must not set them off."""
+        if not request.path.startswith("/api/") or apikeys.current():
+            return None
+        if request.path == "/api/health":
+            return None  # cheap, and read by status pages
+        if request.headers.get("Sec-Fetch-Site") == "cross-site":
+            return jsonify({"error": "Cross-site request blocked"}), 403
+        referer = request.headers.get("Referer")
+        if referer:
+            from urllib.parse import urlsplit
+
+            if urlsplit(referer).netloc != request.host:
+                return jsonify({"error": "Cross-site request blocked"}), 403
+        return None
+
     @app.before_request
     def block_cross_site_writes():
         """no writes from other websites.
@@ -224,7 +243,7 @@ def create_app(auth_enabled=False, sso_enabled=False, force_sso=False):
         send Sec-Fetch-Site / Origin; scripts with an API key are let through.
         """
         if request.method in ("GET", "HEAD", "OPTIONS"):
-            return None
+            return _block_cross_site_reads()
         if apikeys.current():
             return None
         site = request.headers.get("Sec-Fetch-Site")

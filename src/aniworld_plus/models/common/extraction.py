@@ -70,4 +70,10 @@ def resolve_stream_url(episode):
     stream = extractor(episode.provider_url)
     if not isinstance(stream, str) or not stream:
         raise ValueError(f"Provider {provider} returned no stream URL")
-    return stream
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(stream.strip())
+    # Only a web address: never a local path, "concat:" or a player option
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise ValueError(f"Provider {provider} returned no web stream URL")
+    return stream.strip()

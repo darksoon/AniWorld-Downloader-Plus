@@ -611,7 +611,12 @@ def _handle(candidate, provider_name, dry=False):
         missing = _announced_episodes(valid_urls, have, ambiguous_urls=ambiguous)
     else:
         missing = _missing_episodes(
-            series, have, ambiguous_urls=ambiguous, language=language
+            series,
+            have,
+            ambiguous_urls=ambiguous,
+            # Films and specials only when asked for by hand, never by AutoSync
+            skip_extras=not candidate.get("manual"),
+            language=language,
         )
         # Filter out episodes that are in the feed but lack the required language
         feed_episodes = candidate.get("new_episodes_with_langs", {})
@@ -639,7 +644,8 @@ def _handle(candidate, provider_name, dry=False):
     try:
         from . import upgrades
 
-        busy = set(busy) | upgrades.swapping_urls()
+        if candidate.get("source") != "upgrade":  # the swap's own download passes
+            busy = set(busy) | upgrades.swapping_urls()
     except Exception:  # pragma: no cover - best-effort
         logger.debug("AutoSync: could not read the upgrade swaps")
     if busy:

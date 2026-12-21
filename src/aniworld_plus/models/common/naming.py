@@ -228,6 +228,9 @@ def template_path(root, template, values, *, is_series, movie_folder=True):
     for key in values:
         template = template.replace(f"%{key}%", f"{{{key}}}")
     values = {key: clean_title(str(value or "")) for key, value in values.items()}
+    if "title" in values and not values["title"]:
+        # a page whose title was not found: never "(2024)/(2024).mkv" for all
+        raise ValueError("No title found on the page; the file name would be empty")
     parts = template.split("/")
     if not is_series:
         parts = [part for part in parts[:-1] if "{season}" not in part] + parts[-1:]

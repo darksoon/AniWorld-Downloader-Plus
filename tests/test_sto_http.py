@@ -418,7 +418,7 @@ def test_existing_thread_session_receives_updated_captcha_headers(monkeypatch):
     http.reset_sto_session()
 
 
-def test_challenge_and_http_error_fall_back_to_raw_ip():
+def test_no_unverified_raw_ip_fallback():
     session = FakeSession(
         [
             ("<title>Just a moment...</title>", 200),
@@ -427,13 +427,10 @@ def test_challenge_and_http_error_fall_back_to_raw_ip():
         ]
     )
 
-    response = http.sto_get("https://serienstream.to/serie/from", session=session)
-
-    assert response.text == "<html>working</html>"
-    ip_url, ip_options = session.calls[-1]
-    assert ip_url == f"https://{STO_IP}/serie/from"
-    assert ip_options["verify"] is False
-    assert ip_options["headers"]["Host"] == STO_DOMAINS[0]
+    with pytest.raises(Exception):  # noqa: B017
+        http.sto_get("https://serienstream.to/serie/from", session=session)
+    assert all(STO_IP not in url for url, _ in session.calls)
+    assert all(options.get("verify") is not False for _, options in session.calls)
 
 
 def test_all_invalid_responses_raise_descriptive_error():

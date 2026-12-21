@@ -22,6 +22,9 @@ def history_list():
         offset = int(args.get("offset", 0))
     except ValueError:
         return jsonify({"error": "limit/offset must be numbers"}), 400
+    # SQLite takes 64-bit numbers only; anything larger is out of range anyway
+    limit = max(1, min(limit, 1000))
+    offset = max(0, min(offset, 10**9))
     data = history.recent(
         limit=limit,
         offset=offset,

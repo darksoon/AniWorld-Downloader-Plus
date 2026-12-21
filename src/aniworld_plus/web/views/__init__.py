@@ -22,6 +22,9 @@ from . import (
 
 # Endpoints that need an admin account rather than just a login.
 ADMIN_ENDPOINTS = {
+    "api.library_check_one",
+    "api.library_file_ignore",
+    "api.library_queue_language",
     "pages.settings",
     "api.get_settings",
     "api.update_settings",

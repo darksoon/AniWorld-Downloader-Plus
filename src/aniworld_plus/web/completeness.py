@@ -2150,6 +2150,7 @@ def settle_repairs():
 REPAIR_MIN_SHARE = 0.9
 
 
+REPAIR_QUEUE_GRACE = 600  # seconds from moving aside to the queued download
 REPAIR_GIVE_UP = 14 * 24 * 3600  # a backup that stays invisible this long
 
 
@@ -2188,6 +2189,13 @@ def _settle_repair(repair):
     active = db.episode_url_active(repair.get("url") or "")
     if not files and active:
         return None  # still downloading, no need to probe anything yet
+    if not files:
+        try:
+            since = datetime.fromisoformat(repair.get("since") or "").timestamp()
+        except ValueError:
+            since = 0
+        if since and time.time() - since < REPAIR_QUEUE_GRACE:
+            return None  # moved aside a moment ago, its download is being queued
     if not filehealth.available():
         return None  # cannot judge the files right now
     old_probe = _probe_fresh(backup)

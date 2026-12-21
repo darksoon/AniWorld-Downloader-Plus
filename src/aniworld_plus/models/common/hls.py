@@ -207,6 +207,10 @@ def _best_variant(variants):
     return max(variants, key=lambda item: item.bandwidth)
 
 
+class AudioLanguageMissing(RuntimeError):
+    """The stream has audio tracks, but not in the wanted language."""
+
+
 def _select_audio_rendition(renditions, group_id, preferred_lang):
     """Pick the audio rendition matching `preferred_lang`, else the default.
 
@@ -237,6 +241,13 @@ def _select_audio_rendition(renditions, group_id, preferred_lang):
             name = (rendition.name or "").lower()
             if any(hint in name for hint in hints):
                 return rendition
+        if any(r.language or r.name for r in candidates):
+            # The tracks say which language they are and none is the wanted
+            # one: never store another language under the wanted tag.
+            raise AudioLanguageMissing(
+                f"no {preferred_lang} audio track in the stream "
+                f"({', '.join(r.language or r.name for r in candidates)})"
+            )
 
     for rendition in candidates:
         if rendition.is_default:

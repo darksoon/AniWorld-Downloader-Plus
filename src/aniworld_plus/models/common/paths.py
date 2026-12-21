@@ -75,9 +75,13 @@ def move_into_place(source: str | Path, target: str | Path) -> None:
             raise
     import shutil
 
+    # Copy beside the target first: a crash mid-copy must never leave a cut
+    # file under the final name, where it would count as finished.
+    part = Path(target).with_name(Path(target).name + ".part")
     try:
-        shutil.copyfile(source, target)
+        shutil.copyfile(source, part)
+        os.replace(part, target)
     except BaseException:
-        Path(target).unlink(missing_ok=True)
+        part.unlink(missing_ok=True)
         raise
     Path(source).unlink(missing_ok=True)
