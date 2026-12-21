@@ -1,10 +1,10 @@
 /* App bar: the notification bell and the account menu.
  *
  * The bell asks /api/notifications at the queue badge's pace (10 s, through
- * mfPoll, so a hidden tab does not ask at all). Which events were seen lives
- * in localStorage under "aw-notif-seen" as a list of event ids: the events are
- * rebuilt from live data on every request, so an id is the only thing that
- * stays the same between two answers.
+ * mfPoll, so a hidden tab does not ask at all). Which events were read is kept
+ * on the server, so the phone and the PC agree: every event comes with a
+ * ``read`` flag and clicks are sent to /api/notifications/read. Read events
+ * are hidden until "Show read" is pressed.
  *
  * Both dropdowns follow the same rules: the button carries aria-expanded,
  * Escape closes and gives focus back to the button, a click outside closes,
@@ -14,8 +14,6 @@
   "use strict";
 
   var INTERVAL = 10000; // same as queue-badge.js
-  var SEEN_KEY = "aw-notif-seen";
-  var SEEN_MAX = 300;
 
   var ICONS = {
     done: "fa-circle-check",
@@ -150,20 +148,6 @@
   });
 
   /* ===== Notifications ===== */
-  function loadSeen() {
-    try {
-      var list = JSON.parse(localStorage.getItem(SEEN_KEY) || "[]");
-      return Array.isArray(list) ? list : [];
-    } catch (e) {
-      return [];
-    }
-  }
-
-  function saveSeen(list) {
-    try {
-      localStorage.setItem(SEEN_KEY, JSON.stringify(list.slice(-SEEN_MAX)));
-    } catch (e) {}
-  }
 
   function relTime(iso, nowMs) {
     if (!iso) return t("shell.notif.ongoing", "Now");
@@ -310,27 +294,6 @@
     return /^(dl|parked):/.test(ev.id) ? ev.id + "@" + (ev.time || "") : ev.id;
   }
 
-  // The queue row and, once it is cleared, the history name the same
-  // download a second or two apart: that is still the same event
-  var SAME_EVENT_MS = 120000;
-
-  function isSeen(seen, ev) {
-    var key = seenKey(ev);
-    if (seen.indexOf(key) >= 0) return true;
-    if (key === ev.id || !ev.time) return false;
-    var at = Date.parse(ev.time);
-    var prefix = ev.id + "@";
-    return seen.some(function (entry) {
-      if (entry.indexOf(prefix) !== 0) return false;
-      var then = Date.parse(entry.slice(prefix.length));
-      return !isNaN(then) && !isNaN(at) && Math.abs(at - then) <= SAME_EVENT_MS;
-    });
-  }
-
-  function idOfKey(key) {
-    var at = key.indexOf("@");
-    return /^(dl|parked):/.test(key) && at > 0 ? key.slice(0, at) : key;
-  }
 
   function initBell() {
     var button = document.getElementById("notifBtn");
@@ -339,17 +302,24 @@
     var badge = document.getElementById("notifBadge");
     var count = document.getElementById("notifCount");
     var readAll = document.getElementById("notifReadAll");
+    var showReadBtn = document.getElementById("notifShowRead");
     if (!button || !panel || !list) return;
 
     var events = [];
     var loaded = false;
     var failed = false;
-    var seen = loadSeen();
     var inFlight = false;
+    var showRead = false;
+    // marked here before the server's next answer says so
+    var readNow = {};
+
+    function isRead(ev) {
+      return !!ev.read || !!readNow[seenKey(ev)];
+    }
 
     function unread() {
       return events.filter(function (ev) {
-        return !isSeen(seen, ev);
+        return !isRead(ev);
       });
     }
 
@@ -367,6 +337,13 @@
         count.hidden = n === 0;
         count.textContent = t("shell.notif.n_new", "{n} new", { n: n });
       }
+      if (showReadBtn) {
+        var read = events.length - n;
+        showReadBtn.hidden = read === 0;
+        showReadBtn.textContent = showRead
+          ? t("shell.notif.hide_read", "Hide read")
+          : t("shell.notif.show_read", "Show read ({n})", { n: read });
+      }
     }
 
     function paintList() {
@@ -382,17 +359,21 @@
           "</li>";
         return;
       }
-      if (!events.length) {
+      var shown = showRead ? events : unread();
+      if (!shown.length) {
+        var empty = events.length
+          ? t("shell.notif.all_read", "All read. New downloads and problems show up here.")
+          : t("shell.notif.empty", "Nothing new. Finished downloads and problems show up here.");
         list.innerHTML =
           '<li class="app-notif-empty"><i class="fa-regular fa-bell-slash" aria-hidden="true"></i>' +
-          escHtml(t("shell.notif.empty", "Nothing new. Finished downloads and problems show up here.")) +
+          escHtml(empty) +
           "</li>";
         return;
       }
       var now = Date.now();
-      list.innerHTML = events
+      list.innerHTML = shown
         .map(function (ev) {
-          var isNew = !isSeen(seen, ev);
+          var isNew = !isRead(ev);
           var tone = TONES[ev.kind] || "muted";
           var icon = ICONS[ev.kind] || "fa-bell";
           var when = whenText(ev.time, now);
@@ -411,21 +392,33 @@
           var body = link
             ? '<a class="app-notif-item" href="' + escHtml(link) + '" data-id="' + escHtml(seenKey(ev)) + '">' + inner + "</a>"
             : '<div class="app-notif-item" data-id="' + escHtml(seenKey(ev)) + '">' + inner + "</div>";
-          return '<li class="' + (isNew ? "is-new" : "") + '">' + body + "</li>";
+          return '<li class="' + (isNew ? "is-new" : "is-read") + '">' + body + "</li>";
         })
         .join("");
     }
 
-    function markSeen(ids) {
-      var changed = false;
-      ids.forEach(function (id) {
-        if (seen.indexOf(id) < 0) {
-          seen.push(id);
-          changed = true;
-        }
+    function send(body) {
+      // keepalive: a click on a link leaves the page right away
+      try {
+        fetch("/api/notifications/read", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          credentials: "same-origin",
+          keepalive: true
+        }).catch(function () {});
+      } catch (e) {}
+    }
+
+    function markSeen(keys) {
+      var fresh = keys.filter(function (key) {
+        return !readNow[key];
       });
-      if (changed) saveSeen(seen);
-      return changed;
+      if (!fresh.length) return;
+      fresh.forEach(function (key) {
+        readNow[key] = true;
+      });
+      send({ keys: fresh });
     }
 
     async function refresh() {
@@ -435,18 +428,6 @@
         var data = await apiFetch("/api/notifications", { timeoutMs: 8000 });
         events = Array.isArray(data.events) ? data.events : [];
         failed = false;
-        // forget ids that no longer come back, so the list cannot grow forever
-        seen = loadSeen();
-        var live = events.map(function (ev) {
-          return ev.id;
-        });
-        var kept = seen.filter(function (key) {
-          return live.indexOf(idOfKey(key)) >= 0;
-        });
-        if (kept.length !== seen.length) {
-          seen = kept;
-          saveSeen(seen);
-        }
       } catch (error) {
         failed = true;
       } finally {
@@ -460,19 +441,30 @@
     makePop(button, panel, {
       focusPanel: true,
       arrows: true,
-      itemSelector: ".app-notif-item[href], .app-notif-readall:not([disabled])",
+      itemSelector: ".app-notif-item[href], .app-notif-readall:not([disabled]), .app-notif-showread:not([hidden])",
       onOpen: function () {
-        seen = loadSeen();
         paintList();
       }
     });
 
     if (readAll) {
       readAll.addEventListener("click", function () {
-        markSeen(events.map(seenKey));
+        events.forEach(function (ev) {
+          readNow[seenKey(ev)] = true;
+        });
+        send({ all: true });
+        showRead = false;
         paintBadge();
         paintList();
         panel.focus();
+      });
+    }
+
+    if (showReadBtn) {
+      showReadBtn.addEventListener("click", function () {
+        showRead = !showRead;
+        paintBadge();
+        paintList();
       });
     }
 
@@ -480,14 +472,6 @@
     list.addEventListener("click", function (event) {
       var item = event.target.closest(".app-notif-item[data-id]");
       if (item) markSeen([item.dataset.id]);
-    });
-
-    // another tab marked things as read
-    window.addEventListener("storage", function (event) {
-      if (event.key !== SEEN_KEY) return;
-      seen = loadSeen();
-      paintBadge();
-      if (!panel.hidden) paintList();
     });
 
     paintBadge();

@@ -488,3 +488,30 @@ def test_a_parked_item_carries_the_time_it_was_parked(client, queue_item):
     [event] = _events(client)
     assert event["id"] == f"parked:{queue_id}"
     assert not event["time"].startswith("2026-01-01")
+
+
+# ---------------------------------------------------------------------------
+# Read state, kept on the server
+# ---------------------------------------------------------------------------
+def test_mark_all_as_read_sticks_for_every_browser(client):
+    _history_row("Frieren", "ok", "2026-12-20 10:00:00", queue_id=501)
+    [event] = _events(client)
+    assert event["read"] is False
+    response = client.post("/api/notifications/read", json={"all": True})
+    assert response.status_code == 200
+    [event] = _events(client)
+    assert event["read"] is True
+    # A later download is new again
+    _history_row("Dandadan", "ok", "2099-01-01 10:00:00", queue_id=502)
+    fresh = {e["text"].split(":")[0]: e["read"] for e in _events(client)}
+    assert sorted(fresh.values()) == [False, True]
+
+
+def test_one_click_marks_only_that_event(client):
+    _history_row("Frieren", "ok", "2026-12-20 10:00:00", queue_id=511)
+    _history_row("Dandadan", "ok", "2026-12-20 11:00:00", queue_id=512)
+    first, second = _events(client)
+    key = api_notifications.read_key(first)
+    client.post("/api/notifications/read", json={"keys": [key]})
+    reads = {e["id"]: e["read"] for e in _events(client)}
+    assert reads == {first["id"]: True, second["id"]: False}

@@ -5,8 +5,9 @@ data the app already keeps. Nothing is stored for it: every answer is derived
 from the queue, the download history, the queue pause, the free disk space and
 the last library check.
 
-Each event carries a stable ``id`` so the browser can remember which ones it
-has seen (in localStorage), an ISO ``time`` in UTC (or None for a state that is
+Each event carries a stable ``id``. What was read is kept on the server
+(``notification_reads``), so the phone and the PC agree, plus a ``read``
+flag per event. An ISO ``time`` in UTC (or None for a state that is
 simply ongoing, such as a paused queue), a ``kind`` for the icon, an English
 ``text`` plus the ``params`` the page needs to word it in another language, and
 a ``link`` inside the app.
@@ -34,6 +35,7 @@ HISTORY_DAYS = 14
 
 def register(bp):
     bp.add_url_rule("/notifications", view_func=notifications)
+    bp.add_url_rule("/notifications/read", view_func=mark_read, methods=["POST"])
     bp.add_url_rule("/storage", view_func=storage)
 
 
@@ -503,19 +505,125 @@ def build(limit=DEFAULT_LIMIT, admin=True):
     return unique[:limit]
 
 
+# ---------------------------------------------------------------------------
+# Read state, shared by every browser
+# ---------------------------------------------------------------------------
+_READS = """
+CREATE TABLE IF NOT EXISTS notification_reads (
+    key TEXT PRIMARY KEY,
+    ongoing INTEGER NOT NULL DEFAULT 0,
+    read_at TEXT NOT NULL DEFAULT (datetime('now'))
+)
+"""
+# "Mark all as read" stores its moment here: every event up to then is read
+_ALL = "__all__"
+# The queue row and, once it is cleared, the history name the same download
+# a few seconds apart: still the same event
+_SAME_EVENT_SECONDS = 120
+
+
+def read_key(event):
+    """A finished download or parked item can come back under the same id
+    (retried, parked again); its time makes the second round new again."""
+    if event["id"].startswith(("dl:", "parked:")):
+        return f"{event['id']}@{event.get('time') or ''}"
+    return event["id"]
+
+
+def _parse_iso(value):
+    try:
+        return datetime.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def _load_reads(conn):
+    conn.execute(_READS)
+    return {
+        row[0]: row[1]
+        for row in conn.execute("SELECT key, read_at FROM notification_reads")
+    }
+
+
+def apply_read_state(events):
+    """Set ``read`` on every event; forget reads that cannot matter any more."""
+    with db.session() as conn:
+        reads = _load_reads(conn)
+        all_at = _parse_iso(reads.get(_ALL))
+        stamped = {}
+        for key in reads:
+            event_id, at, when = key.partition("@")
+            if at:
+                stamped.setdefault(event_id, []).append(_parse_iso(when))
+        for event in events:
+            key = read_key(event)
+            read = key in reads
+            moment = _parse_iso(event.get("time"))
+            if not read and moment and all_at and moment <= all_at:
+                read = True
+            if not read and moment and "@" in key:
+                read = any(
+                    other
+                    and abs((moment - other).total_seconds()) <= _SAME_EVENT_SECONDS
+                    for other in stamped.get(event["id"], ())
+                )
+            event["read"] = read
+        # An ongoing state that is over may come back later: then it is new
+        live = {read_key(event) for event in events}
+        conn.execute(
+            "DELETE FROM notification_reads WHERE ongoing = 1 AND key NOT IN "
+            f"({','.join('?' * len(live)) or 'NULL'})",
+            tuple(live),
+        )
+        conn.execute(
+            "DELETE FROM notification_reads WHERE key != ? "
+            "AND read_at < datetime('now', ?)",
+            (_ALL, f"-{HISTORY_DAYS + 7} days"),
+        )
+    return events
+
+
 def notifications():
     try:
         limit = int(request.args.get("limit", DEFAULT_LIMIT))
     except ValueError:
         return jsonify({"error": "limit must be a whole number"}), 400
     limit = max(1, min(limit, MAX_LIMIT))
-    events = build(limit, admin=_is_admin())
+    events = apply_read_state(build(limit, admin=_is_admin()))
     return jsonify(
         {
             "events": events,
             "now": _iso(time.time()),
         }
     )
+
+
+def mark_read():
+    """``{"all": true}`` or ``{"keys": [...]}`` as the events' ``read_key``."""
+    data = request.get_json(silent=True) or {}
+    events = build(MAX_LIMIT, admin=_is_admin())
+    ongoing = {read_key(e) for e in events if e.get("ongoing") or not e.get("time")}
+    if data.get("all"):
+        keys = [read_key(e) for e in events]
+    else:
+        keys = [str(k) for k in data.get("keys") or [] if isinstance(k, str)][
+            :MAX_LIMIT
+        ]
+    with db.session() as conn:
+        conn.execute(_READS)
+        if data.get("all"):
+            conn.execute(
+                "INSERT INTO notification_reads (key, read_at) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET read_at = excluded.read_at",
+                (_ALL, _iso(time.time())),
+            )
+        for key in keys:
+            conn.execute(
+                "INSERT INTO notification_reads (key, ongoing) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET read_at = datetime('now')",
+                (key, 1 if key in ongoing else 0),
+            )
+    return jsonify({"ok": True, "marked": len(keys)})
 
 
 # ---------------------------------------------------------------------------

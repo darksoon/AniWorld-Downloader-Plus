@@ -9,6 +9,9 @@ window.addTranslations("de", {
 
   "shell.notif.title": "Benachrichtigungen",
   "shell.notif.read_all": "Alle als gelesen markieren",
+  "shell.notif.show_read": "Gelesene anzeigen ({n})",
+  "shell.notif.hide_read": "Gelesene ausblenden",
+  "shell.notif.all_read": "Alles gelesen. Neue Downloads und Probleme erscheinen hier.",
   "shell.notif.unread_label": "{label}, {n} ungelesen",
   "shell.notif.new": "Neu",
   "shell.notif.empty": "Nichts Neues. Fertige Downloads und Probleme erscheinen hier.",

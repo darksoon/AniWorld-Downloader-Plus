@@ -666,3 +666,27 @@
     font-size: 0.78rem;
   }
 }
+
+/* Read events are hidden until asked for */
+.app-notif-showread {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted, #9aa3b2);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.app-notif-showread:hover,
+.app-notif-showread:focus-visible {
+  color: var(--text, #fff);
+  text-decoration: underline;
+}
+
+.app-notif-list li.is-read {
+  opacity: 0.6;
+}
