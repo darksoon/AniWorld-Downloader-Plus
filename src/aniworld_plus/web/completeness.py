@@ -65,6 +65,9 @@ def _have_signature(have):
 # Dropped before searching so "Naruto (2002) [imdbid-tt0409591]" searches for
 # "Naruto".
 _DECORATION = re.compile(r"\s*[([{].*$")
+# Only the "[imdbid-...]" style tags: "Fruits Basket (2019)" keeps its year,
+# which is how the remake tells itself apart from the 2001 series
+_TAGS = re.compile(r"\s*[\[{].*$")
 # What other tools put where a title has characters a filesystem dislikes:
 # "Dagashi.Kashi", "Online_" for "Online?", "Danmachi; Is It..." for "Danmachi:".
 _SEPARATORS = re.compile(r"[._;]+|\s+-\s+")
@@ -142,6 +145,27 @@ def _search_keyword(folder_name):
     """Turn a folder name into a search term by dropping template decoration."""
     cleaned = _DECORATION.sub("", folder_name).strip()
     return cleaned or folder_name.strip()
+
+
+def _name_with_year(folder_name):
+    """The folder name without tags but with a "(2019)" it may carry."""
+    cleaned = _TAGS.sub("", folder_name).strip()
+    return cleaned or folder_name.strip()
+
+
+def _catalog_hit(folder_name):
+    """(title, url) from the aniworld.to catalogue, the year-specific entry first.
+
+    "Fruits Basket (2019) [imdbid-...]" is the remake, listed as "Fruits Basket
+    (2019)"; looking up "Fruits Basket" alone would pick the 2001 series.
+    """
+    full = _name_with_year(folder_name)
+    base = _search_keyword(folder_name)
+    if full != base:
+        hit = catalog.exact_match([full])
+        if hit:
+            return hit
+    return catalog.exact_match([base])
 
 
 def _search_keywords(folder_name):
@@ -231,10 +255,16 @@ def _pick(folder_name, results):
         if title and url:
             candidates.append((title, url))
     key = _loose_key(_search_keyword(folder_name))
+    # "The Office (US)" and "Fruits Basket (2019)": the bracket is part of the
+    # title there, so a result carrying it wins over the bare name
+    full_key = _loose_key(_name_with_year(folder_name))
+    if full_key != key and len(full_key) >= 4:
+        full = [c for c in candidates if _loose_key(c[0]) == full_key]
+        if len(full) == 1:
+            return full[0]
     strict = [c for c in candidates if folder_matches_title(folder_name, c[0])]
     if len(strict) > 1:
-        # "The Office (US)" also passes for "The Office": the exact title wins,
-        # and when none is exact the pick is too vague to trust
+        # When none is exact the pick is too vague to trust
         exact = [c for c in strict if _loose_key(c[0]) == key]
         return exact[0] if len(exact) == 1 else None
     if strict:
@@ -276,16 +306,27 @@ def _match_series_url(folder_name, refresh=False, site="aniworld"):
             cached = db.completeness_cached_match(key)
         except Exception:  # pragma: no cover - cache read is best-effort
             cached = None
-        if cached:
-            return cached["series_url"], cached["matched_title"], None
+    else:
+        cached = None
 
     # The local catalogue knows every aniworld.to series by all its names
     hit = None
     if site == "aniworld":
         try:
-            hit = catalog.exact_match([_search_keyword(folder_name)])
+            hit = _catalog_hit(folder_name)
         except Exception:  # pragma: no cover - the catalogue is only a shortcut
             hit = None
+    if cached:
+        # A match cached by an older, looser rule is corrected once the
+        # catalogue names one series unambiguously; otherwise it stands
+        if not hit or normalize_url(hit[1]) == normalize_url(cached["series_url"]):
+            return cached["series_url"], cached["matched_title"], None
+        logger.info(
+            "completeness: %r was matched to %s, the catalogue says %s",
+            folder_name,
+            cached["series_url"],
+            hit[1],
+        )
     if hit:
         title, url = hit
         series_url = normalize_url(url)
@@ -303,12 +344,14 @@ def _match_series_url(folder_name, refresh=False, site="aniworld"):
             pass
 
     failed = False
+    answered = False
     for keyword in _search_keywords(folder_name):
         try:
             results = _search(keyword, site)
         except Exception:
             failed = True
             continue
+        answered = answered or bool(results)
         hit = _pick(folder_name, results)
         if hit:
             title, url = hit
@@ -320,6 +363,10 @@ def _match_series_url(folder_name, refresh=False, site="aniworld"):
             return series_url, title, None
     if failed:
         return None, None, "search-failed"
+    if not answered:
+        # Not one result for any keyword: a throttled site answers like that
+        # too, so the miss is not remembered for a day
+        return None, None, "no-match"
     try:  # remember the miss so the next runs do not search again
         db.completeness_store_miss(key)
     except Exception:  # pragma: no cover - cache write is best-effort

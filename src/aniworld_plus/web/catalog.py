@@ -27,6 +27,9 @@ SERIES_BASE = "https://aniworld.to/anime/stream/"
 _TTL = 24 * 60 * 60
 _RETRY_AFTER_FAILURE = 10 * 60
 _FILE = "aniworld-catalog.json"
+# Bumped when parse() changes, so a saved copy built by an older parser is
+# refreshed at once instead of up to a day later
+_VERSION = 2
 
 _ITEM = re.compile(
     r'<li class="series-item"\s+data-search="([^"]*)">\s*'
@@ -46,6 +49,31 @@ def loose_key(text):
     return re.sub(r"[^a-z0-9]+", "", text.lower().replace("&", "and"))
 
 
+def _split_names(title, search):
+    """The names in a data-search attribute.
+
+    The site writes "<title> <first alias>, <second alias>, ...": the title and
+    the first alias share one chunk, separated only by a space. Splitting at
+    commas alone lost that first alias (often the German title, "Yunas
+    Geisterhaus"), so the title's words are peeled off the first chunk.
+    """
+    title_key = loose_key(title)
+    joined = ""
+    rest = None
+    # Peel the title off the whole string first: a title with a comma of its
+    # own ("So I'm a Spider, So What?") would otherwise be cut in half
+    for word in re.finditer(r"\S+", search):
+        joined += loose_key(word.group())
+        if joined == title_key:
+            rest = search[word.end() :]
+            break
+        if not title_key.startswith(joined):
+            break
+    if rest is None:
+        return [chunk.strip() for chunk in search.split(",")]
+    return [chunk.strip() for chunk in rest.split(",") if chunk.strip()]
+
+
 def parse(page):
     """Catalogue entries from the /animes page."""
     entries = []
@@ -55,7 +83,7 @@ def parse(page):
         if not title or slug in seen:
             continue
         seen.add(slug)
-        names = [title, *html.unescape(search).split(",")]
+        names = [title, *_split_names(title, html.unescape(search))]
         keys = sorted({key for key in (loose_key(name) for name in names) if key})
         entries.append({"title": title, "url": SERIES_BASE + slug, "keys": keys})
     return entries
@@ -72,6 +100,8 @@ def _load_file():
         data = json.loads(_path().read_text(encoding="utf-8"))
         entries = data["entries"]
         if isinstance(entries, list) and all(isinstance(e, dict) for e in entries):
+            if data.get("version") != _VERSION:
+                return entries, 0.0  # kept as a fallback, refreshed at once
             return entries, float(data.get("fetched_at", 0))
     except (OSError, ValueError, KeyError, TypeError):
         pass
@@ -83,7 +113,10 @@ def _save_file(entries, fetched_at):
         path = _path()
         fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".catalog.", suffix=".tmp")
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump({"fetched_at": fetched_at, "entries": entries}, handle)
+            json.dump(
+                {"version": _VERSION, "fetched_at": fetched_at, "entries": entries},
+                handle,
+            )
         os.replace(tmp, path)
     except OSError as exc:  # pragma: no cover - best-effort write
         logger.debug("catalogue: could not save: %s", exc)
