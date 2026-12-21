@@ -97,7 +97,7 @@ def requests_approve(request_id):
             request_id, _admin_name(), custom_path_id=path_id, change_path=change
         )
     except download_requests.RequestError as exc:
-        return jsonify({"error": str(exc)}), 409
+        return jsonify({"error": download_requests.public_error(exc)}), 409
     return jsonify({"queue_id": queue_id})
 
 
@@ -108,7 +108,7 @@ def requests_decline(request_id):
     try:
         download_requests.decline(request_id, _admin_name(), reason)
     except download_requests.RequestError as exc:
-        return jsonify({"error": str(exc)}), 409
+        return jsonify({"error": download_requests.public_error(exc)}), 409
     return jsonify({"ok": True})
 
 
@@ -120,5 +120,5 @@ def requests_withdraw(request_id):
         else:
             download_requests.withdraw(request_id, user["id"])
     except download_requests.RequestError as exc:
-        return jsonify({"error": str(exc)}), 409
+        return jsonify({"error": download_requests.public_error(exc)}), 409
     return jsonify({"ok": True})

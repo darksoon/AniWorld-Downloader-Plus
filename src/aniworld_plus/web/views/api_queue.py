@@ -112,7 +112,9 @@ def start_download():
             request_id = download_requests.create(user, data, episodes)
         except download_requests.RequestError as exc:
             limited = str(exc).startswith(("Limit", "At most"))
-            return jsonify({"error": str(exc)}), 429 if limited else 400
+            return jsonify(
+                {"error": download_requests.public_error(exc)}
+            ), 429 if limited else 400
         return jsonify({"requested": request_id, "queued": 0}), 202
 
     with _enqueue_lock:

@@ -435,3 +435,23 @@ def test_a_half_done_approval_opens_again(people, monkeypatch):
         )
     download_requests.refresh()
     assert download_requests.get(request_id)["status"] == "pending"
+
+
+def test_every_raised_text_is_a_known_one():
+    """A new RequestError text must be listed, or the user sees a vague one."""
+    import re
+    from pathlib import Path
+
+    base = Path(download_requests.__file__).parent
+    source = (base / "requests.py").read_text(encoding="utf-8")
+    texts = re.findall(r'raise RequestError\(\s*"([^"]+)"', source)
+    assert texts and set(texts) <= set(download_requests.PUBLIC_ERRORS)
+    for text in (
+        *texts,
+        f"At most {download_requests.MAX_OPEN_PER_USER} open requests",
+    ):
+        assert (
+            download_requests.public_error(download_requests.RequestError(text)) == text
+        )
+    leak = download_requests.public_error(ValueError("/root/secret"))
+    assert "secret" not in leak

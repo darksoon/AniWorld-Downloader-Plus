@@ -111,6 +111,29 @@ class RequestError(Exception):
     """A request that cannot be made or decided; the text is safe to show."""
 
 
+PUBLIC_ERRORS = (
+    "A request needs the series it is for",
+    "No such request",
+    "Only an open request of your own can be withdrawn",
+    "The episodes do not belong to this series",
+    "The request could not be queued",
+    "These episodes are already in the queue",
+    "This request was decided already",
+)
+
+
+def public_error(exc):
+    """The known text for an error, never the text of an unexpected one."""
+    text = str(exc)
+    known = (
+        *PUBLIC_ERRORS,
+        f"At most {MAX_EPISODES} episodes per request",
+        f"At most {MAX_OPEN_PER_USER} open requests",
+        f"Limit reached: {weekly_limit()} requests per 7 days",
+    )
+    return next((m for m in known if m == text), "The request could not be handled")
+
+
 def _clean_poster(value):
     """Only the app's own image proxy: an outside address would be loaded by
     the admin's browser, an app path like /logout would act in their name."""
