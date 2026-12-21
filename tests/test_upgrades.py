@@ -348,3 +348,9 @@ def test_a_file_moved_aside_survives_deleting_the_title(tmp_path):
     (tmp_path / "Show S01E01.de.srt").write_bytes(b"sub")
     names = sorted(f.name for f in library._sidecars(video))
     assert names == ["Show S01E01.de.srt"]
+
+
+def test_the_api_never_shows_an_unexpected_error_text():
+    assert upgrades.public_error(LookupError("The file is gone")) == "The file is gone"
+    secret = LookupError("[Errno 13] Permission denied: '/mnt/data/x.mkv'")
+    assert upgrades.public_error(secret) == "The action could not be done"

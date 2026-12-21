@@ -182,6 +182,28 @@ def quality_rank(label):
     return rank
 
 
+# Errors the API may show as they are; anything else becomes a generic text
+PUBLIC_ERRORS = (
+    "An older swap of this file is still open",
+    "No such entry",
+    "The file cannot be read right now; try again later",
+    "The dub could not be queued",
+    "The file is gone",
+    "The length of the old file is unknown",
+    "There is no better version yet",
+    "This file is being swapped already",
+    "This file is being swapped right now",
+    "With language folders the dub would land elsewhere",
+    "ffprobe is not available, the file cannot be judged",
+)
+
+
+def public_error(exc, fallback="The action could not be done"):
+    """A fixed text for the API: never the text of an unexpected error."""
+    text = str(exc)
+    return next((m for m in PUBLIC_ERRORS if m == text), fallback)
+
+
 def _quality_label(url):
     """The quality label a film page shows now, or None."""
     from ..providers import resolve_provider

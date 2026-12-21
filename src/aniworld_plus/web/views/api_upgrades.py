@@ -1,8 +1,12 @@
 """Upgrade watch endpoints (a better copy of a film or the dub of an episode)."""
 
+import logging
+
 from flask import jsonify
 
 from .. import upgrades
+
+logger = logging.getLogger("aniworld")
 
 
 def register(bp):
@@ -38,7 +42,8 @@ def upgrades_swap(entry_id):
     try:
         queue_id = upgrades.start_swap(entry_id)
     except LookupError as exc:
-        return jsonify({"error": str(exc)}), 409
+        logger.info("upgrades: %s", exc)
+        return jsonify({"error": upgrades.public_error(exc)}), 409
     return jsonify({"queue_id": queue_id})
 
 
@@ -46,7 +51,8 @@ def upgrades_dismiss(entry_id):
     try:
         upgrades.dismiss(entry_id)
     except LookupError as exc:
-        return jsonify({"error": str(exc)}), 409
+        logger.info("upgrades: %s", exc)
+        return jsonify({"error": upgrades.public_error(exc)}), 409
     return jsonify({"ok": True})
 
 
