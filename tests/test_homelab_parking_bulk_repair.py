@@ -200,7 +200,7 @@ def test_overview_and_bulk_queue(monkeypatch, client):
 
     asked = {}
 
-    def fake(folder, where=None, episodes=None):
+    def fake(folder, where=None, episodes=None, source=None):
         asked[folder] = episodes
         if folder == "A":
             raise RuntimeError("site down")
@@ -266,7 +266,7 @@ def broken(tmp_path, monkeypatch):
     queued = []
     from aniworld_plus.web import autosync
 
-    def queue_missing(folder_name, where=None, episodes=None):
+    def queue_missing(folder_name, where=None, episodes=None, source=None):
         queued.append(episodes)
         return {"status": "queued", "episodes": 1}
 

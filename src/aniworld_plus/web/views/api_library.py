@@ -32,6 +32,9 @@ def register(bp):
     )
     bp.add_url_rule("/library/check/status", view_func=library_check_status)
     bp.add_url_rule("/library/check/one", view_func=library_check_one, methods=["POST"])
+    bp.add_url_rule(
+        "/library/file/ignore", view_func=library_file_ignore, methods=["POST"]
+    )
     bp.add_url_rule("/library/series", view_func=library_series)
     bp.add_url_rule("/library/series/titles", view_func=library_series_titles)
     bp.add_url_rule(
@@ -488,6 +491,25 @@ def library_file_repair():
             {"error": "Could not load the series (network or site error, see log)"}
         ), 502
     return jsonify({"ok": True, **result})
+
+
+def library_file_ignore():
+    """Stop reporting one file as broken, or report it again (#22)."""
+    _guard()
+    if not _sent_as_json():
+        return jsonify({"error": "Send JSON"}), 415
+    data = _json_body()
+    folder = _text(data, "folder")
+    name = data.get("file") if isinstance(data.get("file"), str) else ""
+    if not folder or not name:
+        return jsonify({"error": "folder and file are required"}), 400
+    try:
+        completeness.ignore_reported_file(
+            folder, _text(data, "where"), name, bool(data.get("ignore", True))
+        )
+    except LookupError:
+        return jsonify({"error": "This file can not be ignored (check again)"}), 404
+    return jsonify({"ok": True, **completeness.state()})
 
 
 def library_auto_repair():

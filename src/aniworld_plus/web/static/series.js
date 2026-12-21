@@ -852,7 +852,7 @@
       </section>`;
   }
 
-  function fileButtons(row, item, repairable, repairing) {
+  function fileButtons(row, item, repairable, repairing, ignorable) {
     const parts = [];
     if (repairable) {
       parts.push(
@@ -865,11 +865,38 @@
               <i class="fa-solid fa-download" aria-hidden="true"></i> ${escape(t("series.redownload", "Re-download"))}</button>`
       );
     }
+    if (ignorable && !repairing) {
+      parts.push(
+        `<button type="button" class="btn btn-ghost btn-xs" data-action="file-ignore" data-file="${escape(item.file)}"
+          title="${escape(t("series.file_ignore_hint", "The file is fine: stop reporting it. A changed or replaced file is checked again."))}">
+          <i class="fa-solid fa-eye-slash" aria-hidden="true"></i> ${escape(t("series.file_ignore", "Ignore"))}</button>`
+      );
+    }
     parts.push(
       `<button type="button" class="btn btn-ghost btn-xs" data-action="file-delete" data-file="${escape(item.file)}">
         <i class="fa-solid fa-trash" aria-hidden="true"></i> ${escape(t("library.file_delete", "Delete"))}</button>`
     );
     return `<div class="sv-problem-actions">${parts.join("")}</div>`;
+  }
+
+  /* #22: files the user said are fine */
+  function renderIgnoredFiles(row) {
+    const names = row.ignored_files || [];
+    if (!names.length) return "";
+    const items = names
+      .map(
+        (name) => `<li class="sv-ignored-file">
+            <span class="sv-problem-file" title="${escape(name)}">${escape(name.split("/").pop())}</span>
+            <button type="button" class="sv-linkbtn" data-action="file-unignore" data-file="${escape(name)}">${escape(
+              t("series.file_unignore", "Report again")
+            )}</button>
+          </li>`
+      )
+      .join("");
+    return `<details class="sv-ignored-files">
+        <summary>${escape(fill(t("series.files_ignored", "Ignored files ({n})"), { n: names.length }))}</summary>
+        <ul>${items}</ul>
+      </details>`;
   }
 
   function renderHealth(row, data) {
@@ -886,7 +913,7 @@
                 <div class="sv-problem-file" title="${escape(problem.file)}">${escape(problem.file.split("/").pop())}</div>
                 <div class="sv-problem-facts">${escape(fileFacts(problem))}</div>
               </div>
-              ${fileButtons(row, problem, Boolean(row.series_url), repairing.has(problem.file))}
+              ${fileButtons(row, problem, Boolean(row.series_url), repairing.has(problem.file), true)}
             </li>`;
         }
         const files = (problem.files || [])
@@ -931,6 +958,7 @@
             : t("series.health_ok", "The last check found no broken or duplicate files.")
         )}</p>
         ${items ? `<ul class="sv-problems">${items}</ul>` : ""}
+        ${renderIgnoredFiles(row)}
         ${summary}
       </section>`;
   }
@@ -1440,6 +1468,18 @@
         });
         showToast(
           t("library.file_repair_started", "{episode} is being downloaded again").replace("{episode}", res.episode || "")
+        );
+      } else if (action === "file-ignore" || action === "file-unignore") {
+        await apiSend("/api/library/file/ignore", "POST", {
+          folder: row.folder,
+          where: row.where || "",
+          file: el.dataset.file,
+          ignore: action === "file-ignore"
+        });
+        showToast(
+          action === "file-ignore"
+            ? t("series.file_ignored", "Ignored, the file is no longer reported")
+            : t("series.file_reported", "The file is reported again")
         );
       } else if (action === "file-delete") {
         await apiSend("/api/library/file/delete", "POST", {

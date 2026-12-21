@@ -1271,3 +1271,9 @@
 .sv-tile.is-elsewhere i, .sv-tile.is-elsewhere .sv-tile-label { color: var(--accent); }
 .sv-swatch.is-elsewhere { background: transparent; border: 1.5px dotted var(--accent); }
 .sv-chip.is-elsewhere { color: var(--accent); border-color: var(--accent); background: transparent; }
+
+/* #22: files the user marked as fine */
+.sv-ignored-files { margin: 12px 0; font-size: 0.85rem; color: var(--text-secondary); }
+.sv-ignored-files summary { cursor: pointer; }
+.sv-ignored-files ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.sv-ignored-file { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 4px 0; }

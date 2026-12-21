@@ -881,3 +881,8 @@
     height: 40px;
   }
 }
+
+/* #22: where an item came from */
+.q-source { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px;
+  font-size: 0.75rem; background: var(--bg-hover); color: var(--text-secondary); }
+.q-source-repair { background: var(--warning-bg); color: var(--warning); }

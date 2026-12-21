@@ -802,8 +802,16 @@ def _check_folder(folder, where, refresh=False, sites=None, cached_files=False):
         except Exception as exc:  # pragma: no cover - a probe must not break the check
             logger.debug("completeness: file check failed for %s: %s", folder, exc)
             problems = []
+        from . import ignored_files
+
+        try:
+            problems, ignored = ignored_files.split(folder, problems)
+        except Exception:  # pragma: no cover - best-effort read
+            ignored = []
         if problems:
             row["problems"] = problems
+        if ignored:
+            row["ignored_files"] = ignored
 
     sites = sites or [_folder_site(folder)]
     row["site"] = sites[0]
@@ -1328,7 +1336,10 @@ def _refresh_row(folder_name, where=None):
     ):
         # The site hiccuped right after a download: keep what the report knew,
         # only the files on disk are taken over.
-        row = {**old, **{k: row[k] for k in ("have", "problems") if k in row}}
+        row = {
+            **{k: v for k, v in old.items() if k not in ("problems", "ignored_files")},
+            **{k: row[k] for k in ("have", "problems", "ignored_files") if k in row},
+        }
     with _state_lock:
         if _state.get("report") is not report:
             return
@@ -1894,6 +1905,33 @@ def _forget_repair(backup):
         _save_repairs(data)
 
 
+def ignore_reported_file(folder_name, where, name, ignore=True):
+    """Ignore (or judge again) one file the check reported as broken (#22)."""
+    from . import ignored_files
+
+    where = where or ""
+    row = _report_row(folder_name, where)
+    if row is None:
+        raise LookupError("This title is not in the report")
+    if ignore:
+        problem, item = filehealth.find_reported(row.get("problems"), name)
+        if item is None or problem.get("kind") != "broken":
+            raise LookupError("This file is not reported as broken")
+    elif name not in (row.get("ignored_files") or []):
+        raise LookupError("This file is not ignored")
+    for folder, label, _path_id in _title_folders(paths.download_roots()):
+        if folder.name == folder_name and (label or "") == where:
+            break
+    else:
+        raise LookupError("The folder is gone")
+    base = folder.resolve()
+    target = (folder / name).resolve()
+    if target == base or base not in target.parents or not target.is_file():
+        raise LookupError("This file is not in the title folder")
+    ignored_files.set_ignored(folder / name, ignore)
+    _refresh_row(folder_name, where)
+
+
 def repair_reported_file(folder_name, where, name):
     """Queue a fresh download for a file the last check reported as broken.
 
@@ -1972,7 +2010,9 @@ def repair_reported_file(folder_name, where, name):
             os.rename(target, backup)
             # only this one episode; the queue refuses it if the site does not
             # list it for the folder's language or numbers it differently
-            queued = autosync.queue_missing(folder_name, where or None, [url])
+            queued = autosync.queue_missing(
+                folder_name, where or None, [url], source="repair"
+            )
             if queued.get("status") != "queued":
                 raise LookupError(
                     queued.get("reason")

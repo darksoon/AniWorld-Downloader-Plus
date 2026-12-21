@@ -153,8 +153,22 @@
   }
 
   /* The grey line under a title. Escaped piece by piece, the host is a chip. */
+  /* Where an item came from, when not from the search (#22) */
+  const SOURCE_TAGS = {
+    repair: ["fa-screwdriver-wrench", "queue.source_repair", "Replaces broken files"],
+    autosync: ["fa-cloud", "queue.source_autosync", "Auto-Sync"],
+    watchlist: ["fa-star", "queue.source_watchlist", "Watch list"]
+  };
+  function sourceTag(item) {
+    const tag = SOURCE_TAGS[item.source];
+    if (!tag) return "";
+    return `<span class="q-source q-source-${esc(item.source)}"><i class="fa-solid ${tag[0]}" aria-hidden="true"></i> ${esc(t(tag[1], tag[2]))}</span>`;
+  }
+
   function metaHtml(item) {
     const parts = [];
+    const source = sourceTag(item);
+    if (source) parts.push(source);
     if (item.language) parts.push(esc(item.language));
     if (ACTIVE.includes(item.status)) {
       parts.push(

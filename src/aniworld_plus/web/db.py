@@ -610,6 +610,62 @@ def add_to_queue(
         return queue_id
 
 
+def add_repair_to_queue(
+    title, series_url, episodes, language, provider, custom_path_id
+):
+    """Queue episodes that replace broken files (#22).
+
+    Several files of one copy go into one waiting item instead of one item
+    each, and that item waits right behind what is downloading: it was asked
+    for by hand and should not hide at the end of a long queue.
+    """
+    with session() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = _row(
+            conn,
+            "SELECT id, episodes FROM download_queue WHERE status = 'queued' "
+            "AND parked = 0 AND source = 'repair' AND series_url = ? AND language = ? "
+            "AND custom_path_id IS ? ORDER BY id DESC LIMIT 1",
+            (series_url, language, custom_path_id),
+        )
+        if row:
+            try:
+                current = json.loads(row["episodes"] or "[]")
+            except ValueError:
+                current = []
+            merged = current + [url for url in episodes if url not in current]
+            conn.execute(
+                "UPDATE download_queue SET episodes = ?, total_episodes = ? WHERE id = ?",
+                (json.dumps(merged), len(merged), row["id"]),
+            )
+            return row["id"]
+        first = _row(
+            conn,
+            "SELECT MIN(position) AS p FROM download_queue WHERE status = 'queued'",
+            (),
+        )
+        cur = conn.execute(
+            "INSERT INTO download_queue "
+            "(title, series_url, episodes, total_episodes, language, provider, "
+            " custom_path_id, source) VALUES (?, ?, ?, ?, ?, ?, ?, 'repair')",
+            (
+                title,
+                series_url,
+                json.dumps(list(episodes)),
+                len(episodes),
+                language,
+                provider,
+                custom_path_id,
+            ),
+        )
+        queue_id = cur.lastrowid
+        position = (first["p"] - 1) if first and first["p"] is not None else queue_id
+        conn.execute(
+            "UPDATE download_queue SET position = ? WHERE id = ?", (position, queue_id)
+        )
+        return queue_id
+
+
 # How long the item has been downloading, NULL until it starts. Both timestamps
 # come from sqlite, so this stays right no matter what clock the browser has.
 # strftime('%s') gives whole seconds, julianday would be a float that rounds down.

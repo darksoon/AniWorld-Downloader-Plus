@@ -374,7 +374,7 @@ def test_queue_missing_reports_site_trouble_as_502(client, monkeypatch):
 def test_queue_missing_passes_the_picked_episodes_on(client, monkeypatch):
     seen = {}
 
-    def fake(folder, where=None, episodes=None):
+    def fake(folder, where=None, episodes=None, source=None):
         seen.update(folder=folder, episodes=episodes)
         return {"status": "queued", "episodes": 1}
 

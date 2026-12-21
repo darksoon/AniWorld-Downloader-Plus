@@ -694,15 +694,26 @@ def _handle(candidate, provider_name, dry=False):
             "labels": [episode_label(url) for url in missing[:40]],
         }
 
-    queue_id = db.add_to_queue(
-        title=series.title or title,
-        series_url=series_url,
-        episodes=missing,
-        language=language,
-        provider=provider_name,
-        custom_path_id=candidate["custom_path_id"],
-        source="autosync",
-    )
+    if candidate.get("source") == "repair":
+        queue_id = db.add_repair_to_queue(
+            series.title or title,
+            series_url,
+            missing,
+            language,
+            provider_name,
+            candidate["custom_path_id"],
+        )
+    else:
+        queue_id = db.add_to_queue(
+            title=series.title or title,
+            series_url=series_url,
+            episodes=missing,
+            language=language,
+            provider=provider_name,
+            custom_path_id=candidate["custom_path_id"],
+            # a button press is not AutoSync, the queue tells them apart
+            source="manual" if candidate.get("manual") else "autosync",
+        )
     return {
         **report,
         "status": "queued",
@@ -856,7 +867,7 @@ def queue_in_language(folder_name, where, episodes, language):
     raise LookupError("No such folder in the library")
 
 
-def queue_missing(folder_name, where=None, episodes=None):
+def queue_missing(folder_name, where=None, episodes=None, source=None):
     """Queue the missing episodes of one library folder (the library's button).
 
     ``episodes`` limits it to those episode URLs (picked one by one in the
@@ -882,6 +893,8 @@ def queue_missing(folder_name, where=None, episodes=None):
             folder, path_id, lang_folder, root_name, series_url, title
         )
         candidate["manual"] = True
+        if source:
+            candidate["source"] = source
         if episodes is not None:
             candidate["only_episodes"] = {normalize_url(url) for url in episodes}
         row = _handle(candidate, _default_provider())

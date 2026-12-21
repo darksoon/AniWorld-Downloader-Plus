@@ -1,5 +1,8 @@
 /* German texts of the queue page (v2 layout). */
 window.addTranslations("de", {
+  "queue.source_repair": "Ersatz für defekte Dateien",
+  "queue.source_autosync": "Auto-Sync",
+  "queue.source_watchlist": "Merkliste",
   "queue.v2.title": "Warteschlange",
   "queue.v2.subtitle": "Downloads verfolgen und beheben, was hängen geblieben ist.",
   "queue.v2.pause_downloads": "Downloads pausieren",
