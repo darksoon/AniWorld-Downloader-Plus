@@ -634,6 +634,14 @@ def _handle(candidate, provider_name, dry=False):
 
     # A parked or queued episode of this copy is never queued twice
     busy = db.active_episode_urls(series_url, language, candidate["custom_path_id"])
+    # nor one whose file is moved aside while its dub downloads (another
+    # language, so the line above does not see it)
+    try:
+        from . import upgrades
+
+        busy = set(busy) | upgrades.swapping_urls()
+    except Exception:  # pragma: no cover - best-effort
+        logger.debug("AutoSync: could not read the upgrade swaps")
     if busy:
         missing = [url for url in missing if normalize_url(url) not in busy]
 

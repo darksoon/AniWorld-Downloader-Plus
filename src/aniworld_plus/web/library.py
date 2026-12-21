@@ -396,6 +396,7 @@ def delete(
         if (
             file.is_file()
             and match
+            and not _set_aside(file)
             and int(match.group(1)) == int(season)
             and (episode is None or int(match.group(2)) == int(episode))
         ):
@@ -473,9 +474,16 @@ def _sidecars(video):
         for f in siblings
         if f.name.startswith(prefix)
         and f.suffix.lower() not in VIDEO_EXTENSIONS
+        and not _set_aside(f)
         and not f.is_symlink()
         and f.is_file()
     ]
+
+
+def _set_aside(file):
+    """A file moved aside for a repair or an upgrade: the only good copy while
+    its replacement downloads, so deleting a title never takes it along."""
+    return file.name.endswith((".defekt", ".upgrade"))
 
 
 def _prune_empty(root):

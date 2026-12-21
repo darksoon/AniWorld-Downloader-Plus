@@ -48,6 +48,7 @@ UPGRADE_SUFFIX = ".upgrade"
 MIN_SHARE = 0.9  # a new file this much shorter is no improvement
 GIVE_UP = 14 * 24 * 3600  # a swap whose backup stays invisible this long
 AUTO_SWAP_MAX = 3  # automatic swaps started per run
+PARKED_GIVE_UP = 48 * 3600  # a swap whose download is parked this long rolls back
 _BACKFILL_FILE = "homelab_upgrades_backfill.json"
 DUB = "German Dub"
 SUB = "German Sub"
@@ -127,34 +128,58 @@ def dub_watch_enabled():
 # ---------------------------------------------------------------------------
 # Quality labels
 # ---------------------------------------------------------------------------
-# Higher is better. HD and anything a release group calls a proper source
-# (WEB, BluRay, DVD, 720p, 1080p) counts as the version to wait for.
+# Higher is better. megakino writes "<picture>/<sound>": "HD", "HD/MD",
+# "TS/LINE", "CAM/MD", "TS/MIC". Only a clean picture with clean sound counts as
+# the version to wait for; a sound marker (MD, MIC, LD, LINE: recorded in the
+# cinema or from its sound line) keeps an HD picture below that.
 RANK_HD = 3
-_RANKS = (
-    (re.compile(r"\b(hd\s*-?\s*)?cam(rip)?\b|\bhdcam\b", re.IGNORECASE), 0),
-    (re.compile(r"\b(hd)?ts\b|telesync|\bline\b|\btc\b|telecine", re.IGNORECASE), 1),
-    (re.compile(r"screener|\bscr\b|dvdscr|\bvhs\b", re.IGNORECASE), 2),
+_VIDEO = (
+    (re.compile(r"webcam", re.IGNORECASE), 0),
+    (re.compile(r"(?<![a-z])(hd\s*-?\s*)?cam(rip)?(?![a-z])|hdcam", re.IGNORECASE), 0),
     (
         re.compile(
-            r"\bhd\b|\buhd\b|\b4k\b|web|blu-?ray|\bbd\b|\bdvd\b|\b(720|1080|2160)p?\b|hdrip",
+            r"(?<![a-z])(hd)?ts(rip)?(?![a-z])|telesync|(?<![a-z])(hd)?tc(?![a-z])|telecine",
+            re.IGNORECASE,
+        ),
+        1,
+    ),
+    (
+        re.compile(
+            r"screener|(?<![a-z])scr(?![a-z])|dvdscr|(?<![a-z])vhs(?![a-z])",
+            re.IGNORECASE,
+        ),
+        2,
+    ),
+    (
+        re.compile(
+            r"(?<![a-z])(full\s*)?u?hd(tv|rip)?(?![a-z])|(?<![a-z])4k(?![a-z])|web|blu-?ray"
+            r"|(?<![a-z])bd(rip)?(?![a-z])|(?<![a-z])dvd(rip|-?r)?(?![a-z])"
+            r"|(?<![0-9])(480|576|720|1080|2160)p?(?![0-9])",
             re.IGNORECASE,
         ),
         RANK_HD,
     ),
 )
+_SOUND_MARKER = re.compile(r"(?<![a-z])(md|mic|ld|line)(?![a-z])", re.IGNORECASE)
 
 
 def quality_rank(label):
-    """0 cam, 1 telesync, 2 screener, 3 HD or better; None when unknown.
+    """0 cam, 1 telesync, 2 screener or HD with cinema sound, 3 clean HD.
 
-    The lowest matching rank wins: "HD-CAM" is a camera copy, "TS/LINE" a
-    telesync with a line-in sound track.
+    None when the label says nothing known. The lowest matching picture rank
+    wins ("HD-CAM" is a camera copy); a sound marker caps HD at 2, so "HD/MD"
+    keeps waiting for the clean copy and "TS/LINE" -> "HD/MD" is no swap.
     """
     text = (label or "").strip()
     if not text:
         return None
-    ranks = [rank for pattern, rank in _RANKS if pattern.search(text)]
-    return min(ranks) if ranks else None
+    ranks = [rank for pattern, rank in _VIDEO if pattern.search(text)]
+    if not ranks:
+        return None
+    rank = min(ranks)
+    if rank >= RANK_HD and _SOUND_MARKER.search(text):
+        rank = RANK_HD - 1
+    return rank
 
 
 def _quality_label(url):
@@ -251,9 +276,7 @@ def dismiss(entry_id):
 def forget_finished():
     with db.session() as conn:
         _ensure(conn)
-        cur = conn.execute(
-            "DELETE FROM homelab_upgrades WHERE status IN ('done', 'failed', 'dismissed')"
-        )
+        cur = conn.execute("DELETE FROM homelab_upgrades WHERE status = 'done'")
         return cur.rowcount
 
 
@@ -295,6 +318,24 @@ def note_download(item, episode_url, path, episode=None):
     except Exception:  # pragma: no cover - must never break a download
         logger.warning("upgrades: could not note %s", path, exc_info=True)
         return None
+
+
+def _path_id_for(path):
+    """(custom path id, root) of the library root holding ``path``.
+
+    The queue row a film came from is often cleared already, the file itself
+    always tells which library it lives in.
+    """
+    from . import paths
+
+    path = Path(path)
+    best = None
+    for _name, path_id, root in paths.download_roots():
+        root = Path(root)
+        inside = root == path or root in path.parents
+        if inside and (best is None or len(root.parts) > len(best[1].parts)):
+            best = (path_id, root)
+    return best or (None, None)
 
 
 def _backfill_path():
@@ -363,6 +404,8 @@ def backfill_films():
         except Exception as exc:
             logger.info("upgrades: no label for %s: %s", row["episode_url"], exc)
             continue
+        if not label:
+            continue  # maybe a challenge page: asked again on the next start
         seen.add(row["episode_url"])
         _backfill_remember(seen)
         rank = quality_rank(label)
@@ -377,7 +420,7 @@ def backfill_films():
             label=str(label),
             language=row["language"] or "",
             provider=row["hoster"] or "",
-            custom_path_id=row["custom_path_id"],
+            custom_path_id=_path_id_for(path)[0],
         )
         added += 1
     return added
@@ -411,6 +454,8 @@ def scan_dubs():
             continue  # unknown, mixed, English or a dub already
         if not db.get_folder_match(row.get("folder")):
             continue
+        if row.get("orphans"):
+            continue  # numbered differently from the site: the URL may be wrong
         folder = _folder_path(row.get("folder"), row.get("where") or "")
         if folder is None:
             continue
@@ -541,7 +586,9 @@ def run_check():
                 f"\n{_base_url()}/watchlist"
             )
         swapped = 0
-        if auto_swap_enabled():
+        from . import queue_pause
+
+        if auto_swap_enabled() and not queue_pause.blocked():
             # Films only (a dub waits for the button), a few per run
             for entry in entries(include_finished=False):
                 if swapped >= AUTO_SWAP_MAX:
@@ -613,9 +660,23 @@ def _probe(path):
     return _probe_fresh(path)
 
 
+def swapping_urls():
+    """Episode URLs whose file is moved aside right now: not missing, busy."""
+    with db.session() as conn:
+        _ensure(conn)
+        rows = conn.execute(
+            "SELECT source_url FROM homelab_upgrades WHERE status = 'queued'"
+        ).fetchall()
+    return {normalize_url(r[0]) for r in rows if r[0]}
+
+
 def start_swap(entry_id):
-    """Move the old file aside and queue the better version. Raises LookupError."""
-    from . import filehealth
+    """Move the old file aside and queue the better version. Raises LookupError.
+
+    The lock covers only the decision and the rename; queueing (which may load
+    the series page) runs outside it so the worker's settle never waits on it.
+    """
+    from . import filehealth, paths
     from .completeness import _reads_ok, _unjudged
 
     with _swap_lock:
@@ -626,6 +687,8 @@ def start_swap(entry_id):
             raise LookupError("This file is being swapped already")
         if entry["status"] not in ("available", "failed"):
             raise LookupError("There is no better version yet")
+        if entry["kind"] == KIND_DUB and paths.lang_separation_enabled():
+            raise LookupError("With language folders the dub would land elsewhere")
         target = Path(entry["path"])
         if not target.is_file():
             raise LookupError("The file is gone")
@@ -640,6 +703,7 @@ def start_swap(entry_id):
         old_duration = float(probe.get("duration") or 0) if _reads_ok(probe) else 0.0
         if old_duration <= 0:
             raise LookupError("The length of the old file is unknown")
+        previous = entry["status"]
         _update(
             entry_id,
             status="queued",
@@ -651,35 +715,40 @@ def start_swap(entry_id):
         )
         try:
             os.rename(target, backup)
-            queue_id = _queue(entry)
-        except BaseException as exc:
+        except OSError as exc:
+            _update(entry_id, status=previous, backup=None, last_error=str(exc)[:300])
+            raise LookupError(str(exc)) from exc
+    try:
+        queue_id = _queue(entry)
+    except BaseException as exc:
+        with _swap_lock:
             if backup.exists() and not target.exists():
                 os.rename(backup, target)
-            _update(
-                entry_id, status=entry["status"], backup=None, last_error=str(exc)[:300]
-            )
-            if isinstance(exc, LookupError):
-                raise
-            raise LookupError(str(exc)) from exc
-        _update(entry_id, queue_id=queue_id)
-        from . import worker
+            _update(entry_id, status=previous, backup=None, last_error=str(exc)[:300])
+        if isinstance(exc, LookupError):
+            raise
+        raise LookupError(str(exc)) from exc
+    _update(entry_id, queue_id=queue_id)
+    from . import worker
 
-        worker.ensure_started()
-        logger.info("upgrades: swapping %s (queue %s)", target, queue_id)
-        return queue_id
+    worker.ensure_started()
+    logger.info("upgrades: swapping %s (queue %s)", target, queue_id)
+    return queue_id
 
 
 def _queue(entry):
     if entry["kind"] == KIND_QUALITY:
         from .autosync import _default_provider
 
+        # The library the file lives in, not the one the old queue row named
+        path_id = _path_id_for(entry["path"])[0]
         return db.add_to_queue(
             title=entry["title"],
             series_url=entry["series_url"] or entry["source_url"],
             episodes=[entry["source_url"]],
             language=entry["language"] or DUB,
             provider=entry["provider"] or _default_provider(),
-            custom_path_id=entry["custom_path_id"],
+            custom_path_id=path_id,
             source="upgrade",
         )
     from . import autosync
@@ -697,29 +766,53 @@ def _queue(entry):
 
 
 def _written_files(entry):
-    """Files the swap's download wrote, from the download history."""
+    """Files the swap's download wrote, from the download history.
+
+    Without a queue id (a crash right after queueing) the history is read by
+    the episode URL from the moment the swap began.
+    """
     from . import history
 
-    if not entry.get("queue_id"):
-        return []
     try:
         history._ensure()
         with db.session() as conn:
-            rows = conn.execute(
-                "SELECT path FROM homelab_download_history WHERE queue_id = ?"
-                " AND status = 'ok' AND path IS NOT NULL ORDER BY id DESC",
-                (entry["queue_id"],),
-            ).fetchall()
+            if entry.get("queue_id"):
+                rows = conn.execute(
+                    "SELECT path FROM homelab_download_history WHERE queue_id = ?"
+                    " AND status = 'ok' AND path IS NOT NULL ORDER BY id DESC",
+                    (entry["queue_id"],),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT path FROM homelab_download_history WHERE episode_url = ?"
+                    " AND finished_at >= ? AND status = 'ok' AND path IS NOT NULL"
+                    " ORDER BY id DESC",
+                    (entry.get("source_url") or "", entry.get("swapped_at") or ""),
+                ).fetchall()
     except Exception:
         logger.warning("upgrades: could not read the history", exc_info=True)
         return None
     backup = str(entry.get("backup") or "")
+    _path_id, root = _path_id_for(entry["path"])
     found = []
     for row in rows:
         path = Path(row["path"])
-        if str(path) != backup and path.is_file() and path not in found:
-            found.append(path)
+        if str(path) == backup or path in found or not path.is_file():
+            continue
+        if root is not None and _path_id_for(path)[1] != root:
+            continue  # landed in another library: not a replacement here
+        found.append(path)
     return found
+
+
+def _queue_item(entry):
+    queue_id = entry.get("queue_id")
+    if not queue_id:
+        return None
+    try:
+        return db.get_queue_item(queue_id)
+    except Exception:
+        return None
 
 
 def _still_running(entry):
@@ -728,11 +821,22 @@ def _still_running(entry):
     queue_id = entry.get("queue_id")
     if queue_id and worker.current_item_id == queue_id:
         return True
-    if queue_id:
-        item = db.get_queue_item(queue_id)
-        if item and item.get("status") in ("queued", "running"):
-            return True
+    item = _queue_item(entry)
+    if item and item.get("status") in ("queued", "running"):
+        return True
     return db.episode_url_active(entry.get("source_url") or "")
+
+
+def _parked_too_long(entry):
+    """The swap's download sat parked (an unsolved captcha) for two days."""
+    item = _queue_item(entry)
+    if not item or not item.get("parked") or item.get("source") != "upgrade":
+        return False
+    try:
+        since = datetime.strptime(entry["swapped_at"], "%Y-%m-%d %H:%M:%S")
+    except (TypeError, ValueError):
+        return False
+    return time.time() - since.replace(tzinfo=UTC).timestamp() > PARKED_GIVE_UP
 
 
 def settle_swaps():
@@ -754,6 +858,22 @@ def settle_swaps():
     return replaced, restored
 
 
+def _restore(entry, reason, written=()):
+    backup, original = Path(entry["backup"]), Path(entry["path"])
+    os.replace(backup, original)  # over a worse new copy under the same name
+    # A worse copy the swap's own download wrote under another name would
+    # otherwise sit beside the old one as a duplicate
+    for path in written:
+        if path != original and path.is_file():
+            try:
+                path.unlink()
+                _prune_old_folder(path, original)
+            except OSError:
+                logger.warning("upgrades: could not remove %s", path)
+    _update(entry["id"], status="failed", backup=None, last_error=reason)
+    return False
+
+
 def _settle(entry):
     """True: replaced. False: old file is back. None: undecided, ask again later."""
     from . import autosync, filehealth
@@ -762,6 +882,14 @@ def _settle(entry):
     backup = Path(entry["backup"])
     original = Path(entry["path"])
     if _still_running(entry):
+        if backup.exists() and _parked_too_long(entry):
+            # Nobody solved the captcha: the film is not hidden any longer
+            try:
+                db.remove_from_queue(entry["queue_id"])
+            except Exception:
+                logger.warning("upgrades: could not remove parked item", exc_info=True)
+                return None
+            return _restore(entry, "The download waited for a captcha too long")
         return None
     if not backup.exists():
         if original.exists():
@@ -802,36 +930,49 @@ def _settle(entry):
             or float(probe.get("duration") or 0) < old_length * MIN_SHARE
         ):
             continue
-        if entry["kind"] == KIND_DUB and DUB not in autosync.languages_from_probe(path):
-            continue
+        if entry["kind"] == KIND_DUB:
+            labels = autosync.languages_from_probe(path)
+            # a dub muxed into a subtitled file is no dub file
+            if DUB not in labels or SUB in labels:
+                continue
         updates = {"status": "done", "backup": None, "path": str(path)}
         if entry["kind"] == KIND_QUALITY:
             updates["label"] = entry.get("new_label") or entry["label"]
         if str(path) != str(original):
-            # landed under another name: the old name is free again, but the
-            # entry must not collide with another one for the new path
             with db.session() as conn:
                 conn.execute(
                     "DELETE FROM homelab_upgrades WHERE kind = ? AND path = ? AND id != ?",
                     (entry["kind"], str(path), entry["id"]),
                 )
         _update(entry["id"], **updates)  # written down before the old file goes
-        backup.unlink()
+        try:
+            backup.unlink()
+        except OSError as exc:
+            _update(
+                entry["id"], last_error=f"Old copy left as {backup.name}: {exc}"[:300]
+            )
+        else:
+            _prune_old_folder(original, path)
         logger.info("upgrades: %s replaced by %s", backup, path)
         _push(
             f"✅ {entry['title']}: bessere Version ist da, die alte Datei ist gelöscht."
         )
         return True
-    # Nothing as good arrived: the old file goes back (over a worse new one
-    # written under the same name, in one step)
-    os.replace(backup, original)
-    _update(
-        entry["id"],
-        status="failed",
-        backup=None,
-        last_error="The new download was not better; the old file is back",
+    return _restore(
+        entry, "The new download was not better; the old file is back", written
     )
-    return False
+
+
+def _prune_old_folder(original, new_path):
+    """A film that landed in another folder leaves its old one empty behind."""
+    folder = original.parent
+    if folder == new_path.parent:
+        return
+    try:
+        if not any(folder.iterdir()):
+            folder.rmdir()
+    except OSError:
+        pass
 
 
 def pending():

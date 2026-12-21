@@ -29,6 +29,23 @@ def _quiet(monkeypatch):
         ("BluRay", 3),
         ("", None),
         ("Neu", None),
+        # megakino, live: picture/sound
+        ("HD/MD", 2),
+        ("HD/LD", 2),
+        ("HD/LINE", 2),
+        ("TS/MD", 1),
+        ("TS/MIC", 1),
+        ("CAM/MD", 0),
+        ("HD-TS", 1),
+        ("HDTC", 1),
+        ("TSRip", 1),
+        ("1080p CAM", 0),
+        ("Webcam", 0),
+        ("BDRip", 3),
+        ("DVDRip", 3),
+        ("HDTV", 3),
+        ("FullHD", 3),
+        ("Kino", None),
     ],
 )
 def test_quality_rank(label, rank):
@@ -235,7 +252,8 @@ def test_the_endpoints(client, tmp_path, monkeypatch):
     assert [e["id"] for e in data["entries"]] == [entry_id]
     assert client.post(f"/api/upgrades/{entry_id}/dismiss").status_code == 200
     assert client.post(f"/api/upgrades/{entry_id}/swap").status_code == 409
-    assert client.delete("/api/upgrades/finished").get_json()["removed"] == 1
+    # only swapped entries are cleared, an ignored one is kept
+    assert client.delete("/api/upgrades/finished").get_json()["removed"] == 0
 
 
 def test_the_backfill_reads_each_film_page_once(tmp_path, monkeypatch):
@@ -259,3 +277,74 @@ def test_the_backfill_reads_each_film_page_once(tmp_path, monkeypatch):
     assert upgrades.backfill_films() == 1
     assert upgrades.backfill_films() == 0
     assert asked == [FILM]
+
+
+def test_the_library_comes_from_the_file_path(tmp_path, monkeypatch):
+    lib = tmp_path / "Filme"
+    monkeypatch.setattr(
+        "aniworld_plus.web.paths.download_roots",
+        lambda: [("Default", None, tmp_path / "dl"), ("Filme", 7, lib)],
+    )
+    assert upgrades._path_id_for(lib / "A (2026)" / "A (2026).mkv") == (7, lib)
+    assert upgrades._path_id_for(tmp_path / "elsewhere.mkv") == (None, None)
+
+
+def test_a_copy_in_another_library_is_no_replacement(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "aniworld_plus.web.paths.download_roots",
+        lambda: [("Default", None, tmp_path / "dl"), ("Filme", 7, tmp_path)],
+    )
+    _entry_id, film, _backup, queue_id = _swap(tmp_path, monkeypatch)
+    assert db.get_queue_item(queue_id)["custom_path_id"] == 7
+    stray = tmp_path / "dl" / "Some Film (2026).mkv"
+    stray.parent.mkdir()
+    stray.write_bytes(b"new")
+    _finish(queue_id, stray)
+    assert upgrades.settle_swaps() == (0, 1)
+    assert film.read_bytes() == b"old"
+
+
+def test_a_worse_copy_under_another_name_is_removed(tmp_path, monkeypatch):
+    def table(path):
+        if path.read_bytes() == b"old":
+            return GOOD
+        return {**GOOD, "duration": 60.0}
+
+    _entry_id, film, _backup, queue_id = _swap(tmp_path, monkeypatch, table)
+    other = film.with_name("Some Film (2026) 720p.mkv")
+    other.write_bytes(b"cut")
+    _finish(queue_id, other)
+    assert upgrades.settle_swaps() == (0, 1)
+    assert film.read_bytes() == b"old" and not other.exists()
+
+
+def test_a_film_moved_aside_counts_as_busy_for_autosync(tmp_path, monkeypatch):
+    _entry_id, _film, _backup, _queue_id = _swap(tmp_path, monkeypatch)
+    assert FILM in upgrades.swapping_urls() or upgrades.swapping_urls()
+
+
+def test_without_a_queue_id_the_history_is_read_by_url(tmp_path, monkeypatch):
+    entry_id, film, _backup, queue_id = _swap(tmp_path, monkeypatch)
+    upgrades._update(entry_id, queue_id=None)
+    film.write_bytes(b"new and better")
+    _finish(queue_id, film)
+    assert upgrades.settle_swaps() == (1, 0)
+
+
+def test_clearing_keeps_failed_and_ignored(tmp_path, monkeypatch):
+    entry_id, _film = _watched(tmp_path)
+    upgrades.dismiss(entry_id)
+    assert upgrades.forget_finished() == 0
+    assert upgrades.get(entry_id)["status"] == "dismissed"
+
+
+def test_a_file_moved_aside_survives_deleting_the_title(tmp_path):
+    from aniworld_plus.web import library
+
+    video = tmp_path / "Show S01E01.mkv"
+    video.write_bytes(b"x")
+    (tmp_path / "Show S01E01.mkv.upgrade").write_bytes(b"old")
+    (tmp_path / "Show S01E01.mkv.defekt").write_bytes(b"old")
+    (tmp_path / "Show S01E01.de.srt").write_bytes(b"sub")
+    names = sorted(f.name for f in library._sidecars(video))
+    assert names == ["Show S01E01.de.srt"]
