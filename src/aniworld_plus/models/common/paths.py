@@ -39,7 +39,9 @@ def staging_path(episode_path: str | Path, suffix: str) -> Path:
         return episode_path.with_suffix(suffix)
     import hashlib
 
-    key = hashlib.sha1(str(episode_path.absolute()).encode("utf-8")).hexdigest()[:16]
+    key = hashlib.sha1(
+        str(episode_path.absolute()).encode("utf-8"), usedforsecurity=False
+    ).hexdigest()[:16]
     folder = root / key
     folder.mkdir(parents=True, exist_ok=True)
     return folder / episode_path.with_suffix(suffix).name
@@ -52,9 +54,9 @@ def remove_staging_folder(episode_path: str | Path) -> None:
         return
     import hashlib
 
-    key = hashlib.sha1(str(Path(episode_path).absolute()).encode("utf-8")).hexdigest()[
-        :16
-    ]
+    key = hashlib.sha1(
+        str(Path(episode_path).absolute()).encode("utf-8"), usedforsecurity=False
+    ).hexdigest()[:16]
     try:
         (root / key).rmdir()
     except OSError:
