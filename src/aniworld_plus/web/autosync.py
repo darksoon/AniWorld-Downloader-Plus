@@ -623,12 +623,27 @@ def _handle(candidate, provider_name, dry=False):
     if busy:
         missing = [url for url in missing if normalize_url(url) not in busy]
 
+    # An episode that keeps failing (every hoster down) waits a few hours
+    # instead of failing again every run. A click by hand always tries.
+    paused = {}
+    if missing and not candidate.get("manual"):
+        from . import history
+
+        paused = history.failure_pauses(missing)
+        missing = [url for url in missing if url not in paused]
+
     if ambiguous:
         report["reason"] = (
             f"Skipped {len(ambiguous)} episode(s) with ambiguous filenames in this folder."
         )
+    elif paused and not missing:
+        until = _local(max(paused.values()).replace(tzinfo=UTC))
+        report["reason"] = (
+            f"{len(paused)} episode(s) failed on every hoster, next try after "
+            f"{until:%H:%M}."
+        )
     if not missing:
-        status = "skipped" if ambiguous else "up-to-date"
+        status = "skipped" if ambiguous or paused else "up-to-date"
         return {**report, "status": status, "language": language}
 
     if dry:

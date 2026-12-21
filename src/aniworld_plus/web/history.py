@@ -18,7 +18,7 @@ import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, timedelta
+from datetime import UTC, date, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -389,6 +389,46 @@ def recent(*, limit=50, offset=0, search="", status="", series_url=""):
             )
         ]
     return {"total": total, "items": rows}
+
+
+# Hours Auto-Sync leaves an episode alone after its n-th failure in a row.
+# A hoster in maintenance comes back within hours, a dead one never does.
+FAILURE_PAUSE_HOURS = (3, 6, 12, 24)
+
+
+def failure_pauses(episode_urls, now=None):
+    """Episodes that failed lately, mapped to the UTC time their pause ends.
+
+    Only the latest attempts count: one success ends the streak.
+    """
+    from datetime import datetime
+
+    _ensure()
+    now = now or datetime.now(UTC).replace(tzinfo=None)
+    paused = {}
+    with db.session() as conn:
+        for url in dict.fromkeys(episode_urls):
+            rows = conn.execute(
+                "SELECT status, finished_at FROM homelab_download_history"
+                " WHERE episode_url = ? AND status IN ('ok', 'present', 'failed')"
+                " ORDER BY id DESC LIMIT ?",
+                (url, len(FAILURE_PAUSE_HOURS)),
+            ).fetchall()
+            streak = 0
+            for row in rows:
+                if row["status"] != "failed":
+                    break
+                streak += 1
+            if not streak:
+                continue
+            try:
+                last = datetime.strptime(rows[0]["finished_at"], "%Y-%m-%d %H:%M:%S")
+            except (TypeError, ValueError):
+                continue
+            until = last + timedelta(hours=FAILURE_PAUSE_HOURS[streak - 1])
+            if until > now:
+                paused[url] = until
+    return paused
 
 
 def for_episode(episode_url):

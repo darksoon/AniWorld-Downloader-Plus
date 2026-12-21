@@ -521,3 +521,30 @@ def test_history_api_format_library_and_queue(client, monkeypatch):
     assert ok["library"] == {"folder": "Naruto", "where": "Default"}
     assert ok["queued_with"] == {"provider": "Filemoon", "custom_path_id": None}
     assert failed["format"] is None and failed["queued_with"] is None
+
+
+def test_failure_pause_grows_and_ends_with_a_success():
+    from datetime import UTC, datetime, timedelta
+
+    url = "https://aniworld.to/anime/stream/ice/staffel-2/episode-11"
+    now = datetime.now(UTC).replace(tzinfo=None)
+
+    def fail():
+        history.record(
+            queue_id=9, item=ITEM, episode_url=url, status="failed", error="all hosters"
+        )
+
+    assert history.failure_pauses([url]) == {}
+    fail()
+    first = history.failure_pauses([url], now=now)[url]
+    assert timedelta(hours=2) < first - now <= timedelta(hours=3, minutes=1)
+    fail()
+    second = history.failure_pauses([url], now=now)[url]
+    assert second - now > timedelta(hours=5)
+    # After the pause the episode is free again
+    assert history.failure_pauses([url], now=now + timedelta(hours=7)) == {}
+    # A retry is not a final result and does not end the streak
+    history.record(queue_id=9, item=ITEM, episode_url=url, status="retry", error="x")
+    assert url in history.failure_pauses([url], now=now)
+    history.record(queue_id=9, item=ITEM, episode_url=url, status="ok")
+    assert history.failure_pauses([url], now=now) == {}
