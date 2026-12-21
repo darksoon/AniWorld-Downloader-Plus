@@ -970,6 +970,13 @@
             </select>
           </td>
           <td>${esc(user.auth_method)}</td>
+          <td>${
+            user.role === "admin"
+              ? `<span class="muted">${esc(t("settings.users_always", "always"))}</span>`
+              : `<label class="toggle-inline" title="${esc(t("settings.users_auto_hint", "Downloads skip the request step"))}">
+                  <input type="checkbox" data-auto-for="${user.id}"${user.auto_approve ? " checked" : ""} />
+                  <span>${esc(t("settings.users_auto", "Auto-approve"))}</span></label>`
+          }</td>
           <td>
             <button class="btn btn-danger" data-delete-user="${user.id}"
               data-name="${esc(user.username)}">${t("common.delete", "Delete")}</button>
@@ -1009,8 +1016,21 @@
 
     const userBody = el("userTableBody");
     userBody.addEventListener("change", async (event) => {
+      const auto = event.target.closest("[data-auto-for]");
+      if (auto) {
+        try {
+          await apiSend(`/admin/api/users/${auto.dataset.autoFor}/auto-approve`, "PUT", {
+            enabled: auto.checked
+          });
+        } catch (error) {
+          showToast(error.message);
+          loadUsers();
+        }
+        return;
+      }
       const select = event.target.closest("[data-role-for]");
       if (!select) return;
+
       try {
         await apiSend(`/admin/api/users/${select.dataset.roleFor}/role`, "PUT", {
           role: select.value

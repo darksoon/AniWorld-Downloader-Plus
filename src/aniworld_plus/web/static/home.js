@@ -1042,10 +1042,19 @@
         provider: fixed ? fixed.provider : manga ? "MangaFire" : providerSelect.value
       };
       if (manga) body.mangafire_format = el("mangaFireFormat").value;
+      const poster = el("seriesPoster").getAttribute("src") || "";
+      if (poster && poster.length < 2000) body.poster = poster;
       if (customPathSelect.value) body.custom_path_id = Number(customPathSelect.value);
 
       try {
         const res = await apiSend("/api/download", "POST", body);
+        if (res && res.requested) {
+          showToast(
+            t("index.requested", "Request sent. An admin decides; see Requests for its state.")
+          );
+          if (window.refreshRequestBadge) window.refreshRequestBadge();
+          return;
+        }
         const skipped = (res && res.skipped) || 0;
         const queued = (res && res.queued) || episodes.length;
         showToast(

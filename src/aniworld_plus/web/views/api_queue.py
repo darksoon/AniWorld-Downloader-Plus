@@ -3,7 +3,7 @@
 import re
 import threading
 
-from flask import Response, jsonify, request
+from flask import Response, current_app, jsonify, request
 
 from ...logger import get_logger
 from .. import db, queue_pause, worker
@@ -85,6 +85,8 @@ def start_download():
 
     if not isinstance(data.get("series_url", ""), str):
         return jsonify({"error": "series_url must be a URL"}), 400
+    if not isinstance(data.get("title", ""), (str, type(None))):
+        return jsonify({"error": "title must be text"}), 400
     if not all(
         isinstance(e, str) or (isinstance(e, dict) and isinstance(e.get("url"), str))
         for e in episodes
@@ -99,11 +101,57 @@ def start_download():
     except (TypeError, ValueError):
         return jsonify({"error": "custom_path_id must be a number"}), 400
 
+    # A user without the auto-approve permission asks an admin first
+    from .. import requests as download_requests
+    from ..auth import get_current_user
+
+    user = get_current_user() if current_app.config.get("AUTH_ENABLED") else None
+    if user and download_requests.must_request(user):
+        try:
+            request_id = download_requests.create(user, data, episodes)
+        except download_requests.RequestError as exc:
+            limited = str(exc).startswith(("Limit", "At most"))
+            return jsonify({"error": str(exc)}), 429 if limited else 400
+        return jsonify({"requested": request_id, "queued": 0}), 202
+
     with _enqueue_lock:
         return _enqueue(data, episodes, language, provider, custom_path_id)
 
 
-def _enqueue(data, episodes, language, provider, custom_path_id):
+def enqueue_request(data, username):
+    """Queue an approved request's stored download data. Returns the queue id."""
+    from .. import requests as download_requests
+
+    episodes = data.get("episodes") or []
+    try:
+        custom_path_id = data.get("custom_path_id")
+        custom_path_id = (
+            int(custom_path_id) if custom_path_id not in (None, "") else None
+        )
+    except (TypeError, ValueError):
+        custom_path_id = None
+    with _enqueue_lock:
+        response = _enqueue(
+            data,
+            episodes,
+            data.get("language", "German Dub"),
+            data.get("provider", "VOE"),
+            custom_path_id,
+            username=username,
+        )
+    body = (
+        response[0].get_json() if isinstance(response, tuple) else response.get_json()
+    )
+    if not body or not body.get("queue_id"):
+        raise download_requests.RequestError(
+            "These episodes are already in the queue"
+            if body and body.get("error") == "already_queued"
+            else "The request could not be queued"
+        )
+    return body["queue_id"]
+
+
+def _enqueue(data, episodes, language, provider, custom_path_id, username=None):
     """Check for duplicates and insert under one lock, so two tabs cannot both pass."""
     from ...providers import normalize_url
 
@@ -142,7 +190,7 @@ def _enqueue(data, episodes, language, provider, custom_path_id):
         episodes=episodes,
         language=language,
         provider=provider,
-        username=current_username(),
+        username=username or current_username(),
         custom_path_id=custom_path_id,
     )
     worker.ensure_started()

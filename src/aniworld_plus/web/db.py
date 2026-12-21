@@ -263,6 +263,9 @@ _MIGRATIONS = {
         "auth_method": "TEXT NOT NULL DEFAULT 'local'",
         "sso_subject": "TEXT",
         "sso_issuer": "TEXT",
+        # downloads of this user skip the request step (like Jellyseerr's
+        # "auto-approve" permission); admins never need it
+        "auto_approve": "INTEGER NOT NULL DEFAULT 0",
     },
     "custom_paths": {"default_sites": "TEXT NOT NULL DEFAULT ''"},
     # episodes on disk under numbers the site does not list (NULL: not known yet)
@@ -407,7 +410,7 @@ def get_user(user_id):
     with session() as conn:
         return _row(
             conn,
-            "SELECT id, username, role, auth_method FROM users WHERE id = ?",
+            "SELECT id, username, role, auth_method, auto_approve FROM users WHERE id = ?",
             (user_id,),
         )
 
@@ -416,8 +419,36 @@ def list_users():
     with session() as conn:
         return _rows(
             conn,
-            "SELECT id, username, role, auth_method, created_at FROM users ORDER BY id",
+            "SELECT id, username, role, auth_method, auto_approve, created_at"
+            " FROM users ORDER BY id",
         )
+
+
+def count_admins():
+    with session() as conn:
+        return conn.execute(
+            "SELECT COUNT(*) FROM users WHERE role = 'admin'"
+        ).fetchone()[0]
+
+
+def local_user_exists(username):
+    with session() as conn:
+        return bool(
+            _row(
+                conn,
+                "SELECT id FROM users WHERE username = ? AND auth_method = 'local'",
+                (username,),
+            )
+        )
+
+
+def set_auto_approve(user_id, enabled):
+    with session() as conn:
+        cur = conn.execute(
+            "UPDATE users SET auto_approve = ? WHERE id = ?",
+            (1 if enabled else 0, user_id),
+        )
+        return cur.rowcount > 0
 
 
 def delete_user(user_id):

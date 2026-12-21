@@ -216,13 +216,24 @@ def test_a_plain_user_cannot_list_the_autosync_series(auth_client, plain_user):
     assert auth_client.get("/api/autosync/series").status_code == 403
 
 
-def test_the_download_queue_stays_open_to_plain_users(auth_client, plain_user):
+def test_a_plain_user_download_becomes_a_request(auth_client, plain_user):
+    login(auth_client, "bob")
+    response = auth_client.post(
+        "/api/download",
+        json={"episodes": ["https://x.to/s/ep1"], "series_url": "https://x.to/s"},
+    )
+    assert response.status_code == 202 and response.get_json()["requested"]
+
+
+def test_the_download_queue_stays_open_to_auto_approved_users(auth_client, plain_user):
+    db.set_auto_approve(plain_user, True)
     login(auth_client, "bob")
     response = auth_client.post("/api/download", json={"episodes": ["https://x/ep1"]})
     assert response.status_code == 200
 
 
 def test_the_downloading_user_is_recorded(auth_client, plain_user):
+    db.set_auto_approve(plain_user, True)
     login(auth_client, "bob")
     queue_id = auth_client.post(
         "/api/download", json={"episodes": ["https://x/ep1"]}

@@ -305,10 +305,18 @@
       <div class="spinner" id="episodeSpinner" data-i18n="index.loading_episodes">Loading episodes...</div>
 
       <div class="modal-actions">
+        {% if must_request %}
+        <p class="modal-request-note" data-i18n="index.request_note">Your downloads are requests: an admin approves them first.</p>
+        <button class="btn btn-primary" id="downloadSelectedBtn" data-i18n="index.request_selected">
+          Request selected
+        </button>
+        <button class="btn btn-secondary" id="downloadAllBtn" data-i18n="index.request_all">Request all</button>
+        {% else %}
         <button class="btn btn-primary" id="downloadSelectedBtn" data-i18n="index.download_selected">
           Download Selected
         </button>
         <button class="btn btn-secondary" id="downloadAllBtn" data-i18n="index.download_all">Download All</button>
+        {% endif %}
       </div>
     </div>
   </div>

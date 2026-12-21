@@ -139,6 +139,15 @@ def _setup_auth(app, base_url, sso_enabled, force_sso):
     return csrf
 
 
+def _must_request(user):
+    from . import requests as download_requests
+
+    try:
+        return download_requests.must_request(user)
+    except Exception:  # a broken lookup never hides the download button
+        return False
+
+
 def _protect_endpoints(app, csrf):
     """Wrap every non-public view with a login (or admin) check."""
     from .auth import admin_required, login_required
@@ -187,6 +196,7 @@ def create_app(auth_enabled=False, sso_enabled=False, force_sso=False):
         return {
             # Without auth everyone is effectively an admin
             "is_admin": (not auth_enabled) or bool(user and user["role"] == "admin"),
+            "must_request": bool(auth_enabled and _must_request(user)),
             "app_version": version,
             "auth_enabled": auth_enabled,
             "current_user": user,

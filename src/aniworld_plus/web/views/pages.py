@@ -107,6 +107,12 @@ def watchlist():
     return render_template("watchlist.html")
 
 
+@bp.route("/requests")
+def requests_page():
+    """Download requests: users ask, admins decide."""
+    return render_template("requests.html")
+
+
 @bp.route("/history")
 def history():
     """Download history and statistics."""

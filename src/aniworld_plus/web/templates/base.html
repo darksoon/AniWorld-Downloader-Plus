@@ -67,6 +67,8 @@
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
   {%- elif name == 'autosync' -%}
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+  {%- elif name == 'inbox' -%}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
   {%- elif name == 'star' -%}
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>
   {%- elif name == 'settings' -%}
@@ -215,6 +217,13 @@
           {{ icon('history') }}
           <span data-i18n="nav.history">History</span>
         </a>
+        {% if auth_enabled %}
+        <a href="{{ url_for('pages.requests_page') }}" class="sidebar-link" data-page="requests">
+          {{ icon('inbox') }}
+          <span data-i18n="nav.requests">Requests</span>
+          <span class="queue-badge" id="requestBadge" hidden>0</span>
+        </a>
+        {% endif %}
       </div></div>
       {% if nav_admin %}
       <button type="button" class="sidebar-category" aria-expanded="true" data-i18n="nav.cat.manage">Manage</button>

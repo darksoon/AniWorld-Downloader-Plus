@@ -52,7 +52,7 @@ def _search(site, keyword):
         return completeness._site_search(site, keyword) or []
     except Exception as exc:  # network trouble: no mirror this time
         logger.debug("mirror: search on %s failed: %s", site, exc)
-        return []
+        return None
 
 
 def sister_series_url(series, sister_site, sister_name):
@@ -62,6 +62,7 @@ def sister_series_url(series, sister_site, sister_name):
         if key in _cache:
             return _cache[key]
     found = None
+    answered = False  # "no twin" is only remembered when a search answered
     imdb = getattr(series, "imdb", None)
     if imdb:
         seen = set()
@@ -69,7 +70,11 @@ def sister_series_url(series, sister_site, sister_name):
             if not keyword or keyword in seen:
                 continue
             seen.add(keyword)
-            for hit in _search(sister_site, keyword)[:5]:
+            hits = _search(sister_site, keyword)
+            if hits is None:
+                continue
+            answered = True
+            for hit in hits[:5]:
                 url = hit.get("url")
                 if not url:
                     continue
@@ -85,9 +90,102 @@ def sister_series_url(series, sister_site, sister_name):
                     logger.debug("mirror: could not read %s: %s", url, exc)
             if found:
                 break
-    with _cache_lock:
-        _cache[key] = found
+    if found or answered:
+        with _cache_lock:
+            _cache[key] = found
     return found
+
+
+_FOLD = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
+# words that say nothing about which episode it is
+_STOP = frozenset(
+    [
+        "der",
+        "die",
+        "das",
+        "den",
+        "dem",
+        "des",
+        "ein",
+        "eine",
+        "einer",
+        "und",
+        "oder",
+        "im",
+        "in",
+        "am",
+        "an",
+        "auf",
+        "zu",
+        "von",
+        "mit",
+        "ist",
+        "the",
+        "a",
+        "an",
+        "and",
+        "or",
+        "of",
+        "in",
+        "on",
+        "at",
+        "to",
+        "is",
+        "it",
+        "part",
+        "teil",
+        "episode",
+        "folge",
+    ]
+)
+_PLACEHOLDER = re.compile(r"^\s*(episode|folge|ep\.?)\s*\d+\s*$", re.IGNORECASE)
+
+
+def _words(text):
+    """The telling words of a title: folded, without filler and numbers alone."""
+    if not text or _PLACEHOLDER.match(text):
+        return set()
+    folded = text.lower().translate(_FOLD)
+    return {w for w in re.sub(r"[^a-z0-9]+", " ", folded).split() if w not in _STOP}
+
+
+def _same_title(first, second):
+    """True when two episode titles name the same episode (rough, word based)."""
+    a, b = _words(first), _words(second)
+    if not a or not b:
+        return None  # nothing to compare
+    return len(a & b) / min(len(a), len(b)) >= 0.5
+
+
+def _titles(episode):
+    out = []
+    for attr in ("title_de", "title_en"):
+        try:
+            value = getattr(episode, attr, None)
+        except Exception:  # a title that cannot be read decides nothing
+            value = None
+        if isinstance(value, str) and value.strip():
+            out.append(value)
+    return out
+
+
+def same_episode(original, twin):
+    """False only when both sites clearly name two different episodes.
+
+    The twin is found by season and number. Sites that count differently
+    (a recap episode, a split season) would put another episode under the
+    original's name; its title gives that away. All titles of both sides are
+    compared crosswise (one site may show the English one as its only title).
+    It only rejects when both sides have at least two telling words and no
+    pair shares enough of them: two translations of a one-word title
+    ("Aufbruch", "Die Abreise") are not proof of a different episode.
+    """
+    mine, theirs = _titles(original), _titles(twin)
+    verdicts = [v for a in mine for b in theirs if (v := _same_title(a, b)) is not None]
+    if not verdicts or any(verdicts):
+        return True
+    rich = lambda titles: any(len(_words(t)) >= 2 for t in titles)
+    return not (rich(mine) and rich(theirs))
 
 
 def mirror_episode(original, build):
@@ -113,6 +211,13 @@ def mirror_episode(original, build):
         episode.provider_data  # noqa: B018 - raises when the episode is not there
     except Exception as exc:
         logger.info("mirror: %s not on the sister site: %s", url, exc)
+        return None
+    if not same_episode(original, episode):
+        logger.warning(
+            "mirror: %s has another title than %s, the sites count differently",
+            url,
+            original.url,
+        )
         return None
     pin_path(episode, original)
     return episode

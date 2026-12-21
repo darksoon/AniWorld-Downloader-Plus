@@ -583,7 +583,9 @@
         };
         if (first.custom_path_id != null) body.custom_path_id = first.custom_path_id;
         const res = await apiSend("/api/download", "POST", body);
-        message = res && res.skipped
+        message = res && res.requested
+          ? t("index.requested", "Request sent. An admin decides; see Requests for its state.")
+          : res && res.skipped
           ? t("history.v2.already_queued", "Already in the queue, nothing added")
           : t("history.v2.queued", "{name} queued again", { name: rowName(row) });
       }

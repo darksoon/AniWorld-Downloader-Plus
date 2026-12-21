@@ -14,6 +14,7 @@ from . import (
     api_media,
     api_notifications,
     api_queue,
+    api_requests,
     api_settings,
     api_upgrades,
     api_watchlist,
@@ -22,6 +23,8 @@ from . import (
 
 # Endpoints that need an admin account rather than just a login.
 ADMIN_ENDPOINTS = {
+    "api.requests_approve",
+    "api.requests_decline",
     "api.library_check_one",
     "api.library_file_ignore",
     "api.library_queue_language",
@@ -104,6 +107,7 @@ def register_blueprints(app):
         api_notifications,
         api_watchlist,
         api_upgrades,
+        api_requests,
     ):
         module.register(api)
     app.register_blueprint(api)

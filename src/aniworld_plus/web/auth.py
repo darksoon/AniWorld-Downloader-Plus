@@ -152,6 +152,7 @@ def _expired_note():
 def _login_view_context(error=None):
     return {
         "error": error,
+        "jellyfin_login": jellyfin_url() is not None,
         "oidc_enabled": current_app.config.get("OIDC_ENABLED", False),
         "oidc_display_name": current_app.config.get("OIDC_DISPLAY_NAME", "SSO"),
         "force_sso": current_app.config.get("FORCE_SSO", False),
@@ -279,7 +280,11 @@ def login():
             response.headers["Retry-After"] = str(math.ceil(wait))
             return response
 
-        user = db.verify_user(username, request.form.get("password") or "")
+        password = request.form.get("password") or ""
+        user = db.verify_user(username, password)
+        if not user and not db.local_user_exists(username):
+            # a mistyped password of a local account never goes to Jellyfin
+            user = _jellyfin_user(username, password)
         if user:
             throttle.record_success(username)
             _sign_in(user)
@@ -293,6 +298,85 @@ def login():
     return render_template(
         "login.html", **_login_view_context(error or _expired_note())
     )
+
+
+def jellyfin_url():
+    """Jellyfin server whose accounts may sign in here, or None."""
+    url = os.getenv("ANIWORLD_JELLYFIN_URL", "").strip().rstrip("/")
+    return url if url.startswith(("http://", "https://")) else None
+
+
+def _jellyfin_user(username, password):
+    """Sign in with a Jellyfin account (the Jellyseerr way).
+
+    The account is created here on its first login; a Jellyfin administrator
+    becomes an admin. The Jellyfin session made for the check is ended again.
+    """
+    url = jellyfin_url()
+    if not url or not username or not password:
+        return None
+    import json as _json
+    import urllib.error
+    import urllib.request
+
+    client = (
+        'MediaBrowser Client="AniWorld-Downloader Plus", Device="Web",'
+        ' DeviceId="aniworld-plus-login", Version="1"'
+    )
+    body = _json.dumps({"Username": username, "Pw": password}).encode()
+    req = urllib.request.Request(
+        f"{url}/Users/AuthenticateByName",
+        data=body,
+        headers={"Content-Type": "application/json", "Authorization": client},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:  # nosec B310 - admin-set URL
+            data = _json.load(resp)
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (401, 403):
+            logger.warning("Jellyfin login: HTTP %s", exc.code)
+        return None
+    except (OSError, ValueError) as exc:
+        logger.warning("Jellyfin login: server not reachable: %s", exc)
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("User"), dict):
+        return None
+    account = data["User"]
+    token = data.get("AccessToken")
+    if token:
+        try:
+            urllib.request.urlopen(  # nosec B310 - admin-set URL
+                urllib.request.Request(
+                    f"{url}/Sessions/Logout",
+                    method="POST",
+                    headers={"Authorization": f'{client}, Token="{token}"'},
+                ),
+                timeout=5,
+            ).close()
+        except (OSError, ValueError):
+            pass
+    jf_id, name = account.get("Id"), account.get("Name") or username
+    if not jf_id:
+        return None
+    policy = account.get("Policy") if isinstance(account.get("Policy"), dict) else {}
+    if policy.get("IsDisabled"):
+        return None
+    # Jellyfin decides who is an admin here, in both directions, unless
+    # ANIWORLD_JELLYFIN_ADMINS=0 (then every Jellyfin account is a user).
+    trust = os.getenv("ANIWORLD_JELLYFIN_ADMINS", "1") != "0"
+    is_admin = trust and bool(policy.get("IsAdministrator"))
+    safe = re.sub(r"[^A-Za-z0-9._-]", "_", str(name))[:64] or "jellyfin"
+    user = db.find_or_create_sso_user(
+        str(jf_id),
+        f"jellyfin:{data.get('ServerId') or url}",
+        safe,
+        admin_subject=str(jf_id) if is_admin else None,
+    )
+    if user["role"] == "admin" and not is_admin and db.count_admins() > 1:
+        db.update_user_role(user["id"], "user")
+        user["role"] = "user"
+    return user
 
 
 @auth_bp.route("/logout")
@@ -416,6 +500,17 @@ def admin_delete_user(user_id):
         return jsonify({"error": "Cannot delete your own account"}), 400
     ok, error = db.delete_user(user_id)
     return (jsonify({"ok": True}), 200) if ok else (jsonify({"error": error}), 400)
+
+
+@auth_bp.route("/admin/api/users/<int:user_id>/auto-approve", methods=["PUT"])
+@admin_required
+def admin_update_auto_approve(user_id):
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict) or not isinstance(data.get("enabled"), bool):
+        return jsonify({"error": "enabled must be true or false"}), 400
+    if not db.set_auto_approve(user_id, data["enabled"]):
+        return jsonify({"error": "User not found"}), 404
+    return jsonify({"ok": True})
 
 
 @auth_bp.route("/admin/api/users/<int:user_id>/role", methods=["PUT"])

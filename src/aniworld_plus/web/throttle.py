@@ -39,7 +39,8 @@ class LoginThrottle:
 
     @staticmethod
     def _keys(ip, username):
-        return ("ip", ip or ""), ("user", (username or "")[:_MAX_KEY_LENGTH])
+        # one counter for "sven", "Sven" and "SVEN" (Jellyfin ignores the case)
+        return ("ip", ip or ""), ("user", (username or "").casefold()[:_MAX_KEY_LENGTH])
 
     def _recent(self, key, now):
         failures = self._failures.get(key)

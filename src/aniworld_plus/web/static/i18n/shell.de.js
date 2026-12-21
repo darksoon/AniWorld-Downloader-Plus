@@ -65,6 +65,7 @@ window.addTranslations("de", {
   "shell.storage.free": "{free} frei",
 
   "auth.sign_in_hint": "Melde dich an, um deine Downloads und deine Bibliothek zu verwalten.",
+  "auth.jellyfin_hint": "Du kannst dich auch mit deinem Jellyfin-Konto anmelden.",
   "auth.username": "Benutzername",
   "auth.password": "Passwort",
   "auth.sign_in": "Anmelden",

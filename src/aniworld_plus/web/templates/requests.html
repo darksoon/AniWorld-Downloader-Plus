@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}Requests - AniWorld Downloader{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='mf/watchlist.css') }}?v={{ app_version }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='mf/requests.css') }}?v={{ app_version }}" />
+{% endblock %}
+
+{% block content %}
+<div class="container rq-page">
+  <header class="wl-head">
+    <div>
+      <h1 class="wl-title rq-title"><i class="fa-solid fa-inbox" aria-hidden="true"></i>
+        <span data-i18n="requests.title">Requests</span> <span class="wl-count" id="rqCount"></span></h1>
+      {% if is_admin %}
+      <p class="wl-sub" data-i18n="requests.sub_admin">What users would like to have. Approve a request and it goes into the download queue, decline it with a short reason.</p>
+      {% else %}
+      <p class="wl-sub" data-i18n="requests.sub_user">Your downloads wait here until an admin approves them. Then they load on their own; the state shows what became of them.</p>
+      {% endif %}
+    </div>
+    <div class="wl-actions">
+      <span class="wl-last" id="rqQuota"></span>
+    </div>
+  </header>
+
+  <div class="rq-filters" role="tablist" aria-label="Filter">
+    <button type="button" class="rq-chip is-active" data-status="pending" role="tab" aria-selected="true" data-i18n="requests.f_pending">Open</button>
+    <button type="button" class="rq-chip" data-status="" role="tab" aria-selected="false" data-i18n="requests.f_all">All</button>
+    <button type="button" class="rq-chip" data-status="approved" role="tab" aria-selected="false" data-i18n="requests.f_approved">Loading</button>
+    <button type="button" class="rq-chip" data-status="available" role="tab" aria-selected="false" data-i18n="requests.f_available">Available</button>
+    <button type="button" class="rq-chip" data-status="failed" role="tab" aria-selected="false" data-i18n="requests.f_failed">Failed</button>
+    <button type="button" class="rq-chip" data-status="declined" role="tab" aria-selected="false" data-i18n="requests.f_declined">Declined</button>
+  </div>
+
+  <div class="rq-list" id="rqList" role="list">
+    <div class="empty-state" data-i18n="common.loading">Loading...</div>
+  </div>
+</div>
+<script>window.RQ_ADMIN = {{ is_admin | tojson }};</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='requests.js') }}?v={{ app_version }}"></script>
+{% endblock %}

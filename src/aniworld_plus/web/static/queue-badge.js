@@ -38,3 +38,23 @@
   refreshBadge();
   setInterval(refreshBadge, INTERVAL);
 })();
+
+/* Open download requests next to "Requests" (only there with the login on) */
+(function () {
+  const badge = document.getElementById("requestBadge");
+  if (!badge) return;
+  async function refresh() {
+    if (document.hidden) return;
+    try {
+      const data = await apiFetch("/api/requests/count", { timeoutMs: 8000 });
+      const open = data.pending || 0;
+      badge.textContent = String(open);
+      badge.hidden = open === 0;
+    } catch (error) {
+      /* a stale badge is fine */
+    }
+  }
+  window.refreshRequestBadge = refresh;
+  refresh();
+  setInterval(refresh, 60000);
+})();

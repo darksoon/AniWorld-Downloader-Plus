@@ -41,6 +41,7 @@
         <span class="auth-label" data-i18n="auth.password">Password</span>
         <input type="password" name="password" autocomplete="current-password" required />
       </label>
+      {% if jellyfin_login %}<p class="auth-hint auth-jellyfin" data-i18n="auth.jellyfin_hint">You can also sign in with your Jellyfin account.</p>{% endif %}
       <button type="submit" class="btn btn-primary btn-block auth-submit"><span data-i18n="auth.sign_in">Sign in</span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></button>
     </form>

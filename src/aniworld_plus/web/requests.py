@@ -1,0 +1,396 @@
+"""Download requests: users ask, admins decide (the Jellyseerr way).
+
+With the login on, a user without the "auto-approve" permission does not
+queue a download directly. The download dialog sends the same data as
+always; it is stored here as a request. An admin approves it (optionally into
+another library) or declines it with a reason. An approved request becomes an
+ordinary queue item; its state follows the queue item to "available" or
+"failed", so the user sees what became of it.
+"""
+
+import json
+import os
+from datetime import UTC, datetime, timedelta
+
+from ..logger import get_logger
+from . import db
+
+logger = get_logger(__name__)
+
+PENDING, APPROVED, DECLINED, AVAILABLE, FAILED, CLOSED = (
+    "pending",
+    "approved",
+    "declined",
+    "available",
+    "failed",
+    "closed",  # approved, but the queue item is gone before its end was seen
+)
+STATUSES = (PENDING, APPROVED, DECLINED, AVAILABLE, FAILED, CLOSED)
+MAX_EPISODES = 5000
+MAX_OPEN_PER_USER = 50
+# what a request keeps of the download dialog's data; nothing else is stored
+_KEEP = (
+    "title",
+    "series_url",
+    "language",
+    "provider",
+    "custom_path_id",
+    "mangafire_format",
+    "poster",
+)
+_OPEN = (PENDING, APPROVED)
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS homelab_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER,
+    username TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL DEFAULT '',
+    series_url TEXT NOT NULL DEFAULT '',
+    payload TEXT NOT NULL,
+    episodes INTEGER NOT NULL DEFAULT 0,
+    language TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending',
+    queue_id INTEGER,
+    reason TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    decided_at TEXT,
+    decided_by TEXT
+)
+"""
+
+
+def _ensure(conn):
+    conn.execute(_SCHEMA)
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_requests_status ON homelab_requests (status)"
+    )
+
+
+def enabled():
+    return os.getenv("ANIWORLD_REQUESTS", "1") != "0"
+
+
+def weekly_limit():
+    """Requests a user may make per 7 days; 0 means no limit."""
+    try:
+        return max(0, int(os.getenv("ANIWORLD_REQUEST_LIMIT", "0")))
+    except ValueError:
+        return 0
+
+
+def must_request(user):
+    """True when this signed-in user's downloads go through a request."""
+    if not enabled() or not user or user.get("role") == "admin":
+        return False
+    row = db.get_user(user["id"])
+    return not (row and row.get("auto_approve"))
+
+
+def _now():
+    return datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _used(conn, user_id):
+    since = (datetime.now(UTC) - timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S")
+    row = conn.execute(
+        "SELECT COUNT(*) FROM homelab_requests WHERE user_id = ? AND created_at >= ?",
+        (user_id, since),
+    ).fetchone()
+    return int(row[0]) if row else 0
+
+
+def used_this_week(user_id):
+    with db.session() as conn:
+        _ensure(conn)
+        return _used(conn, user_id)
+
+
+class RequestError(Exception):
+    """A request that cannot be made or decided; the text is safe to show."""
+
+
+def _clean_poster(value):
+    """Only the app's own image proxy: an outside address would be loaded by
+    the admin's browser, an app path like /logout would act in their name."""
+    if (
+        isinstance(value, str)
+        and len(value) < 2000
+        and value.startswith("/api/proxy-image?")
+    ):
+        return value
+    return None
+
+
+def _clean(data, episodes):
+    """The stored part of a download request, checked. Raises RequestError."""
+    from ..providers import normalize_url
+
+    series_url = normalize_url(str(data.get("series_url") or "")).rstrip("/")
+    if not series_url.startswith(("http://", "https://")):
+        raise RequestError("A request needs the series it is for")
+    for entry in episodes:
+        url = normalize_url(str(_key(entry) or "")).rstrip("/")
+        # every episode belongs to the series the admin is shown
+        if not (url == series_url or url.startswith(series_url + "/")):
+            raise RequestError("The episodes do not belong to this series")
+    kept = {k: data[k] for k in _KEEP if data.get(k) not in (None, "")}
+    kept["title"] = str(kept.get("title") or "Unknown")[:300]
+    kept["series_url"] = series_url
+    kept["language"] = str(kept.get("language") or "German Dub")[:40]
+    if "poster" in kept and not _clean_poster(kept["poster"]):
+        del kept["poster"]
+    return kept
+
+
+def _same_target(stored, kept):
+    return all(
+        stored.get(k) == kept.get(k)
+        for k in ("provider", "custom_path_id", "mangafire_format")
+    )
+
+
+def create(user, data, episodes):
+    """Store a download request. Returns the new request's id."""
+    kept = _clean(data, episodes)
+    with db.session() as conn:
+        _ensure(conn)
+        conn.execute("BEGIN IMMEDIATE")
+        # the same series, language and target waiting already: add to it
+        for same in conn.execute(
+            "SELECT id, payload FROM homelab_requests WHERE user_id = ? AND status = ?"
+            " AND series_url = ? AND language = ?",
+            (user["id"], PENDING, kept["series_url"], kept["language"]),
+        ).fetchall():
+            stored = json.loads(same["payload"])
+            if not _same_target(stored, kept):
+                continue
+            known = {_key(e) for e in stored.get("episodes", [])}
+            stored["episodes"] += [e for e in episodes if _key(e) not in known]
+            if len(stored["episodes"]) > MAX_EPISODES:
+                raise RequestError(f"At most {MAX_EPISODES} episodes per request")
+            conn.execute(
+                "UPDATE homelab_requests SET payload = ?, episodes = ? WHERE id = ?",
+                (json.dumps(stored), len(stored["episodes"]), same["id"]),
+            )
+            return same["id"]
+        limit = weekly_limit()
+        if limit and _used(conn, user["id"]) >= limit:
+            raise RequestError(f"Limit reached: {limit} requests per 7 days")
+        open_now = conn.execute(
+            "SELECT COUNT(*) FROM homelab_requests WHERE user_id = ? AND status = ?",
+            (user["id"], PENDING),
+        ).fetchone()[0]
+        if open_now >= MAX_OPEN_PER_USER:
+            raise RequestError(f"At most {MAX_OPEN_PER_USER} open requests")
+        payload = {**kept, "episodes": episodes}
+        data = kept
+        cur = conn.execute(
+            "INSERT INTO homelab_requests (user_id, username, title, series_url, payload,"
+            " episodes, language) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                user["id"],
+                user.get("username", ""),
+                kept["title"],
+                kept["series_url"],
+                json.dumps(payload),
+                len(episodes),
+                kept["language"],
+            ),
+        )
+        new_id = cur.lastrowid
+    _push(
+        f"📥 Neue Anfrage von {user.get('username', '?')}: {data.get('title', '?')}"
+        f" ({len(episodes)} Folge(n), {data.get('language', '')})\n{_base_url()}/requests"
+    )
+    return new_id
+
+
+def _key(entry):
+    return entry.get("url") if isinstance(entry, dict) else entry
+
+
+def get(request_id):
+    with db.session() as conn:
+        _ensure(conn)
+        row = conn.execute(
+            "SELECT * FROM homelab_requests WHERE id = ?", (request_id,)
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def _public(row):
+    out = {k: row[k] for k in row.keys() if k != "payload"}  # noqa: SIM118
+    try:
+        payload = json.loads(row["payload"])
+    except (TypeError, ValueError):
+        payload = {}
+    out["provider"] = payload.get("provider")
+    out["custom_path_id"] = payload.get("custom_path_id")
+    out["poster"] = _clean_poster(payload.get("poster"))
+    # the admin sees what would actually be loaded, not just the title
+    episodes = [str(_key(e)) for e in payload.get("episodes", [])]
+    out["episode_urls"] = episodes[:200]
+    return out
+
+
+def listing(user_id=None, status=None, limit=200):
+    """Requests, newest first; ``user_id`` limits them to one user."""
+    refresh()
+    sql = "SELECT * FROM homelab_requests"
+    where, args = [], []
+    if user_id is not None:
+        where.append("user_id = ?")
+        args.append(user_id)
+    if status:
+        where.append("status = ?")
+        args.append(status)
+    if where:
+        sql += " WHERE " + " AND ".join(where)
+    sql += " ORDER BY id DESC LIMIT ?"
+    args.append(max(1, min(int(limit), 1000)))
+    with db.session() as conn:
+        _ensure(conn)
+        rows = conn.execute(sql, args).fetchall()  # nosec B608 - fixed clauses
+    return [_public(r) for r in rows]
+
+
+def pending_count():
+    refresh()
+    with db.session() as conn:
+        _ensure(conn)
+        row = conn.execute(
+            "SELECT COUNT(*) FROM homelab_requests WHERE status = ?", (PENDING,)
+        ).fetchone()
+    return int(row[0]) if row else 0
+
+
+def approve(request_id, admin_name, custom_path_id=None, change_path=False):
+    """Queue an open request. Returns the queue id. Raises RequestError."""
+    # claim it first: a second admin or a withdrawal in between cannot race
+    with db.session() as conn:
+        _ensure(conn)
+        claimed = conn.execute(
+            "UPDATE homelab_requests SET status = ?, decided_at = ?, decided_by = ?"
+            " WHERE id = ? AND status = ?",
+            (APPROVED, _now(), admin_name, request_id, PENDING),
+        ).rowcount
+    if not claimed:
+        raise RequestError(
+            "This request was decided already" if get(request_id) else "No such request"
+        )
+    row = get(request_id)
+    data = json.loads(row["payload"])
+    if change_path:
+        data["custom_path_id"] = custom_path_id
+    from .views.api_queue import enqueue_request
+
+    try:
+        queue_id = enqueue_request(data, row["username"] or None)
+    except Exception:
+        with db.session() as conn:
+            _ensure(conn)
+            conn.execute(
+                "UPDATE homelab_requests SET status = ?, decided_at = NULL,"
+                " decided_by = NULL WHERE id = ?",
+                (PENDING, request_id),
+            )
+        raise
+    with db.session() as conn:
+        _ensure(conn)
+        conn.execute(
+            "UPDATE homelab_requests SET queue_id = ?, payload = ? WHERE id = ?",
+            (queue_id, json.dumps(data), request_id),
+        )
+    return queue_id
+
+
+def decline(request_id, admin_name, reason=""):
+    row = get(request_id)
+    if not row:
+        raise RequestError("No such request")
+    if row["status"] != PENDING:
+        raise RequestError("This request was decided already")
+    with db.session() as conn:
+        _ensure(conn)
+        conn.execute(
+            "UPDATE homelab_requests SET status = ?, reason = ?, decided_at = ?,"
+            " decided_by = ? WHERE id = ?",
+            (DECLINED, (reason or "").strip()[:500], _now(), admin_name, request_id),
+        )
+
+
+def withdraw(request_id, user_id):
+    """A user takes back an own request that nobody decided yet."""
+    with db.session() as conn:
+        _ensure(conn)
+        cur = conn.execute(
+            "DELETE FROM homelab_requests WHERE id = ? AND user_id = ? AND status = ?",
+            (request_id, user_id, PENDING),
+        )
+        if not cur.rowcount:
+            raise RequestError("Only an open request of your own can be withdrawn")
+
+
+def refresh():
+    """Approved requests follow their queue item.
+
+    A failed one is looked at again: "retry" puts the same queue item back,
+    the request then shows it loading again. Episodes moved to a parked item
+    (waiting for a captcha) keep the request loading until that one ends.
+    """
+    with db.session() as conn:
+        _ensure(conn)
+        rows = conn.execute(
+            "SELECT r.id, r.status AS rstatus, r.queue_id, q.status, q.errors,"
+            " (SELECT COUNT(*) FROM download_queue p WHERE p.parked_from = r.queue_id"
+            "  AND p.status IN ('queued', 'running')) AS parked"
+            " FROM homelab_requests r LEFT JOIN download_queue q ON q.id = r.queue_id"
+            " WHERE r.status IN (?, ?) AND r.queue_id IS NOT NULL",
+            (APPROVED, FAILED),
+        ).fetchall()
+        for row in rows:
+            state = row["status"]
+            if state is None:
+                # the item was removed; its end is not known
+                new = CLOSED if row["rstatus"] == APPROVED else row["rstatus"]
+            elif state in ("queued", "running") or row["parked"]:
+                new = APPROVED
+            elif state == "completed":
+                failed = row["errors"] not in (None, "", "[]")
+                new = FAILED if failed else AVAILABLE
+            else:  # failed, cancelled
+                new = FAILED
+            if new != row["rstatus"]:
+                conn.execute(
+                    "UPDATE homelab_requests SET status = ? WHERE id = ?",
+                    (new, row["id"]),
+                )
+
+
+def _push(text):
+    """Tell the admin, without making the user's request wait for Telegram."""
+    import threading
+
+    def send():
+        try:
+            from .captcha_push import _send
+
+            _send(text)
+        except Exception:
+            logger.warning("requests: push failed", exc_info=True)
+
+    threading.Thread(target=send, name="request-push", daemon=True).start()
+
+
+def _base_url():
+    return os.getenv("ANIWORLD_PUBLIC_URL", "http://localhost:8080").rstrip("/")
+
+
+def remove(request_id):
+    """An admin deletes any request (an open one counts as declined silently)."""
+    with db.session() as conn:
+        _ensure(conn)
+        cur = conn.execute("DELETE FROM homelab_requests WHERE id = ?", (request_id,))
+        if not cur.rowcount:
+            raise RequestError("No such request")
