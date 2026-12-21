@@ -87,6 +87,14 @@ def _apply_base_url(app):
     return base_url
 
 
+def _session_days():
+    """Days without a visit until a new sign-in is needed (1 to 365)."""
+    try:
+        return min(365, max(1, int(os.getenv("ANIWORLD_WEB_SESSION_DAYS", "1"))))
+    except ValueError:
+        return 1
+
+
 def _setup_auth(app, base_url, sso_enabled, force_sso):
     from .auth import (
         _disable_oidc,
@@ -102,7 +110,7 @@ def _setup_auth(app, base_url, sso_enabled, force_sso):
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=base_url.startswith("https"),
-        PERMANENT_SESSION_LIFETIME=86400,
+        PERMANENT_SESSION_LIFETIME=86400 * _session_days(),
     )
 
     app.extensions["login_throttle"] = LoginThrottle()

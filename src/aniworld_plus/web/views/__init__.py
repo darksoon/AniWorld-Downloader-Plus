@@ -70,6 +70,8 @@ ADMIN_ENDPOINTS = {
     "api.autosync_series",
     "api.library_notify_toggle",
     "api.pause_update",
+    "api.move_item",
+    "api.clear_completed",
     "api.library_missing_overview",
     "api.library_queue_all_missing",
     "api.library_queue_all_start",

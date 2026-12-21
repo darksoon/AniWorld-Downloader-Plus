@@ -690,3 +690,17 @@
 .app-notif-list li.is-read {
   opacity: 0.6;
 }
+
+/* Plain users only look at the library: hide what the server refuses them */
+body[data-admin="0"] :is(
+  #libraryCheckBtn, #libraryQueueAllBtn,
+  [data-action="auto-repair"], [data-action="bell"], [data-action="bulk"],
+  [data-action="cloud"], [data-action="queue"], [data-action="queue-all"],
+  [data-action="queue-picked"], [data-action="queue-anyway"],
+  [data-action="ignore-picked"], [data-action="unignore"],
+  [data-action="file-delete"], [data-action="file-repair"],
+  [data-action="file-ignore"], [data-action="file-unignore"],
+  [data-action="repair-all"], [data-action="match-open"],
+  [data-action="match-clear"], [data-action="check"], [data-action="check-one"],
+  [data-action="pick"], [data-action="pick-all"], [data-action="episode-pick"]
+) { display: none !important; }

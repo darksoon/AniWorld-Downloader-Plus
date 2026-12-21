@@ -11,6 +11,7 @@ ordinary queue item; its state follows the queue item to "available" or
 import json
 import os
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
 
 from ..logger import get_logger
 from . import db
@@ -122,18 +123,44 @@ def _clean_poster(value):
     return None
 
 
+def _place(url):
+    """(site name, path in lower case) of a supported page, or None."""
+    from ..providers import normalize_url, resolve_provider
+
+    # "/a/../b" would show the admin series a and load series b
+    if ".." in url or "\\" in url or "%2e" in url.lower() or "%2f" in url.lower():
+        return None
+    try:
+        name = resolve_provider(url).name
+        path = urlsplit(normalize_url(url)).path.rstrip("/").lower()
+    except ValueError:
+        return None
+    if name == "Moflix":  # the title's name in the address is optional
+        path = "/".join(path.split("/")[:3]) + "/"
+    return name, path
+
+
+def _belongs(series, episode):
+    """Is this episode page part of the series page the admin is shown?"""
+    if not episode or episode[0] != series[0]:
+        return False
+    if series[0] == "HanimeTV":  # every episode is a page of its own there
+        return True
+    # films, MegaKino (#mkep=3) and kinox (?s=1&e=2) keep the series' path
+    return episode[1] == series[1] or episode[1].startswith(series[1] + "/")
+
+
 def _clean(data, episodes):
     """The stored part of a download request, checked. Raises RequestError."""
     from ..providers import normalize_url
 
-    series_url = normalize_url(str(data.get("series_url") or "")).rstrip("/")
-    if not series_url.startswith(("http://", "https://")):
+    series_url = str(data.get("series_url") or "").strip()
+    series = _place(series_url)
+    if not series:
         raise RequestError("A request needs the series it is for")
-    for entry in episodes:
-        url = normalize_url(str(_key(entry) or "")).rstrip("/")
-        # every episode belongs to the series the admin is shown
-        if not (url == series_url or url.startswith(series_url + "/")):
-            raise RequestError("The episodes do not belong to this series")
+    series_url = normalize_url(series_url).rstrip("/")
+    if not all(_belongs(series, _place(str(_key(e) or ""))) for e in episodes):
+        raise RequestError("The episodes do not belong to this series")
     kept = {k: data[k] for k in _KEEP if data.get(k) not in (None, "")}
     kept["title"] = str(kept.get("title") or "Unknown")[:300]
     kept["series_url"] = series_url
@@ -313,11 +340,20 @@ def decline(request_id, admin_name, reason=""):
         raise RequestError("This request was decided already")
     with db.session() as conn:
         _ensure(conn)
-        conn.execute(
+        declined = conn.execute(
             "UPDATE homelab_requests SET status = ?, reason = ?, decided_at = ?,"
-            " decided_by = ? WHERE id = ?",
-            (DECLINED, (reason or "").strip()[:500], _now(), admin_name, request_id),
-        )
+            " decided_by = ? WHERE id = ? AND status = ?",
+            (
+                DECLINED,
+                (reason or "").strip()[:500],
+                _now(),
+                admin_name,
+                request_id,
+                PENDING,
+            ),
+        ).rowcount
+    if not declined:  # another admin approved it in between
+        raise RequestError("This request was decided already")
 
 
 def withdraw(request_id, user_id):
@@ -341,6 +377,13 @@ def refresh():
     """
     with db.session() as conn:
         _ensure(conn)
+        # claimed by approve() but never queued (the app was stopped in between)
+        conn.execute(
+            "UPDATE homelab_requests SET status = ?, decided_at = NULL,"
+            " decided_by = NULL WHERE status = ? AND queue_id IS NULL"
+            " AND decided_at < datetime('now', '-10 minutes')",
+            (PENDING, APPROVED),
+        )
         rows = conn.execute(
             "SELECT r.id, r.status AS rstatus, r.queue_id, q.status, q.errors,"
             " (SELECT COUNT(*) FROM download_queue p WHERE p.parked_from = r.queue_id"

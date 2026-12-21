@@ -44,7 +44,8 @@
   {% block head %}{% endblock %}
 </head>
 
-<body data-page="{{ page_name }}" data-site="" data-queue="idle" data-modal="closed">
+<body data-page="{{ page_name }}" data-site="" data-queue="idle" data-modal="closed" data-admin="{{ 1 if is_admin else 0 }}">
+<script>window.IS_ADMIN = {{ is_admin | tojson }};</script>
   {# Paint surfaces for themes. Empty and invisible until a theme uses them, so
   a theme never has to hijack a pseudo-element that belongs to the app. #}
   <div class="theme-layer" data-layer="1" aria-hidden="true"></div>

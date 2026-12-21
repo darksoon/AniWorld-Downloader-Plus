@@ -282,3 +282,156 @@ def test_a_read_key_cannot_list_requests(auth_client):
     assert (
         auth_client.get("/api/requests", headers={"X-API-Key": raw}).status_code == 403
     )
+
+
+def _item(username, status="queued"):
+    queue_id = db.add_to_queue(
+        "T", URL, [URL + "/staffel-1/episode-1"], "German Dub", "VOE", username=username
+    )
+    if status != "queued":
+        db.set_queue_status(queue_id, status)
+    return queue_id
+
+
+def test_users_manage_only_their_own_downloads(people):
+    client, admin, user = people
+    mine, other, auto = _item("amy"), _item("bob"), _item(None)
+    _login(client, user, "amy", "user")
+    for queue_id in (other, auto):
+        assert client.delete(f"/api/queue/{queue_id}").status_code == 403
+        for action in ("cancel", "force-cancel", "retry", "resume", "unpark"):
+            assert (
+                client.post(f"/api/queue/{queue_id}/{action}", json={}).status_code
+                == 403
+            )
+        for action in ("click", "skip"):
+            assert (
+                client.post(f"/api/captcha/{queue_id}/{action}", json={}).status_code
+                == 403
+            )
+        assert client.get(f"/api/captcha/{queue_id}/screenshot").status_code == 403
+    rows = client.get("/api/queue?limit=10").get_json()["items"]
+    assert {r["id"]: r["can_manage"] for r in rows} == {
+        mine: True,
+        other: False,
+        auto: False,
+    }
+    assert client.post(f"/api/queue/{mine}/cancel", json={}).status_code == 200
+    # an admin may do all of it
+    _login(client, admin, "chef", "admin")
+    assert client.post(f"/api/queue/{other}/cancel", json={}).status_code == 200
+
+
+def test_order_and_clearing_are_for_admins(people):
+    client, _admin, user = people
+    mine = _item("amy")
+    _login(client, user, "amy", "user")
+    assert (
+        client.post(f"/api/queue/{mine}/move", json={"direction": "up"}).status_code
+        == 403
+    )
+    assert client.delete("/api/queue/completed").status_code == 403
+
+
+def test_a_user_cannot_undo_a_cancellation(people, monkeypatch):
+    client, _admin, user = people
+    monkeypatch.setattr("aniworld_plus.web.worker.ensure_started", lambda: None)
+    mine = _item("amy", "cancelled")
+    _login(client, user, "amy", "user")
+    assert client.post(f"/api/queue/{mine}/retry", json={}).status_code == 403
+    db.set_auto_approve(user, True)
+    assert client.post(f"/api/queue/{mine}/retry", json={}).status_code == 200
+
+
+def test_without_login_every_item_is_open(client):
+    queue_id = _item("bob")
+    assert client.post(f"/api/queue/{queue_id}/cancel", json={}).status_code == 200
+
+
+def test_jellyfin_decides_the_role_on_every_login(auth_app, monkeypatch):
+    from aniworld_plus.web import auth
+
+    db.create_user("chef", "geheim1234", "admin")
+    monkeypatch.setenv("ANIWORLD_JELLYFIN_URL", "http://jellyfin.test:8096")
+    state = {"admin": True}
+
+    def fake_open(req, timeout=None):
+        policy = {"IsAdministrator": state["admin"]}
+        return _Resp(
+            {"User": {"Id": "abc", "Name": "sven", "Policy": policy}, "ServerId": "s"}
+        )
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_open)
+    with auth_app.test_request_context():
+        assert auth._jellyfin_user("sven", "pw")["role"] == "admin"
+        state["admin"] = False
+        assert auth._jellyfin_user("sven", "pw")["role"] == "user"
+
+
+@pytest.mark.parametrize(
+    ("series", "episode", "ok"),
+    [
+        (URL, URL + "/staffel-1/episode-1", True),
+        (URL, URL + "/filme/film-1", True),
+        (URL, URL + "/../one-piece/staffel-1/episode-1", False),
+        (URL, URL + "-2/staffel-1/episode-1", False),
+        (
+            "https://s.to/serie/dark",
+            "https://serienstream.to/serie/dark/staffel-1/episode-1",
+            True,
+        ),
+        (
+            "https://megakino33.com/serials/1-x.html",
+            "https://megakino33.com/serials/1-x.html#mkep=3",
+            True,
+        ),
+        (
+            "https://megakino33.com/serials/1-x.html",
+            "https://megakino33.com/serials/2-y.html#mkep=3",
+            False,
+        ),
+        (
+            "https://kinox.to/Stream/Dark.html",
+            "https://kinox.to/Stream/Dark.html?s=1&e=2",
+            True,
+        ),
+        (
+            "https://moflix-stream.xyz/titles/12/dark",
+            "https://moflix-stream.xyz/titles/12/season/1/episodes/2",
+            True,
+        ),
+        (
+            "https://moflix-stream.xyz/titles/12/dark",
+            "https://moflix-stream.xyz/titles/123/season/1/episodes/2",
+            False,
+        ),
+        ("https://bs.to/serie/Dark", "https://bs.to/serie/Dark/1/1-Start/de", True),
+        (
+            "https://mangafire.to/title/ab1-x",
+            "https://mangafire.to/title/ab1-x/chapter/3",
+            True,
+        ),
+        ("https://filmo.to/movies/x-1", "https://filmo.to/movies/x-1", True),
+        ("https://example.com/x", "https://example.com/x/1", False),
+    ],
+)
+def test_which_episodes_belong_to_a_series(series, episode, ok):
+    data = {"series_url": series, "title": "T"}
+    if ok:
+        assert download_requests._clean(data, [episode])["title"] == "T"
+    else:
+        with pytest.raises(download_requests.RequestError):
+            download_requests._clean(data, [episode])
+
+
+def test_a_half_done_approval_opens_again(people, monkeypatch):
+    client, _admin, user = people
+    monkeypatch.setattr(download_requests, "_push", lambda text: None)
+    _login(client, user, "amy", "user")
+    request_id = client.post("/api/download", json=BODY).get_json()["requested"]
+    with db.session() as conn:
+        conn.execute(
+            "UPDATE homelab_requests SET status = 'approved', decided_at = '2020-01-01 00:00:00'"
+        )
+    download_requests.refresh()
+    assert download_requests.get(request_id)["status"] == "pending"

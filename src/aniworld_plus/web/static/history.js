@@ -557,7 +557,7 @@
     if (trigger) trigger.disabled = true;
     try {
       let message;
-      if (row.library) {
+      if (row.library && window.IS_ADMIN) {
         // Same way the series page queues picked episodes: the library's
         // language and folder decide where it lands
         const res = await apiSend("/api/library/queue-missing", "POST", {

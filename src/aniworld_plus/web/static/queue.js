@@ -313,6 +313,7 @@
 
   /* The one thing a row asks for, as a filled button. Same actions as before. */
   function primaryAction(item) {
+    if (item.can_manage === false) return ""; // someone else's download
     if (isParked(item)) {
       const hint = t("queue.unpark_hint", "Starts it now and opens the captcha");
       return `<button type="button" class="btn btn-primary q-primary" data-action="unpark" data-id="${item.id}" title="${esc(hint)}">${ICON.external}<span>${esc(t("queue.v2.solve", "Solve"))}</span></button>`;
@@ -343,7 +344,7 @@
   }
 
   function moveButtons(item) {
-    if (item.status !== "queued" || isParked(item) || !reorderable()) return "";
+    if (!window.QUEUE_ADMIN || item.status !== "queued" || isParked(item) || !reorderable()) return "";
     const up = iconButton("move", item.id, t("queue.v2.move_up", "Move up"), ICON.up, "", ' data-direction="up"');
     const down = iconButton("move", item.id, t("queue.v2.move_down", "Move down"), ICON.down, "", ' data-direction="down"');
     return `<div class="q-move">${up}${down}</div>`;
@@ -653,6 +654,7 @@
       isStopping(item),
       item.errors,
       item.captcha_url || "",
+      item.can_manage !== false,
       hasLiveCaptcha(item),
       item.total_episodes,
       item.provider,
@@ -1020,25 +1022,26 @@
   function menuEntries(item) {
     const entries = [];
     const add = (entry) => entries.push(entry);
-    if (item.status === "queued" && !isParked(item) && reorderable()) {
+    const mine = item.can_manage !== false;
+    if (window.QUEUE_ADMIN && item.status === "queued" && !isParked(item) && reorderable()) {
       add({ action: "move", direction: "up", icon: "fa-arrow-up", label: t("queue.v2.move_up", "Move up") });
       add({ action: "move", direction: "down", icon: "fa-arrow-down", label: t("queue.v2.move_down", "Move down") });
     }
-    if (hasLiveCaptcha(item)) {
+    if (mine && hasLiveCaptcha(item)) {
       add({ action: "captcha", icon: "fa-puzzle-piece", label: t("queue.solve_captcha", "Solve captcha") });
     }
-    if (isParked(item)) {
+    if (mine && isParked(item)) {
       add({ action: "unpark", icon: "fa-puzzle-piece", label: t("queue.unpark_hint", "Starts it now and opens the captcha") });
     }
     const failed = errorCount(item);
-    if (failed && (isPartial(item) || item.status === "failed")) {
+    if (mine && failed && (isPartial(item) || item.status === "failed")) {
       add({
         action: "resume",
         icon: "fa-rotate-right",
         label: t("queue.resume_failed", "Download the {n} failed episodes again").replace("{n}", failed)
       });
     }
-    if (item.status === "failed" || item.status === "cancelled") {
+    if (mine && (item.status === "failed" || item.status === "cancelled")) {
       add({
         action: "retry",
         icon: "fa-rotate",
@@ -1060,7 +1063,9 @@
       if (site) add({ action: "copy", icon: "fa-link", label: t("queue.v2.copy_link", "Copy series link") });
     }
     add({ sep: true });
-    if (ACTIVE.includes(item.status)) {
+    if (!mine) {
+      /* only look, no actions */
+    } else if (ACTIVE.includes(item.status)) {
       const stopping = isStopping(item);
       add({
         action: stopping ? "force" : "cancel",

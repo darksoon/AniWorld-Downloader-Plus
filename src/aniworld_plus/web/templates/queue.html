@@ -15,7 +15,7 @@
       <p class="queue-head-sub" data-i18n="queue.v2.subtitle">Follow your downloads and fix what got stuck.</p>
     </div>
     {# Pause by hand, daily time window, throttle back-off #}
-    <div class="queue-head-actions" id="queuePause" hidden>
+    <div class="queue-head-actions" id="queuePause" hidden{% if not is_admin %} style="display:none"{% endif %}>
       <label class="queue-switch" id="pauseSwitchLabel">
         <svg class="queue-switch-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
         <span data-i18n="queue.v2.pause_downloads">Pause downloads</span>
@@ -80,7 +80,7 @@
         <option value="oldest" data-i18n="queue.sort.oldest">Oldest first</option>
         <option value="title" data-i18n="queue.sort.title">Title A-Z</option>
       </select>
-      <button type="button" class="btn btn-ghost" id="clearCompletedBtn" data-i18n="queue.clear_finished">Clear finished</button>
+      <button type="button" class="btn btn-ghost" id="clearCompletedBtn"{% if not is_admin %} style="display:none"{% endif %} data-i18n="queue.clear_finished">Clear finished</button>
     </div>
   </div>
 
@@ -132,5 +132,6 @@ every page in base.html. #}
 {% endblock %}
 
 {% block scripts %}
+<script>window.QUEUE_ADMIN = {{ is_admin | tojson }};</script>
 <script src="{{ url_for('static', filename='queue.js') }}?v={{ app_version }}"></script>
 {% endblock %}

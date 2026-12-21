@@ -2,6 +2,7 @@
 
 import re
 import threading
+from functools import wraps
 
 from flask import Response, current_app, jsonify, request
 
@@ -265,7 +266,9 @@ def list_queue():
         offset=offset,
     )
     links = _library_links()
+    viewer = _viewer()
     for item in items:
+        item["can_manage"] = _may_manage(viewer, item)
         item["error_summary"] = _error_summary(item.get("errors"))
         item["library"] = _library_link(links, item.get("series_url"))
     return jsonify(
@@ -368,14 +371,52 @@ def _settled(ok, error):
     return _result(ok, error)
 
 
+def _viewer():
+    """The signed-in user who may only touch own queue items, or None when
+    everything is allowed: login off, an API key, or an admin."""
+    if not current_app.config.get("AUTH_ENABLED"):
+        return None
+    from .. import apikeys
+    from ..auth import get_current_user
+
+    if apikeys.current() is not None:
+        return None
+    user = get_current_user()
+    return None if user and user.get("role") == "admin" else (user or {})
+
+
+def _may_manage(viewer, item):
+    if viewer is None:
+        return True
+    return bool(viewer.get("username") and item.get("username") == viewer["username"])
+
+
+def _own_item(view):
+    """Users act on their own downloads only, admins on every one."""
+
+    @wraps(view)
+    def wrapper(queue_id):
+        viewer = _viewer()
+        if viewer is not None:
+            item = db.get_queue_item(queue_id)
+            if not item or not _may_manage(viewer, item):
+                return jsonify({"error": "This is not your download"}), 403
+        return view(queue_id)
+
+    return wrapper
+
+
+@_own_item
 def remove_item(queue_id):
     return _settled(*db.remove_from_queue(queue_id))
 
 
+@_own_item
 def cancel_item(queue_id):
     return _settled(*db.cancel_queue_item(queue_id))
 
 
+@_own_item
 def force_cancel_item(queue_id):
     return _settled(*db.cancel_queue_item(queue_id, force=True))
 
@@ -390,16 +431,30 @@ def _still_running(queue_id):
     return worker.current_item_id == queue_id
 
 
+@_own_item
 def retry_item(queue_id):
     """Re-queue a failed or cancelled item, e.g. after solving the kinox captcha."""
     if _still_running(queue_id):
         return jsonify({"error": "The item is still stopping, try again shortly"}), 409
+    viewer = _viewer()
+    if viewer:
+        from .. import requests as download_requests
+
+        item = db.get_queue_item(queue_id)
+        if (
+            item
+            and item["status"] == "cancelled"
+            and download_requests.must_request(viewer)
+        ):
+            # otherwise a user could undo an admin's cancellation
+            return jsonify({"error": "This was cancelled, send a new request"}), 403
     if not db.requeue_item(queue_id):
         return jsonify({"error": "Item not found or not retryable"}), 400
     worker.ensure_started()
     return jsonify({"ok": True})
 
 
+@_own_item
 def resume_failed(queue_id):
     """Download only the episodes that failed in this item again."""
     if _still_running(queue_id):
@@ -411,6 +466,7 @@ def resume_failed(queue_id):
     return jsonify({"ok": True, "queued": count})
 
 
+@_own_item
 def unpark_item(queue_id):
     """Someone is there to solve the captcha, run the parked item next."""
     if not db.unpark_item(queue_id):
@@ -456,6 +512,7 @@ def _captcha_session(queue_id):
         return _active_sessions.get(queue_id)
 
 
+@_own_item
 def captcha_screenshot(queue_id):
     session = _captcha_session(queue_id)
     data = session.get_screenshot() if session else None
@@ -468,6 +525,7 @@ def captcha_screenshot(queue_id):
     )
 
 
+@_own_item
 def captcha_status(queue_id):
     session = _captcha_session(queue_id)
     if not session:
@@ -482,6 +540,7 @@ def captcha_status(queue_id):
     return jsonify(body)
 
 
+@_own_item
 def captcha_click(queue_id):
     data = request.get_json(silent=True) or {}
     x, y = data.get("x"), data.get("y")
@@ -499,6 +558,7 @@ def captcha_click(queue_id):
     return jsonify({"ok": True})
 
 
+@_own_item
 def captcha_skip(queue_id):
     """Give up on the open captcha now. The waiting browser ends its wait on
     its next pass (about half a second) and the worker parks the episode, the
