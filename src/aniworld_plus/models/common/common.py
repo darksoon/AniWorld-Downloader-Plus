@@ -1601,7 +1601,10 @@ def download(self):
     _prepare_resolution_naming(self)
     episode_metadata = {}
     if hasattr(self, "season_episode_number"):
-        episode_metadata["metadata"] = f"comment={EPISODE_URL_PREFIX}{self.url}"
+        # A sister-site download is tagged with the episode it stands in for,
+        # so the library still sees it as that episode
+        source = getattr(self, "_mirror_source_url", None) or self.url
+        episode_metadata["metadata"] = f"comment={EPISODE_URL_PREFIX}{source}"
 
     for provider_index, provider_name in enumerate(provider_order):
         _set_selected_provider(self, provider_name)

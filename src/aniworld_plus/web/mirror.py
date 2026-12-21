@@ -124,3 +124,4 @@ def pin_path(episode, original):
     cls = type(episode).__name__
     setattr(episode, f"_{cls}__base_folder", base)
     setattr(episode, f"_{cls}__episode_path", path)
+    episode._mirror_source_url = original.url

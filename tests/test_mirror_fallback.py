@@ -82,6 +82,8 @@ def test_same_episode_on_sister_site_keeps_the_original_path(monkeypatch):
         "The Ramparts of Ice S02E11.mkv"
     )
     assert twin._SerienstreamEpisode__base_folder == "/lib/The Ramparts of Ice"
+    # Tagged as the aniworld episode, so the library keeps owning the file
+    assert twin._mirror_source_url == _original().url
 
 
 def test_namesake_with_other_imdb_is_not_used(monkeypatch):
