@@ -13,10 +13,11 @@ AniWorld-Downloader Plus is a download manager for anime, series and movies. You
 3. **[Web UI tour](03-web-ui.md)** – search, download dialog, queue, captchas, history, notifications, phone.
 4. **[Library & completeness check](04-library.md)** – how folders are read, what "missing" means, broken files, manual matching.
 5. **[Auto-Sync & watch list](05-autosync-watchlist.md)** – new episodes on a schedule, series that wait for the German dub.
-6. **[Notifications & integrations](06-notifications-integrations.md)** – Telegram, Jellyfin/Plex webhook, Discord bot, API keys.
-7. **[CLI](07-cli.md)** – the `aniworldplus` command and its sub-commands.
-8. **[Configuration](08-configuration.md)** – every option in `~/.aniworld/.env`.
-9. **[Troubleshooting & FAQ](09-troubleshooting.md)** – captchas, hosters, languages, reverse proxy.
+6. **[Users & requests](10-users-requests.md)** – optional: accounts, Jellyfin sign-in, approving downloads.
+7. **[Notifications & integrations](06-notifications-integrations.md)** – Telegram, Jellyfin/Plex webhook, Discord bot, API keys.
+8. **[CLI](07-cli.md)** – the `aniworldplus` command and its sub-commands.
+9. **[Configuration](08-configuration.md)** – every option in `~/.aniworld/.env`.
+10. **[Troubleshooting & FAQ](09-troubleshooting.md)** – captchas, hosters, languages, reverse proxy.
 
 ## In one minute
 

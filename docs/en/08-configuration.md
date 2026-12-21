@@ -118,6 +118,13 @@ Toggles: `1` = on, `0` = off. Secrets (tokens, passwords, API keys) are left emp
 | `ANIWORLD_WEB_AUTH` | `0` | Enable username/password login. Set both admin fields to create the first admin. |
 | `ANIWORLD_WEB_ADMIN_USER` | – |  |
 | `ANIWORLD_WEB_ADMIN_PASS` | – |  |
+| `ANIWORLD_WEB_SESSION_DAYS` | `1` | Days a sign-in lasts without a visit. |
+| `ANIWORLD_REQUESTS` | `1` | Downloads of normal users need an approval. `0`: every user downloads directly. |
+| `ANIWORLD_REQUEST_LIMIT` | `0` | Requests per user in 7 days, `0` means no limit. |
+| `ANIWORLD_JELLYFIN_URL` | – | Jellyfin server whose accounts may sign in. Empty means off. |
+| `ANIWORLD_JELLYFIN_ADMINS` | `1` | Jellyfin admins become admins here. |
+
+Explained in [Users & requests](10-users-requests.md).
 
 ## OIDC single sign-on
 

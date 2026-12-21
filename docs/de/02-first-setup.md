@@ -16,7 +16,7 @@ Mit Anmeldung zeigt der erste Aufruf die **Einrichtungsseite**. Dort legst du da
 2. **Passwort** – mindestens 8 Zeichen, zweimal eingeben.
 3. **Konto anlegen** – du bist angemeldet und landest auf der Startseite.
 
-Weitere Benutzer (Rolle *Benutzer* oder *Admin*) legst du später unter **Einstellungen → Erweitert → Benutzerverwaltung** an (auch über das Kontomenü oben rechts). Anmeldung über einen OIDC-Anbieter (Authentik, Authelia, Keycloak …) steht in der [Konfiguration](08-configuration.md#oidc-single-sign-on).
+Weitere Benutzer (Rolle *Benutzer* oder *Admin*) legst du später unter **Einstellungen → Erweitert → Benutzerverwaltung** an (auch über das Kontomenü oben rechts). Wie Anfragen, Freigaben und die Anmeldung mit Jellyfin gehen, steht unter [Benutzer & Anfragen](10-users-requests.md). Anmeldung über einen OIDC-Anbieter (Authentik, Authelia, Keycloak …) steht in der [Konfiguration](08-configuration.md#oidc-single-sign-on).
 
 ## 2. Die wichtigen Einstellungen
 

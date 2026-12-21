@@ -1,6 +1,6 @@
 # Benachrichtigungen & Anbindungen
 
-[← Auto-Sync & Merkliste](05-autosync-watchlist.md) · **English:** [Notifications & integrations](../en/06-notifications-integrations.md)
+[← Benutzer & Anfragen](10-users-requests.md) · **English:** [Notifications & integrations](../en/06-notifications-integrations.md)
 
 ## Telegram
 

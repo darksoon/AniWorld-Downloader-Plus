@@ -77,6 +77,7 @@
     appearance: "advanced",
     autosync: "library",
     users: "advanced",
+    access: "advanced",
     api: "advanced",
     integrations: "notifications",
     webhook: "notifications",
@@ -92,6 +93,7 @@
     appearance: "h-appearance",
     autosync: "h-autosync",
     users: "h-users",
+    access: "h-access",
     api: "h-api",
     integrations: "h-webhook",
     webhook: "h-webhook",
@@ -192,6 +194,8 @@
 
     el("downloadPath").value = settings.download_path || "";
     el("tempDir").value = settings.temp_dir || "";
+    el("requestLimit").value = settings.request_limit || 0;
+    el("jellyfinUrl").value = settings.jellyfin_url || "";
     el("uiLanguage").value = settings.ui_language;
     el("outputFormat").value = settings.output_format;
 
@@ -210,6 +214,11 @@
     settingsLoaded = true;
     setSaveEnabled(true);
   }
+
+  /* ===== Login and requests ===== */
+  [["requestLimit", "request_limit"], ["jellyfinUrl", "jellyfin_url"]].forEach(([id, key]) => {
+    el(id).addEventListener("change", () => save({ [key]: el(id).value.trim() }));
+  });
 
   /* ===== Simple toggles and selects ===== */
   document.querySelectorAll("[data-setting]").forEach((box) => {
@@ -972,7 +981,7 @@
           <td>${esc(user.auth_method)}</td>
           <td>${
             user.role === "admin"
-              ? `<span class="muted">${esc(t("settings.users_always", "always"))}</span>`
+              ? `<span class="muted">${esc(t("settings.users_always", "not needed"))}</span>`
               : `<label class="toggle-inline" title="${esc(t("settings.users_auto_hint", "Downloads skip the request step"))}">
                   <input type="checkbox" data-auto-for="${user.id}"${user.auto_approve ? " checked" : ""} />
                   <span>${esc(t("settings.users_auto", "Auto-approve"))}</span></label>`

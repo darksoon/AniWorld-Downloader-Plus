@@ -186,7 +186,7 @@
       "settings.users_requests": "Anfragen",
       "settings.users_auto": "Automatisch freigeben",
       "settings.users_auto_hint": "Downloads dieses Benutzers brauchen keine Freigabe",
-      "settings.users_always": "immer",
+      "settings.users_always": "nicht nötig",
       "auth.jellyfin_hint": "Du kannst dich auch mit deinem Jellyfin-Konto anmelden.",
       "queue.captcha_resume": "Geparkten Download fortsetzen und sein Captcha öffnen?",
       "queue.resume_failed": "Die {n} fehlgeschlagenen Folgen erneut laden",

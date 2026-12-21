@@ -43,4 +43,4 @@ What happens next:
 
 The **Watch list** page (sidebar) shows every starred series with its state (*Waiting for German*, *Out in German · n queued*, *Check failed*) and when it was last checked. **Check now** runs a check immediately, **Remove** takes a series off the list.
 
-Next: **[Notifications & integrations →](06-notifications-integrations.md)**
+Next: **[Users & requests →](10-users-requests.md)**

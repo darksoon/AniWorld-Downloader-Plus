@@ -674,6 +674,38 @@
 
   <section class="sv3-pane" id="pane-advanced" role="tabpanel" aria-labelledby="tab-advanced" tabindex="-1" hidden>
     <div class="sv3-grid">
+      {% call card("h-access", "fa-user-lock", "settings.access", "Login and requests", "settings.access_desc", "Everything here is optional. Without the login everybody who opens this page may do everything.") %}
+        <div class="sv3-toggles">
+          <label class="sv3-toggle">
+            <input type="checkbox" class="sv3-switch" role="switch" id="webAuth" data-setting="web_auth" aria-describedby="webAuthHint" />
+            <span class="sv3-toggle-text">
+              <span class="sv3-toggle-title" data-i18n="settings.web_auth">Require a login</span>
+              <span class="sv3-toggle-hint" id="webAuthHint" data-i18n="settings.web_auth_hint">Takes effect after a restart. Without an admin account the first visitor creates one, so open the page right away. Started with --web-auth, the login always stays on.</span>
+            </span>
+          </label>
+          <label class="sv3-toggle">
+            <input type="checkbox" class="sv3-switch" role="switch" id="requestsEnabled" data-setting="requests_enabled" aria-describedby="requestsEnabledHint" />
+            <span class="sv3-toggle-text">
+              <span class="sv3-toggle-title" data-i18n="settings.requests_enabled">Users send requests</span>
+              <span class="sv3-toggle-hint" id="requestsEnabledHint" data-i18n="settings.requests_enabled_hint">Downloads of normal users wait until an admin approves them. Off: every user downloads directly.</span>
+            </span>
+          </label>
+          <label class="sv3-toggle">
+            <input type="checkbox" class="sv3-switch" role="switch" id="jellyfinAdmins" data-setting="jellyfin_admins" aria-describedby="jellyfinAdminsHint" />
+            <span class="sv3-toggle-text">
+              <span class="sv3-toggle-title" data-i18n="settings.jellyfin_admins">Jellyfin admins are admins here</span>
+              <span class="sv3-toggle-hint" id="jellyfinAdminsHint" data-i18n="settings.jellyfin_admins_hint">Checked at every Jellyfin sign-in. Off: Jellyfin accounts are always normal users.</span>
+            </span>
+          </label>
+        </div>
+        <label class="sv3-label" style="display:block;margin-top:16px" for="requestLimit" data-i18n="settings.request_limit">Requests per user in 7 days</label>
+        <input type="number" id="requestLimit" class="sv3-input" min="0" max="1000" step="1" inputmode="numeric" aria-describedby="requestLimitHint" />
+        <p class="sv3-note" id="requestLimitHint" data-i18n="settings.request_limit_hint">0 means no limit.</p>
+        <label class="sv3-label" style="display:block;margin-top:16px" for="jellyfinUrl" data-i18n="settings.jellyfin_url">Jellyfin address (optional)</label>
+        <input type="url" id="jellyfinUrl" class="sv3-input" placeholder="http://jellyfin:8096" spellcheck="false" autocomplete="off" aria-describedby="jellyfinUrlHint" />
+        <p class="sv3-note" id="jellyfinUrlHint" data-i18n="settings.jellyfin_url_hint">With an address, Jellyfin accounts can sign in here. Leave empty to switch it off.</p>
+      {% endcall %}
+
 {% if auth_enabled %}
       {% call card("h-users", "fa-users", "settings.users", "User Management", wide=True) %}
           {% if not force_sso %}

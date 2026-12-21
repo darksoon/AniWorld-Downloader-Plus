@@ -10,6 +10,7 @@
 | Using it | [Web UI tour](en/03-web-ui.md) | [Rundgang Weboberfläche](de/03-web-ui.md) |
 | Your files | [Library & completeness check](en/04-library.md) | [Bibliothek & Vollständigkeit](de/04-library.md) |
 | Automatic | [Auto-Sync & watch list](en/05-autosync-watchlist.md) | [Auto-Sync & Merkliste](de/05-autosync-watchlist.md) |
+| Users | [Users & requests](en/10-users-requests.md) | [Benutzer & Anfragen](de/10-users-requests.md) |
 | Connected | [Notifications & integrations](en/06-notifications-integrations.md) | [Benachrichtigungen & Anbindungen](de/06-notifications-integrations.md) |
 | Terminal | [CLI](en/07-cli.md) | [CLI](de/07-cli.md) |
 | All options | [Configuration](en/08-configuration.md) | [Konfiguration](de/08-configuration.md) |

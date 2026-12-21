@@ -16,6 +16,7 @@ NAMES = {
     "03-web-ui.md": ("Web-UI-tour", "Rundgang-Weboberflaeche"),
     "04-library.md": ("Library", "Bibliothek"),
     "05-autosync-watchlist.md": ("Auto-Sync-and-watch-list", "Auto-Sync-und-Merkliste"),
+    "10-users-requests.md": ("Users-and-requests", "Benutzer-und-Anfragen"),
     "06-notifications-integrations.md": (
         "Notifications-and-integrations",
         "Benachrichtigungen-und-Anbindungen",
@@ -32,6 +33,7 @@ TITLES = {
         "Web UI tour",
         "Library",
         "Auto-Sync & watch list",
+        "Users & requests",
         "Notifications & integrations",
         "CLI",
         "Configuration",
@@ -44,6 +46,7 @@ TITLES = {
         "Rundgang",
         "Bibliothek",
         "Auto-Sync & Merkliste",
+        "Benutzer & Anfragen",
         "Benachrichtigungen",
         "CLI",
         "Konfiguration",

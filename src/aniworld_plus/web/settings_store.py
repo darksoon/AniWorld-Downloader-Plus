@@ -7,6 +7,7 @@ session-only behaviour back (the Discord bot and webhook keys are written either
 """
 
 import os
+from urllib.parse import urlsplit
 
 import niquests as requests
 
@@ -405,6 +406,40 @@ def _check_values(updates):
             )
 
 
+def access_settings():
+    """Requests and the Jellyfin sign-in; they only matter with the login on."""
+    from . import requests as download_requests
+
+    return {
+        "requests_enabled": download_requests.enabled(),
+        "request_limit": download_requests.weekly_limit(),
+        "jellyfin_url": os.environ.get("ANIWORLD_JELLYFIN_URL", "").strip(),
+        "jellyfin_admins": os.environ.get("ANIWORLD_JELLYFIN_ADMINS", "1") != "0",
+    }
+
+
+def _collect_access(data, updates):
+    if "request_limit" in data:
+        raw = data["request_limit"]
+        text = "0" if raw in (None, "") else str(raw).strip()
+        if not (text.isascii() and text.isdigit() and int(text) <= 1000):
+            raise SettingsError("The request limit must be a number from 0 to 1000")
+        updates["ANIWORLD_REQUEST_LIMIT"] = str(int(text))
+    if "jellyfin_url" in data:
+        url = str(data["jellyfin_url"] or "").strip().rstrip("/")
+        if url:
+            try:
+                parts = urlsplit(url)
+                valid = parts.scheme in ("http", "https") and parts.hostname
+            except ValueError:
+                valid = False
+            if not valid or parts.username or parts.query or parts.fragment:
+                raise SettingsError(
+                    "The Jellyfin address must look like http://jellyfin:8096"
+                )
+        updates["ANIWORLD_JELLYFIN_URL"] = url
+
+
 def _persist(updates, keys, what, quote=False):
     """Write the given group's keys from `updates` through to the .env."""
     subset = {k: v for k, v in updates.items() if k in set(keys.values())}
@@ -531,6 +566,9 @@ def read_settings():
         "movie_folder": _flag("ANIWORLD_MOVIE_FOLDER", "1"),
         "mirror_fallback": _flag("ANIWORLD_MIRROR_FALLBACK", "1"),
         "reuse_existing_folder": _flag("ANIWORLD_REUSE_EXISTING_FOLDER"),
+        # read at the start only, see the hint next to the switch
+        "web_auth": _flag("ANIWORLD_WEB_AUTH"),
+        **access_settings(),
         "ui_language": ui_language(),
         "output_format": output_format(),
         "provider_fallback_order": list(get_provider_fallback_order(WORKING_PROVIDERS)),
@@ -563,6 +601,9 @@ _BOOL_SETTINGS = {
     "movie_folder": "ANIWORLD_MOVIE_FOLDER",
     "mirror_fallback": "ANIWORLD_MIRROR_FALLBACK",
     "reuse_existing_folder": "ANIWORLD_REUSE_EXISTING_FOLDER",
+    "web_auth": "ANIWORLD_WEB_AUTH",
+    "requests_enabled": "ANIWORLD_REQUESTS",
+    "jellyfin_admins": "ANIWORLD_JELLYFIN_ADMINS",
     **{f"enable_{site}": site_env_key(site) for site in SITE_KEYS},
 }
 
@@ -672,6 +713,7 @@ def update_settings(data):
     if "provider_fallback_order" in data:
         _collect_provider_order(data["provider_fallback_order"], updates)
 
+    _collect_access(data, updates)
     _collect_autosync_schedule(data, updates)
     _check_a_site_is_left(data)
 
@@ -718,6 +760,7 @@ def update_settings(data):
 def _env_sections():
     """(heading, [(key, value)]) in the order they should be written."""
     discord = discord_settings()
+    access = access_settings()
     return [
         (
             "General",
@@ -771,6 +814,16 @@ def _env_sections():
                 ("ANIWORLD_AUTOSYNC_MODE", autosync_mode()),
                 ("ANIWORLD_AUTOSYNC_INTERVAL", autosync_interval()),
                 ("ANIWORLD_AUTOSYNC_CRON", autosync_cron()),
+            ],
+        ),
+        (
+            "Login, requests and Jellyfin sign-in",
+            [
+                ("ANIWORLD_WEB_AUTH", _one_or_zero(_flag("ANIWORLD_WEB_AUTH"))),
+                ("ANIWORLD_REQUESTS", _one_or_zero(access["requests_enabled"])),
+                ("ANIWORLD_REQUEST_LIMIT", str(access["request_limit"])),
+                ("ANIWORLD_JELLYFIN_URL", access["jellyfin_url"]),
+                ("ANIWORLD_JELLYFIN_ADMINS", _one_or_zero(access["jellyfin_admins"])),
             ],
         ),
         (

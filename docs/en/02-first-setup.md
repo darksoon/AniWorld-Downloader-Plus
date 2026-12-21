@@ -16,7 +16,7 @@ With login enabled, the first visit shows the **setup page**. It creates the adm
 2. **Password** – at least 8 characters, typed twice.
 3. **Create account** – you are signed in and land on the home page.
 
-Further users (with the role *user* or *admin*) are created later in **Settings → Advanced → User Management** (also in the account menu top right). Single sign-on with an OIDC provider (Authentik, Authelia, Keycloak, …) is described in [Configuration](08-configuration.md#login-and-single-sign-on).
+Further users (with the role *user* or *admin*) are created later in **Settings → Advanced → User Management** (also in the account menu top right). Requests, approvals and signing in with Jellyfin are explained in [Users & requests](10-users-requests.md). Single sign-on with an OIDC provider (Authentik, Authelia, Keycloak, …) is described in [Configuration](08-configuration.md#login-and-single-sign-on).
 
 ## 2. Settings that matter on day one
 
