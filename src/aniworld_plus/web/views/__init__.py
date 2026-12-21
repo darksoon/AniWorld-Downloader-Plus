@@ -15,6 +15,7 @@ from . import (
     api_notifications,
     api_queue,
     api_settings,
+    api_upgrades,
     api_watchlist,
     pages,
 )
@@ -77,6 +78,11 @@ ADMIN_ENDPOINTS = {
     "api.watchlist_add",
     "api.watchlist_delete",
     "api.watchlist_check",
+    "api.upgrades_list",
+    "api.upgrades_check",
+    "api.upgrades_swap",
+    "api.upgrades_dismiss",
+    "api.upgrades_clear",
 }
 
 
@@ -94,6 +100,7 @@ def register_blueprints(app):
         api_history,
         api_notifications,
         api_watchlist,
+        api_upgrades,
     ):
         module.register(api)
     app.register_blueprint(api)

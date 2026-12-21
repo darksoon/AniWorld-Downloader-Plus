@@ -157,7 +157,8 @@
   const SOURCE_TAGS = {
     repair: ["fa-screwdriver-wrench", "queue.source_repair", "Replaces broken files"],
     autosync: ["fa-cloud", "queue.source_autosync", "Auto-Sync"],
-    watchlist: ["fa-star", "queue.source_watchlist", "Watch list"]
+    watchlist: ["fa-star", "queue.source_watchlist", "Watch list"],
+    upgrade: ["fa-arrow-up-right-dots", "queue.source_upgrade", "Better version"]
   };
   function sourceTag(item) {
     const tag = SOURCE_TAGS[item.source];

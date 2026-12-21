@@ -1,0 +1,261 @@
+"""Upgrade watch: films below HD wait for the HD copy, swaps never lose a file."""
+
+from pathlib import Path
+
+import pytest
+
+from aniworld_plus.web import db, upgrades
+
+FILM = "https://megakino33.com/films/1-some-film.html"
+
+
+@pytest.fixture(autouse=True)
+def _quiet(monkeypatch):
+    db.init_db()
+    monkeypatch.setattr(upgrades, "_push", lambda text: None)
+    monkeypatch.setattr("aniworld_plus.web.completeness._pace", lambda: None)
+
+
+@pytest.mark.parametrize(
+    ("label", "rank"),
+    [
+        ("CAM", 0),
+        ("HD-CAM", 0),
+        ("TS/LINE", 1),
+        ("HDTS", 1),
+        ("DVDSCR", 2),
+        ("HD", 3),
+        ("WEB-DL 1080p", 3),
+        ("BluRay", 3),
+        ("", None),
+        ("Neu", None),
+    ],
+)
+def test_quality_rank(label, rank):
+    assert upgrades.quality_rank(label) == rank
+
+
+class _Episode:
+    def __init__(self, label):
+        self.quality_label = label
+
+
+def _item():
+    return {
+        "title": "Some Film",
+        "series_url": FILM,
+        "language": "German Dub",
+        "provider": "VOE",
+        "custom_path_id": None,
+    }
+
+
+def test_only_a_film_below_hd_is_watched(tmp_path):
+    film = tmp_path / "Some Film (2026).mkv"
+    film.write_bytes(b"x")
+    assert upgrades.note_download(_item(), FILM, film, _Episode("HD")) is None
+    assert upgrades.note_download(_item(), FILM, film, _Episode(None)) is None
+    entry_id = upgrades.note_download(_item(), FILM, film, _Episode("TS/LINE"))
+    entry = upgrades.get(entry_id)
+    assert entry["status"] == "watching" and entry["label"] == "TS/LINE"
+
+
+def _watched(tmp_path, label="TS/LINE"):
+    folder = tmp_path / "Some Film (2026)"
+    folder.mkdir()
+    film = folder / "Some Film (2026).mkv"
+    film.write_bytes(b"old")
+    entry_id = upgrades.note_download(_item(), FILM, film, _Episode(label))
+    return entry_id, film
+
+
+def test_an_hd_copy_makes_the_film_available(tmp_path, monkeypatch):
+    entry_id, _film = _watched(tmp_path)
+    monkeypatch.setattr(upgrades, "_quality_label", lambda url: "TS/LINE")
+    assert upgrades.check_films() == []
+    assert upgrades.get(entry_id)["status"] == "watching"
+    monkeypatch.setattr(upgrades, "_quality_label", lambda url: "HD")
+    better = upgrades.check_films()
+    assert [b["id"] for b in better] == [entry_id]
+    entry = upgrades.get(entry_id)
+    assert entry["status"] == "available" and entry["new_label"] == "HD"
+
+
+GOOD = {"duration": 6000.0, "has_video": 1, "has_audio": 1, "error": None}
+
+
+def _probes(monkeypatch, table):
+    """table: function path -> probe dict."""
+    monkeypatch.setattr("aniworld_plus.web.filehealth.available", lambda: True)
+    monkeypatch.setattr(upgrades, "_probe", lambda path: table(Path(path)))
+
+
+def _swap(tmp_path, monkeypatch, table=lambda p: GOOD):
+    entry_id, film = _watched(tmp_path)
+    upgrades._update(entry_id, status="available", new_label="HD")
+    _probes(monkeypatch, table)
+    queue_id = upgrades.start_swap(entry_id)
+    item = db.get_queue_item(queue_id)
+    assert item["source"] == "upgrade"
+    backup = film.with_name(film.name + upgrades.UPGRADE_SUFFIX)
+    assert backup.exists() and not film.exists()
+    return entry_id, film, backup, queue_id
+
+
+def _finish(queue_id, written=None):
+    from aniworld_plus.web import history
+
+    item = db.get_queue_item(queue_id)
+    if written is not None:
+        history.record(
+            queue_id=queue_id, item=item, episode_url=FILM, status="ok", path=written
+        )
+    with db.session() as conn:
+        conn.execute(
+            "UPDATE download_queue SET status = 'completed' WHERE id = ?", (queue_id,)
+        )
+
+
+def test_a_good_new_copy_replaces_the_old_one(tmp_path, monkeypatch):
+    entry_id, film, backup, queue_id = _swap(tmp_path, monkeypatch)
+    assert upgrades.settle_swaps() == (0, 0)  # still in the queue
+    film.write_bytes(b"new and better")
+    _finish(queue_id, film)
+    assert upgrades.settle_swaps() == (1, 0)
+    assert film.read_bytes() == b"new and better" and not backup.exists()
+    entry = upgrades.get(entry_id)
+    assert entry["status"] == "done" and entry["label"] == "HD"
+
+
+def test_a_short_new_copy_brings_the_old_one_back(tmp_path, monkeypatch):
+    def table(path):
+        if path.read_bytes() == b"old":
+            return GOOD
+        return {**GOOD, "duration": 60.0}
+
+    entry_id, film, backup, queue_id = _swap(tmp_path, monkeypatch, table)
+    film.write_bytes(b"cut")
+    _finish(queue_id, film)
+    assert upgrades.settle_swaps() == (0, 1)
+    assert film.read_bytes() == b"old" and not backup.exists()
+    assert upgrades.get(entry_id)["status"] == "failed"
+
+
+def test_a_failed_download_brings_the_old_one_back(tmp_path, monkeypatch):
+    entry_id, film, _backup, queue_id = _swap(tmp_path, monkeypatch)
+    _finish(queue_id)
+    assert upgrades.settle_swaps() == (0, 1)
+    assert film.read_bytes() == b"old"
+    assert upgrades.get(entry_id)["status"] == "failed"
+
+
+def test_a_file_the_download_did_not_write_never_counts(tmp_path, monkeypatch):
+    _entry_id, film, _backup, queue_id = _swap(tmp_path, monkeypatch)
+    other = film.with_name("Another Film (2026).mkv")
+    other.write_bytes(b"another film, just as long")
+    _finish(queue_id)
+    assert upgrades.settle_swaps() == (0, 1)
+    assert film.read_bytes() == b"old" and other.exists()
+
+
+def test_a_failed_probe_decides_nothing(tmp_path, monkeypatch):
+    entry_id, film, backup, queue_id = _swap(tmp_path, monkeypatch)
+    film.write_bytes(b"new")
+    _finish(queue_id, film)
+    hiccup = {"duration": None, "has_video": 0, "has_audio": 0, "error": "probe failed"}
+    _probes(monkeypatch, lambda path: hiccup)
+    assert upgrades.settle_swaps() == (0, 0)
+    assert backup.exists() and film.exists()
+    assert upgrades.get(entry_id)["status"] == "queued"
+    _probes(monkeypatch, lambda path: GOOD)
+    assert upgrades.settle_swaps() == (1, 0)
+
+
+def test_a_new_file_without_sound_is_no_upgrade(tmp_path, monkeypatch):
+    def table(path):
+        if path.read_bytes() == b"old":
+            return GOOD
+        return {**GOOD, "has_audio": 0}
+
+    _entry_id, film, _backup, queue_id = _swap(tmp_path, monkeypatch, table)
+    film.write_bytes(b"silent")
+    _finish(queue_id, film)
+    assert upgrades.settle_swaps() == (0, 1)
+    assert film.read_bytes() == b"old"
+
+
+def test_no_swap_without_a_readable_old_file(tmp_path, monkeypatch):
+    entry_id, film = _watched(tmp_path)
+    upgrades._update(entry_id, status="available", new_label="HD")
+    _probes(
+        monkeypatch, lambda path: {**GOOD, "error": "probe failed", "duration": None}
+    )
+    with pytest.raises(LookupError):
+        upgrades.start_swap(entry_id)
+    assert film.exists() and upgrades.get(entry_id)["status"] == "available"
+
+
+def test_no_swap_while_only_watching(tmp_path, monkeypatch):
+    entry_id, film = _watched(tmp_path)
+    _probes(monkeypatch, lambda path: GOOD)
+    with pytest.raises(LookupError):
+        upgrades.start_swap(entry_id)
+    assert film.exists()
+
+
+def test_a_failed_swap_is_not_armed_again_by_itself(tmp_path, monkeypatch):
+    entry_id, film, _backup, queue_id = _swap(tmp_path, monkeypatch)
+    _finish(queue_id)
+    upgrades.settle_swaps()
+    upgrades.note_download(_item(), FILM, film, _Episode("CAM"))
+    assert upgrades.get(entry_id)["status"] == "failed"
+
+
+def test_an_episode_is_never_watched_for_quality(tmp_path):
+    episode = _Episode("CAM")
+    episode.is_series = True
+    path = tmp_path / "Show S01E01.mkv"
+    path.write_bytes(b"x")
+    assert upgrades.note_download(_item(), FILM, path, episode) is None
+
+
+def test_a_dismissed_film_is_not_checked(tmp_path, monkeypatch):
+    entry_id, _film = _watched(tmp_path)
+    upgrades.dismiss(entry_id)
+    monkeypatch.setattr(upgrades, "_quality_label", lambda url: "HD")
+    assert upgrades.check_films() == []
+    # downloading the same file again does not wake it up
+    upgrades.note_download(_item(), FILM, _film, _Episode("CAM"))
+    assert upgrades.get(entry_id)["status"] == "dismissed"
+
+
+def test_the_endpoints(client, tmp_path, monkeypatch):
+    entry_id, _film = _watched(tmp_path)
+    data = client.get("/api/upgrades").get_json()
+    assert [e["id"] for e in data["entries"]] == [entry_id]
+    assert client.post(f"/api/upgrades/{entry_id}/dismiss").status_code == 200
+    assert client.post(f"/api/upgrades/{entry_id}/swap").status_code == 409
+    assert client.delete("/api/upgrades/finished").get_json()["removed"] == 1
+
+
+def test_the_backfill_reads_each_film_page_once(tmp_path, monkeypatch):
+    from aniworld_plus.web import history
+
+    monkeypatch.setattr("aniworld_plus.config.ANIWORLD_CONFIG_DIR", str(tmp_path))
+    film = tmp_path / "Old Film (2026).mkv"
+    film.write_bytes(b"x")
+    queue_id = db.add_to_queue("Old Film", FILM, [FILM], "German Dub", "VOE")
+    history.record(
+        queue_id=queue_id,
+        item={**_item(), "series_url": FILM},
+        episode_url=FILM,
+        status="ok",
+        path=film,
+    )
+    asked = []
+    monkeypatch.setattr(
+        upgrades, "_quality_label", lambda url: asked.append(url) or "CAM"
+    )
+    assert upgrades.backfill_films() == 1
+    assert upgrades.backfill_films() == 0
+    assert asked == [FILM]

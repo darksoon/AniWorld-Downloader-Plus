@@ -1,0 +1,54 @@
+"""Upgrade watch endpoints (a better copy of a film or the dub of an episode)."""
+
+from flask import jsonify
+
+from .. import upgrades
+
+
+def register(bp):
+    bp.add_url_rule("/upgrades", view_func=upgrades_list)
+    bp.add_url_rule("/upgrades/check", view_func=upgrades_check, methods=["POST"])
+    bp.add_url_rule(
+        "/upgrades/<int:entry_id>/swap", view_func=upgrades_swap, methods=["POST"]
+    )
+    bp.add_url_rule(
+        "/upgrades/<int:entry_id>/dismiss", view_func=upgrades_dismiss, methods=["POST"]
+    )
+    bp.add_url_rule("/upgrades/finished", view_func=upgrades_clear, methods=["DELETE"])
+
+
+def upgrades_list():
+    return jsonify(
+        {
+            "entries": upgrades.entries(),
+            "running": upgrades.is_running(),
+            "last_run": upgrades.last_run(),
+            "hours": upgrades.CHECK_HOURS,
+            "auto": upgrades.auto_swap_enabled(),
+            "dubs": upgrades.dub_watch_enabled(),
+        }
+    )
+
+
+def upgrades_check():
+    return jsonify({"started": upgrades.start_check()})
+
+
+def upgrades_swap(entry_id):
+    try:
+        queue_id = upgrades.start_swap(entry_id)
+    except LookupError as exc:
+        return jsonify({"error": str(exc)}), 409
+    return jsonify({"queue_id": queue_id})
+
+
+def upgrades_dismiss(entry_id):
+    try:
+        upgrades.dismiss(entry_id)
+    except LookupError as exc:
+        return jsonify({"error": str(exc)}), 409
+    return jsonify({"ok": True})
+
+
+def upgrades_clear():
+    return jsonify({"removed": upgrades.forget_finished()})

@@ -131,13 +131,21 @@ def _refresh_report(item, status):
 
 
 def _settle_repairs():
-    """A broken file that was downloaded again gets settled now."""
+    """A broken file that was downloaded again gets settled now, and so does
+    a file swapped for a better version."""
     try:
         from . import completeness
 
         completeness.settle_repairs()
     except Exception:
         logger.exception("Could not settle file repairs")
+    try:
+        from . import upgrades
+
+        if upgrades.pending():
+            upgrades.settle_swaps()
+    except Exception:
+        logger.exception("Could not settle upgrade swaps")
 
 
 def settle_repairs_soon():
@@ -285,6 +293,14 @@ def _process(item):
                 path=episode_path() if status in ("ok", "present") else None,
                 seconds=time.monotonic() - started_mono,
             )
+            if status == "ok":
+                # A film taken in cinema quality is watched for the HD copy
+                try:
+                    from . import upgrades
+
+                    upgrades.note_download(item, url, episode_path(), episode)
+                except Exception:  # pragma: no cover - never breaks a download
+                    logger.debug("Could not note the download for upgrades")
 
         try:
             # The retry pass keeps the bar at the end instead of

@@ -539,7 +539,10 @@ def _handle(candidate, provider_name, dry=False):
     series_url = normalize_url(candidate["series_url"])
     report = {"title": title, "series_url": series_url, "where": _where(candidate)}
 
-    have_languages = detect_languages(candidate["folder"], candidate["lang_folder"])
+    if candidate.get("force_language"):
+        have_languages = {candidate["force_language"]}
+    else:
+        have_languages = detect_languages(candidate["folder"], candidate["lang_folder"])
     if not have_languages and candidate.get("manual"):
         # Pressed by hand on one series: the configured language is a safe
         # guess there (the check counts with it too), unlike a whole AutoSync run
@@ -712,7 +715,13 @@ def _handle(candidate, provider_name, dry=False):
             provider=provider_name,
             custom_path_id=candidate["custom_path_id"],
             # a button press is not AutoSync, the queue tells them apart
-            source="manual" if candidate.get("manual") else "autosync",
+            source=(
+                candidate["source"]
+                if candidate.get("source") == "upgrade"
+                else "manual"
+                if candidate.get("manual")
+                else "autosync"
+            ),
         )
     return {
         **report,
@@ -867,11 +876,12 @@ def queue_in_language(folder_name, where, episodes, language):
     raise LookupError("No such folder in the library")
 
 
-def queue_missing(folder_name, where=None, episodes=None, source=None):
+def queue_missing(folder_name, where=None, episodes=None, source=None, language=None):
     """Queue the missing episodes of one library folder (the library's button).
 
     ``episodes`` limits it to those episode URLs (picked one by one in the
-    check); without it every missing episode is queued.
+    check); without it every missing episode is queued. ``language`` loads them
+    in that language instead of the folder's (a dub replacing subtitled files).
 
     Returns the report row _handle produced. Raises LookupError when the folder
     is unknown or not tied to a series yet.
@@ -895,6 +905,8 @@ def queue_missing(folder_name, where=None, episodes=None, source=None):
         candidate["manual"] = True
         if source:
             candidate["source"] = source
+        if language:
+            candidate["force_language"] = language
         if episodes is not None:
             candidate["only_episodes"] = {normalize_url(url) for url in episodes}
         row = _handle(candidate, _default_provider())

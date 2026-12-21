@@ -1,0 +1,843 @@
+"""Upgrade watch: better versions of what is already on disk.
+
+Two cases are looked after:
+
+* Films taken while still in cinemas. megakino and similar sites label a
+  release "CAM", "TS/LINE" or "HD". A film downloaded below HD is remembered
+  and its page is read again every few hours; once it says HD (or better than
+  before), a push says so and, with the automatic swap on, the film is
+  downloaded again.
+* Episodes held with subtitles only, while the site now has the German dub.
+
+A swap never loses the old file: it is renamed with UPGRADE_SUFFIX (which no
+library scans), the new download is queued, and only the file that download
+wrote replaces it, once ffprobe reads it with video and audio and at least
+~90 % of the old length. Otherwise the old file goes back. A probe that fails
+(storage hiccup, no ffprobe) never decides anything, the swap waits instead.
+
+Films are swapped on their own when ANIWORLD_UPGRADE_AUTO is on, a few per run.
+A dub is only offered: it replaces a German-subtitled file in a folder tied to
+its series by hand, and only on a button press.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import threading
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+
+from ..logger import get_logger
+from ..providers import normalize_url
+from . import db
+
+logger = get_logger(__name__)
+
+
+def _env_float(name, default):
+    try:
+        return float(os.getenv(name, str(default)) or default)
+    except ValueError:
+        return float(default)
+
+
+CHECK_HOURS = _env_float("ANIWORLD_UPGRADE_HOURS", 6)
+UPGRADE_SUFFIX = ".upgrade"
+MIN_SHARE = 0.9  # a new file this much shorter is no improvement
+GIVE_UP = 14 * 24 * 3600  # a swap whose backup stays invisible this long
+AUTO_SWAP_MAX = 3  # automatic swaps started per run
+_BACKFILL_FILE = "homelab_upgrades_backfill.json"
+DUB = "German Dub"
+SUB = "German Sub"
+
+KIND_QUALITY = "quality"
+KIND_DUB = "dub"
+
+# watching: below the wanted version; available: a better one is out;
+# queued: being swapped; done / failed / dismissed: finished
+STATUSES = ("watching", "available", "queued", "done", "failed", "dismissed")
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS homelab_upgrades (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    source_url TEXT NOT NULL,
+    series_url TEXT NOT NULL DEFAULT '',
+    path TEXT NOT NULL,
+    label TEXT NOT NULL DEFAULT '',
+    new_label TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'watching',
+    language TEXT NOT NULL DEFAULT '',
+    provider TEXT NOT NULL DEFAULT '',
+    custom_path_id INTEGER,
+    folder TEXT NOT NULL DEFAULT '',
+    where_ TEXT NOT NULL DEFAULT '',
+    backup TEXT,
+    old_duration REAL,
+    queue_id INTEGER,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    checked_at TEXT,
+    found_at TEXT,
+    swapped_at TEXT,
+    last_error TEXT,
+    UNIQUE (kind, path)
+)
+"""
+
+_lock = threading.Lock()
+_run_lock = threading.Lock()
+_swap_lock = threading.Lock()
+_started = False
+_last_run = None
+
+
+def _now():
+    return datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _ensure(conn):
+    conn.execute(_SCHEMA)
+
+
+# ---------------------------------------------------------------------------
+# Settings
+# ---------------------------------------------------------------------------
+def auto_swap_enabled():
+    """Whether a better version is downloaded right away (default on)."""
+    return os.getenv("ANIWORLD_UPGRADE_AUTO", "1").strip().lower() not in (
+        "0",
+        "false",
+        "no",
+        "off",
+    )
+
+
+def dub_watch_enabled():
+    return os.getenv("ANIWORLD_UPGRADE_DUB", "1").strip().lower() not in (
+        "0",
+        "false",
+        "no",
+        "off",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Quality labels
+# ---------------------------------------------------------------------------
+# Higher is better. HD and anything a release group calls a proper source
+# (WEB, BluRay, DVD, 720p, 1080p) counts as the version to wait for.
+RANK_HD = 3
+_RANKS = (
+    (re.compile(r"\b(hd\s*-?\s*)?cam(rip)?\b|\bhdcam\b", re.IGNORECASE), 0),
+    (re.compile(r"\b(hd)?ts\b|telesync|\bline\b|\btc\b|telecine", re.IGNORECASE), 1),
+    (re.compile(r"screener|\bscr\b|dvdscr|\bvhs\b", re.IGNORECASE), 2),
+    (
+        re.compile(
+            r"\bhd\b|\buhd\b|\b4k\b|web|blu-?ray|\bbd\b|\bdvd\b|\b(720|1080|2160)p?\b|hdrip",
+            re.IGNORECASE,
+        ),
+        RANK_HD,
+    ),
+)
+
+
+def quality_rank(label):
+    """0 cam, 1 telesync, 2 screener, 3 HD or better; None when unknown.
+
+    The lowest matching rank wins: "HD-CAM" is a camera copy, "TS/LINE" a
+    telesync with a line-in sound track.
+    """
+    text = (label or "").strip()
+    if not text:
+        return None
+    ranks = [rank for pattern, rank in _RANKS if pattern.search(text)]
+    return min(ranks) if ranks else None
+
+
+def _quality_label(url):
+    """The quality label a film page shows now, or None."""
+    from ..providers import resolve_provider
+
+    provider = resolve_provider(normalize_url(url))
+    episode = provider.episode_cls(url=normalize_url(url))
+    return getattr(episode, "quality_label", None)
+
+
+# ---------------------------------------------------------------------------
+# Storage
+# ---------------------------------------------------------------------------
+def _row(row):
+    return {key.rstrip("_"): row[key] for key in row.keys()}  # noqa: SIM118 - sqlite3.Row iterates values
+
+
+def entries(include_finished=True):
+    with db.session() as conn:
+        _ensure(conn)
+        sql = "SELECT * FROM homelab_upgrades"
+        if not include_finished:
+            sql += " WHERE status IN ('watching', 'available', 'queued')"
+        rows = conn.execute(sql + " ORDER BY id DESC").fetchall()
+    return [_row(r) for r in rows]
+
+
+def get(entry_id):
+    with db.session() as conn:
+        _ensure(conn)
+        row = conn.execute(
+            "SELECT * FROM homelab_upgrades WHERE id = ?", (entry_id,)
+        ).fetchone()
+    return _row(row) if row else None
+
+
+def _update(entry_id, **values):
+    if not values:
+        return
+    values = {("where_" if k == "where" else k): v for k, v in values.items()}
+    columns = ", ".join(f"{key} = ?" for key in values)
+    with db.session() as conn:
+        _ensure(conn)
+        conn.execute(
+            f"UPDATE homelab_upgrades SET {columns} WHERE id = ?",  # nosec B608 - fixed column names
+            (*values.values(), entry_id),
+        )
+
+
+def _upsert(kind, path, **values):
+    """Insert or refresh the entry for one file; returns its id.
+
+    A finished entry (done, dismissed, failed) for the same file is left
+    alone: a failed swap is only tried again by hand.
+    """
+    path = str(path)
+    with db.session() as conn:
+        _ensure(conn)
+        row = conn.execute(
+            "SELECT id, status FROM homelab_upgrades WHERE kind = ? AND path = ?",
+            (kind, path),
+        ).fetchone()
+        if row and row["status"] in ("done", "dismissed", "queued", "failed"):
+            return row["id"]
+        values = {("where_" if k == "where" else k): v for k, v in values.items()}
+        if row:
+            sets = ", ".join(f"{key} = ?" for key in values)
+            conn.execute(
+                f"UPDATE homelab_upgrades SET {sets}, status = 'watching',"  # nosec B608
+                " last_error = NULL WHERE id = ?",
+                (*values.values(), row["id"]),
+            )
+            return row["id"]
+        columns = ", ".join(["kind", "path", *values])
+        marks = ", ".join("?" for _ in range(len(values) + 2))
+        cur = conn.execute(
+            f"INSERT INTO homelab_upgrades ({columns}) VALUES ({marks})",  # nosec B608
+            (kind, path, *values.values()),
+        )
+        return cur.lastrowid
+
+
+def dismiss(entry_id):
+    """Stop watching one entry. A running swap is not touched."""
+    entry = get(entry_id)
+    if not entry:
+        raise LookupError("No such entry")
+    if entry["status"] == "queued":
+        raise LookupError("This file is being swapped right now")
+    _update(entry_id, status="dismissed")
+
+
+def forget_finished():
+    with db.session() as conn:
+        _ensure(conn)
+        cur = conn.execute(
+            "DELETE FROM homelab_upgrades WHERE status IN ('done', 'failed', 'dismissed')"
+        )
+        return cur.rowcount
+
+
+# ---------------------------------------------------------------------------
+# Films: remember downloads below HD
+# ---------------------------------------------------------------------------
+def note_download(item, episode_url, path, episode=None):
+    """Called by the worker after a successful download. Never raises.
+
+    Only films from a site with a quality label are tracked, and only below HD.
+    """
+    try:
+        if not path or not episode_url:
+            return None
+        label = None
+        if episode is not None:
+            try:
+                if getattr(episode, "is_series", False):
+                    return None  # an episode, its neighbours share the folder
+                label = getattr(episode, "quality_label", None)
+            except Exception:
+                label = None
+        rank = quality_rank(label)
+        if rank is None or rank >= RANK_HD:
+            return None
+        entry_id = _upsert(
+            KIND_QUALITY,
+            path,
+            title=str(item.get("title") or ""),
+            source_url=normalize_url(episode_url),
+            series_url=str(item.get("series_url") or ""),
+            label=str(label),
+            language=str(item.get("language") or ""),
+            provider=str(item.get("provider") or ""),
+            custom_path_id=item.get("custom_path_id"),
+        )
+        logger.info("upgrades: %s is %s, watching for a better copy", path, label)
+        return entry_id
+    except Exception:  # pragma: no cover - must never break a download
+        logger.warning("upgrades: could not note %s", path, exc_info=True)
+        return None
+
+
+def _backfill_path():
+    from ..config import ANIWORLD_CONFIG_DIR
+
+    return Path(ANIWORLD_CONFIG_DIR) / _BACKFILL_FILE
+
+
+def _backfill_seen():
+    import json
+
+    try:
+        return set(json.loads(_backfill_path().read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
+def _backfill_remember(seen):
+    import json
+
+    try:
+        _backfill_path().write_text(json.dumps(sorted(seen)), encoding="utf-8")
+    except OSError:  # pragma: no cover - best effort
+        logger.debug("upgrades: could not save the backfill list")
+
+
+def backfill_films():
+    """Track films downloaded before this watch existed. Returns the count.
+
+    Each film page is read once, ever: the pages already asked are written down,
+    so a restart does not ask the site for every film in the history again.
+    """
+    from . import history
+    from .completeness import _pace
+
+    added = 0
+    seen = _backfill_seen()
+    try:
+        history._ensure()
+        with db.session() as conn:
+            _ensure(conn)
+            known = {
+                r[0]
+                for r in conn.execute(
+                    "SELECT path FROM homelab_upgrades WHERE kind = ?", (KIND_QUALITY,)
+                )
+            }
+            rows = conn.execute(
+                "SELECT h.title, h.series_url, h.episode_url, h.language, h.hoster,"
+                " h.path, q.custom_path_id FROM homelab_download_history h"
+                " LEFT JOIN download_queue q ON q.id = h.queue_id"
+                " WHERE h.status = 'ok' AND h.path IS NOT NULL"
+                " AND h.episode_url = h.series_url"
+            ).fetchall()
+    except Exception:
+        logger.warning("upgrades: backfill could not read the history", exc_info=True)
+        return 0
+    for row in rows:
+        path = row["path"]
+        if path in known or row["episode_url"] in seen or not Path(path).is_file():
+            continue
+        known.add(path)
+        _pace()
+        try:
+            label = _quality_label(row["episode_url"])
+        except Exception as exc:
+            logger.info("upgrades: no label for %s: %s", row["episode_url"], exc)
+            continue
+        seen.add(row["episode_url"])
+        _backfill_remember(seen)
+        rank = quality_rank(label)
+        if rank is None or rank >= RANK_HD:
+            continue
+        _upsert(
+            KIND_QUALITY,
+            path,
+            title=row["title"] or "",
+            source_url=normalize_url(row["episode_url"]),
+            series_url=row["series_url"] or "",
+            label=str(label),
+            language=row["language"] or "",
+            provider=row["hoster"] or "",
+            custom_path_id=row["custom_path_id"],
+        )
+        added += 1
+    return added
+
+
+# ---------------------------------------------------------------------------
+# Episodes: subtitled files whose dub is out
+# ---------------------------------------------------------------------------
+def scan_dubs():
+    """Find subtitled episodes of matched library folders whose dub is out.
+
+    Only copies held as German Sub are looked at, file by file, and only in
+    folders tied to their series by hand: a loose search match must never pull
+    another series' episode over a file. A file whose languages cannot be read,
+    or that is English, is never touched. With language separation the dub
+    would land in another folder, so nothing is offered then.
+    Returns the number of episodes that became available.
+    """
+    from . import autosync, completeness, paths, watchlist
+    from .media import EPISODE_RE, episode_files_in_folder, episode_keys
+
+    if paths.lang_separation_enabled():
+        return 0
+    report = completeness._load_report() or {}
+    found = 0
+    for row in report.get("results") or []:
+        series_url = row.get("series_url")
+        if not series_url or not watchlist.supported(series_url):
+            continue
+        if set(row.get("languages") or ()) != {SUB}:
+            continue  # unknown, mixed, English or a dub already
+        if not db.get_folder_match(row.get("folder")):
+            continue
+        folder = _folder_path(row.get("folder"), row.get("where") or "")
+        if folder is None:
+            continue
+        subbed = {}
+        for key, files in episode_files_in_folder(folder).items():
+            if key[0] == 0:
+                continue
+            for file in files:
+                if len(episode_keys(file.name)) != 1:
+                    continue
+                if autosync._cached_languages(file) == {SUB}:
+                    subbed[key] = file
+        if not subbed:
+            continue
+        try:
+            from .completeness import _pace
+
+            _pace()
+            _title, _poster, out = watchlist.available_episodes(series_url, DUB)
+        except Exception as exc:
+            logger.info("upgrades: could not read %s: %s", series_url, exc)
+            continue
+        out = {normalize_url(u) for u in out}
+        base = str(series_url).rstrip("/")
+        for (season, number), file in subbed.items():
+            url = normalize_url(f"{base}/staffel-{season}/episode-{number}")
+            if url not in out:
+                continue
+            marker = EPISODE_RE.search(file.name)
+            if not marker:
+                continue
+            entry_id = _upsert(
+                KIND_DUB,
+                file,
+                title=row.get("matched_title") or row.get("folder") or "",
+                source_url=url,
+                series_url=normalize_url(series_url),
+                label=", ".join(sorted(autosync._cached_languages(file))),
+                new_label=DUB,
+                language=DUB,
+                folder=row.get("folder") or "",
+                where=row.get("where") or "",
+            )
+            entry = get(entry_id)
+            if entry and entry["status"] == "watching":
+                _update(entry_id, status="available", found_at=_now())
+                found += 1
+    return found
+
+
+def _folder_path(folder_name, where):
+    from . import paths
+    from .completeness import _title_folders
+
+    for folder, label, _path_id in _title_folders(paths.download_roots()):
+        if folder.name == folder_name and (label or "") == (where or ""):
+            return folder
+    return None
+
+
+# ---------------------------------------------------------------------------
+# The periodic check
+# ---------------------------------------------------------------------------
+def _push(text):
+    try:
+        from .captcha_push import _send
+
+        _send(text)
+    except Exception:
+        logger.warning("upgrades: push failed", exc_info=True)
+
+
+def _base_url():
+    return os.getenv("ANIWORLD_PUBLIC_URL", "http://localhost:8080").rstrip("/")
+
+
+def check_films():
+    """Read the page of every watched film again. Returns the newly better ones."""
+    from .completeness import _pace
+
+    better = []
+    for entry in entries(include_finished=False):
+        if entry["kind"] != KIND_QUALITY or entry["status"] != "watching":
+            continue
+        path = Path(entry["path"])
+        if not path.is_file():
+            # Only a folder that is there but lacks the film means it is gone;
+            # a missing folder may be a storage branch that is away right now
+            if path.parent.is_dir():
+                _update(entry["id"], status="dismissed", last_error="The file is gone")
+            continue
+        _pace()
+        try:
+            label = _quality_label(entry["source_url"])
+        except Exception as exc:
+            _update(entry["id"], checked_at=_now(), last_error=str(exc)[:300])
+            continue
+        rank, old = quality_rank(label), quality_rank(entry["label"])
+        updates = {"checked_at": _now(), "last_error": None}
+        if rank is not None and old is not None and rank > old and rank >= RANK_HD:
+            updates.update(status="available", new_label=str(label), found_at=_now())
+            better.append({**entry, "new_label": str(label)})
+        _update(entry["id"], **updates)
+    return better
+
+
+def run_check():
+    """Films, then dubs; pushes what is new and swaps when that is on."""
+    global _last_run
+    if not _run_lock.acquire(blocking=False):
+        return None
+    try:
+        better = check_films()
+        for entry in better:
+            _push(
+                f"🎬 {entry['title']} gibt es jetzt in {entry['new_label']} "
+                f"(bisher {entry['label']}).\n{_base_url()}/watchlist"
+            )
+        dubs = 0
+        if dub_watch_enabled():
+            try:
+                dubs = scan_dubs()
+            except Exception:
+                logger.exception("upgrades: dub scan failed")
+        if dubs:
+            _push(
+                f"🎙️ {dubs} Folge(n) aus deiner Bibliothek gibt es jetzt auf Deutsch."
+                f"\n{_base_url()}/watchlist"
+            )
+        swapped = 0
+        if auto_swap_enabled():
+            # Films only (a dub waits for the button), a few per run
+            for entry in entries(include_finished=False):
+                if swapped >= AUTO_SWAP_MAX:
+                    break
+                if entry["status"] != "available" or entry["kind"] != KIND_QUALITY:
+                    continue
+                try:
+                    start_swap(entry["id"])
+                    swapped += 1
+                except LookupError as exc:
+                    _update(entry["id"], last_error=str(exc)[:300])
+        _last_run = _now()
+        return {"better_films": len(better), "dubs": dubs, "swapped": swapped}
+    finally:
+        _run_lock.release()
+
+
+def last_run():
+    return _last_run
+
+
+def is_running():
+    return _run_lock.locked()
+
+
+def start_check():
+    if _run_lock.locked():
+        return False
+    threading.Thread(
+        target=run_check, name="aniworld-upgrades-now", daemon=True
+    ).start()
+    return True
+
+
+def _loop():
+    time.sleep(300)  # after the worker, the watch list and AutoSync settled
+    try:
+        backfill_films()
+    except Exception:
+        logger.exception("upgrades: backfill failed")
+    while True:
+        try:
+            run_check()
+        except Exception:
+            logger.exception("upgrades: run failed")
+        time.sleep(max(0.5, CHECK_HOURS) * 3600)
+
+
+def ensure_started():
+    global _started
+    with _lock:
+        if _started:
+            return
+        _started = True
+    threading.Thread(target=_loop, name="aniworld-upgrades", daemon=True).start()
+
+
+# ---------------------------------------------------------------------------
+# Swapping a file
+# ---------------------------------------------------------------------------
+# The same rules as a broken file's repair (completeness.py): only a probe that
+# ran decides, the new file must read with video and audio and be about as long
+# as the old one, and only the file the swap's own download wrote counts.
+
+
+def _probe(path):
+    from .completeness import _probe_fresh
+
+    return _probe_fresh(path)
+
+
+def start_swap(entry_id):
+    """Move the old file aside and queue the better version. Raises LookupError."""
+    from . import filehealth
+    from .completeness import _reads_ok, _unjudged
+
+    with _swap_lock:
+        entry = get(entry_id)
+        if not entry:
+            raise LookupError("No such entry")
+        if entry["status"] == "queued":
+            raise LookupError("This file is being swapped already")
+        if entry["status"] not in ("available", "failed"):
+            raise LookupError("There is no better version yet")
+        target = Path(entry["path"])
+        if not target.is_file():
+            raise LookupError("The file is gone")
+        backup = target.with_name(target.name + UPGRADE_SUFFIX)
+        if backup.exists():
+            raise LookupError("An older swap of this file is still open")
+        if not filehealth.available():
+            raise LookupError("ffprobe is not available, the file cannot be judged")
+        probe = _probe(target)
+        if _unjudged(probe):
+            raise LookupError("The file cannot be read right now; try again later")
+        old_duration = float(probe.get("duration") or 0) if _reads_ok(probe) else 0.0
+        if old_duration <= 0:
+            raise LookupError("The length of the old file is unknown")
+        _update(
+            entry_id,
+            status="queued",
+            backup=str(backup),
+            old_duration=old_duration,
+            swapped_at=_now(),
+            queue_id=None,
+            last_error=None,
+        )
+        try:
+            os.rename(target, backup)
+            queue_id = _queue(entry)
+        except BaseException as exc:
+            if backup.exists() and not target.exists():
+                os.rename(backup, target)
+            _update(
+                entry_id, status=entry["status"], backup=None, last_error=str(exc)[:300]
+            )
+            if isinstance(exc, LookupError):
+                raise
+            raise LookupError(str(exc)) from exc
+        _update(entry_id, queue_id=queue_id)
+        from . import worker
+
+        worker.ensure_started()
+        logger.info("upgrades: swapping %s (queue %s)", target, queue_id)
+        return queue_id
+
+
+def _queue(entry):
+    if entry["kind"] == KIND_QUALITY:
+        from .autosync import _default_provider
+
+        return db.add_to_queue(
+            title=entry["title"],
+            series_url=entry["series_url"] or entry["source_url"],
+            episodes=[entry["source_url"]],
+            language=entry["language"] or DUB,
+            provider=entry["provider"] or _default_provider(),
+            custom_path_id=entry["custom_path_id"],
+            source="upgrade",
+        )
+    from . import autosync
+
+    row = autosync.queue_missing(
+        entry["folder"],
+        entry["where"] or None,
+        [entry["source_url"]],
+        source="upgrade",
+        language=DUB,
+    )
+    if row.get("status") != "queued":
+        raise LookupError(row.get("reason") or "The dub could not be queued")
+    return row.get("queue_id")
+
+
+def _written_files(entry):
+    """Files the swap's download wrote, from the download history."""
+    from . import history
+
+    if not entry.get("queue_id"):
+        return []
+    try:
+        history._ensure()
+        with db.session() as conn:
+            rows = conn.execute(
+                "SELECT path FROM homelab_download_history WHERE queue_id = ?"
+                " AND status = 'ok' AND path IS NOT NULL ORDER BY id DESC",
+                (entry["queue_id"],),
+            ).fetchall()
+    except Exception:
+        logger.warning("upgrades: could not read the history", exc_info=True)
+        return None
+    backup = str(entry.get("backup") or "")
+    found = []
+    for row in rows:
+        path = Path(row["path"])
+        if str(path) != backup and path.is_file() and path not in found:
+            found.append(path)
+    return found
+
+
+def _still_running(entry):
+    from . import worker
+
+    queue_id = entry.get("queue_id")
+    if queue_id and worker.current_item_id == queue_id:
+        return True
+    if queue_id:
+        item = db.get_queue_item(queue_id)
+        if item and item.get("status") in ("queued", "running"):
+            return True
+    return db.episode_url_active(entry.get("source_url") or "")
+
+
+def settle_swaps():
+    """Finish swaps whose download is over. Returns (replaced, restored)."""
+    replaced = restored = 0
+    with _swap_lock:
+        for entry in entries(include_finished=False):
+            if entry["status"] != "queued" or not entry.get("backup"):
+                continue
+            try:
+                outcome = _settle(entry)
+            except Exception:
+                logger.exception("upgrades: could not settle %s", entry["path"])
+                continue
+            if outcome is True:
+                replaced += 1
+            elif outcome is False:
+                restored += 1
+    return replaced, restored
+
+
+def _settle(entry):
+    """True: replaced. False: old file is back. None: undecided, ask again later."""
+    from . import autosync, filehealth
+    from .completeness import _reads_ok, _unjudged
+
+    backup = Path(entry["backup"])
+    original = Path(entry["path"])
+    if _still_running(entry):
+        return None
+    if not backup.exists():
+        if original.exists():
+            _update(
+                entry["id"], status="failed", backup=None, last_error="Put back by hand"
+            )
+            return False
+        # Gone from sight but not back: maybe a storage branch is missing
+        try:
+            since = datetime.strptime(entry["swapped_at"], "%Y-%m-%d %H:%M:%S")
+            if time.time() - since.replace(tzinfo=UTC).timestamp() < GIVE_UP:
+                return None
+        except (TypeError, ValueError):
+            pass
+        _update(
+            entry["id"], status="failed", backup=None, last_error="Old file missing"
+        )
+        return False
+    if not filehealth.available():
+        return None
+    written = _written_files(entry)
+    if written is None:
+        return None
+    old_probe = _probe(backup)
+    if _unjudged(old_probe):
+        return None  # a failed probe must never make the old file look empty
+    old_length = max(
+        float(old_probe.get("duration") or 0), float(entry.get("old_duration") or 0)
+    )
+    if old_length <= 0:
+        return None
+    for path in written:
+        probe = _probe(path)
+        if _unjudged(probe):
+            return None
+        if (
+            not _reads_ok(probe)
+            or float(probe.get("duration") or 0) < old_length * MIN_SHARE
+        ):
+            continue
+        if entry["kind"] == KIND_DUB and DUB not in autosync.languages_from_probe(path):
+            continue
+        updates = {"status": "done", "backup": None, "path": str(path)}
+        if entry["kind"] == KIND_QUALITY:
+            updates["label"] = entry.get("new_label") or entry["label"]
+        if str(path) != str(original):
+            # landed under another name: the old name is free again, but the
+            # entry must not collide with another one for the new path
+            with db.session() as conn:
+                conn.execute(
+                    "DELETE FROM homelab_upgrades WHERE kind = ? AND path = ? AND id != ?",
+                    (entry["kind"], str(path), entry["id"]),
+                )
+        _update(entry["id"], **updates)  # written down before the old file goes
+        backup.unlink()
+        logger.info("upgrades: %s replaced by %s", backup, path)
+        _push(
+            f"✅ {entry['title']}: bessere Version ist da, die alte Datei ist gelöscht."
+        )
+        return True
+    # Nothing as good arrived: the old file goes back (over a worse new one
+    # written under the same name, in one step)
+    os.replace(backup, original)
+    _update(
+        entry["id"],
+        status="failed",
+        backup=None,
+        last_error="The new download was not better; the old file is back",
+    )
+    return False
+
+
+def pending():
+    with db.session() as conn:
+        _ensure(conn)
+        row = conn.execute(
+            "SELECT COUNT(*) FROM homelab_upgrades WHERE status = 'queued'"
+        ).fetchone()
+    return bool(row and row[0])
