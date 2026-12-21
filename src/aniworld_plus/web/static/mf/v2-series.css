@@ -1251,3 +1251,23 @@
   margin-left: 8px;
   white-space: nowrap;
 }
+
+/* #20: folder of the title on disk */
+.sv-path { margin: -6px 0 12px; font-size: 0.8rem; color: var(--text-muted); overflow-wrap: anywhere; }
+.sv-path i { margin-right: 4px; }
+
+/* #21: numbering differs from the site */
+.sv-orphans { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; padding: 10px 12px;
+  border-radius: 8px; background: var(--warning-bg); color: var(--text-primary); font-size: 0.85rem; }
+.sv-orphans > i { color: var(--warning); margin-top: 2px; }
+.sv-tile.is-orphan { background: var(--warning-bg); border: 1.5px solid var(--warning); }
+.sv-tile.is-orphan i, .sv-tile.is-orphan .sv-tile-label { color: var(--warning); }
+.sv-swatch.is-orphan { background: var(--warning-bg); border: 1.5px solid var(--warning); }
+.sv-chip.is-orphan { color: var(--warning); background: var(--warning-bg); border-color: transparent; }
+.sv-ep.is-orphan .sv-ep-num { border-color: var(--warning); color: var(--warning); }
+
+/* #19: the episode lies in another library */
+.sv-tile.is-elsewhere { background: transparent; border: 1.5px dotted var(--accent); opacity: 0.8; }
+.sv-tile.is-elsewhere i, .sv-tile.is-elsewhere .sv-tile-label { color: var(--accent); }
+.sv-swatch.is-elsewhere { background: transparent; border: 1.5px dotted var(--accent); }
+.sv-chip.is-elsewhere { color: var(--accent); border-color: var(--accent); background: transparent; }

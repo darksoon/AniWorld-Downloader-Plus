@@ -618,6 +618,17 @@ def _handle(candidate, provider_name, dry=False):
             if url not in feed_episodes or language in feed_episodes[url]
         ]
 
+    # An episode another library holds is not loaded here a second time (#19)
+    if missing and not candidate.get("manual"):
+        from .completeness import elsewhere_urls
+
+        try:
+            elsewhere = elsewhere_urls(candidate["folder"].name, _where(candidate))
+        except Exception:  # best-effort, the report may not exist yet
+            elsewhere = set()
+        if elsewhere:
+            missing = [url for url in missing if url not in elsewhere]
+
     # A parked or queued episode of this copy is never queued twice
     busy = db.active_episode_urls(series_url, language, candidate["custom_path_id"])
     if busy:
@@ -631,6 +642,30 @@ def _handle(candidate, provider_name, dry=False):
 
         paused = history.failure_pauses(missing)
         missing = [url for url in missing if url not in paused]
+
+    # Files under numbers the site does not have: the library is sorted
+    # differently, so what looks missing may well be on disk already. Loading
+    # it would only make duplicates; a click by hand still loads.
+    if missing and not candidate.get("manual"):
+        from .completeness import series_orphans
+
+        try:
+            orphans = series_orphans(series, have)
+        except Exception as exc:  # a probe must not stop the run
+            logger.debug("autosync: orphan check failed for %s: %s", series_url, exc)
+            orphans = []
+        if orphans:
+            first = ", ".join(f"S{s:02d}E{e:02d}" for s, e in orphans[:3])
+            return {
+                **report,
+                "status": "skipped",
+                "language": language,
+                "reason": (
+                    f"{len(orphans)} file(s) in this folder use episode numbers the "
+                    f"site does not list ({first}). The numbering differs, so "
+                    "nothing is loaded automatically. Check the series page."
+                ),
+            }
 
     if ambiguous:
         report["reason"] = (

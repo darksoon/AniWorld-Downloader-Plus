@@ -141,6 +141,8 @@
     queued: { icon: "fa-clock-rotate-left", label: () => t("series.state_queued", "In queue") },
     downloading: { icon: "fa-arrow-down", label: () => t("series.state_downloading", "Downloading") },
     extra: { icon: "fa-circle", regular: true, label: () => t("series.state_extra", "Not loaded") },
+    orphan: { icon: "fa-shuffle", label: () => t("series.state_orphan", "Not on the site") },
+    elsewhere: { icon: "fa-layer-group", label: () => t("series.state_elsewhere", "In another library") },
     waiting: { icon: "fa-clock", regular: true, label: () => t("series.state_waiting", "Dub pending") },
     unreleased: { icon: "fa-hourglass-half", label: () => t("series.state_unreleased", "Not aired") },
     broken: { icon: "fa-circle-exclamation", label: () => t("series.state_broken", "Broken") },
@@ -148,7 +150,7 @@
     ignored: { icon: "fa-eye-slash", label: () => t("series.state_ignored", "Ignored") },
     unknown: { icon: "fa-question", label: () => t("series.state_unknown", "Unknown") }
   };
-  const LEGEND_ORDER = ["present", "downloading", "queued", "missing", "extra", "waiting", "unreleased", "broken", "duplicate", "ignored", "unknown"];
+  const LEGEND_ORDER = ["present", "elsewhere", "orphan", "downloading", "queued", "missing", "extra", "waiting", "unreleased", "broken", "duplicate", "ignored", "unknown"];
 
   const GAP_FILL_MAX = 2000; // highest episode number gaps are filled up to
 
@@ -162,6 +164,13 @@
     const where = parseUrl(url);
     if (!where) return false;
     return (data.present || []).some((pair) => String(pair[0]) === where.season && Number(pair[1]) === where.episode);
+  }
+
+  /* #20: the file names behind an episode, shown on hover */
+  function filesOf(season, number) {
+    const files = (view.data && view.data.files) || {};
+    const key = `${season === "films" ? 0 : season}:${number}`;
+    return (files[key] || []).join("\n");
   }
 
   function buildSeasons(data) {
@@ -179,10 +188,14 @@
     const queued = (url, fallback) => queueState(data, url) || fallback;
     (row.missing_episodes || []).forEach((url) => put(parseUrl(url), queued(url, "missing"), { url }));
     (row.extras || []).forEach((url) => put(parseUrl(url), queued(url, "extra"), { url }));
+    // #19: on disk in another library of the same series
+    Object.entries(row.elsewhere || {}).forEach(([url, where]) => put(parseUrl(url), "elsewhere", { url, where }));
     (data.unreleased_episodes || []).forEach((url) => put(parseUrl(url), "unreleased", { url }));
     (data.waiting_episodes || []).forEach((url) => put(parseUrl(url), queued(url, "waiting"), { url }));
     (row.ignored_episodes || []).forEach((url) => put(parseUrl(url), "ignored", { url }));
     (data.present || []).forEach((pair) => put({ season: String(pair[0]), episode: Number(pair[1]) }, "present"));
+    // #21: files under numbers the site does not list (library sorted differently)
+    (row.orphans || []).forEach((pair) => put({ season: String(pair[0]), episode: Number(pair[1]) }, "orphan"));
     (row.problems || []).forEach((problem) => {
       const state = problem.kind === "broken" ? "broken" : "duplicate";
       parseLabel(problem.episode).forEach((where) => put(where, state, { problem }));
@@ -446,10 +459,41 @@
           </div>
           <p class="sv-sub">${sub.join('<span class="sv-dot" aria-hidden="true">·</span>')}</p>
           ${matchedLine}
+          ${data.folder_path ? `<p class="sv-path" title="${escape(t("series.folder_hint", "Folder of this title on disk"))}"><i class="fa-regular fa-folder-open" aria-hidden="true"></i> <span class="sv-folder">${escape(data.folder_path)}</span></p>` : ""}
           ${completeness}
+          ${renderOrphans(row)}
         </div>
         <div class="sv-actions">${actions.join("")}</div>
       </header>`;
+  }
+
+  /* #21: numbers on disk the site does not have */
+  function renderOrphans(row) {
+    const orphans = row.orphans || [];
+    if (!orphans.length) return "";
+    const codes = orphans
+      .slice(0, 6)
+      .map((pair) => `S${String(pair[0]).padStart(2, "0")}E${String(pair[1]).padStart(2, "0")}`)
+      .join(", ");
+    const more = orphans.length > 6 ? " …" : "";
+    const off =
+      row.autosync !== false
+        ? ` <button type="button" class="sv-linkbtn" data-action="cloud">${escape(
+            t("series.orphans_autosync_off", "Turn Auto-Sync off for this title")
+          )}</button>`
+        : "";
+    return `<div class="sv-orphans" role="note">
+        <i class="fa-solid fa-shuffle" aria-hidden="true"></i>
+        <div>${escape(
+          fill(
+            t(
+              "series.orphans",
+              "{n} file(s) use episode numbers the site does not list ({codes}). Your library seems to be sorted differently, so episodes shown as missing may be on disk already. Auto-Sync loads nothing for this title until the numbering matches."
+            ),
+            { n: orphans.length, codes: codes + more }
+          )
+        )}${off}</div>
+      </div>`;
   }
 
   /* ===== The "..." menu of the header ===== */
@@ -597,7 +641,7 @@
     }
     const counts = (key) => {
       const episodes = [...seasons.get(key).values()];
-      const have = episodes.filter((e) => ["present", "broken", "duplicate"].includes(e.state)).length;
+      const have = episodes.filter((e) => ["present", "orphan", "broken", "duplicate"].includes(e.state)).length;
       return { have, total: episodes.length };
     };
     const tabs = keys
@@ -615,11 +659,13 @@
         const info = STATES[entry.state];
         const code = view.season === "films" ? `F${String(number).padStart(2, "0")}` : `E${String(number).padStart(2, "0")}`;
         let hint = info.label();
+        if (entry.state === "elsewhere" && entry.where) hint += `: ${entry.where}`;
         if (entry.problem && entry.problem.kind === "broken") {
           hint += ` – ${(REASONS[entry.problem.reason] || (() => entry.problem.reason))()}`;
         }
         const name = titleOf(view.season, number);
-        const full = name ? `${code} · ${name}: ${hint}` : `${code}: ${hint}`;
+        const files = filesOf(view.season, number);
+        const full = (name ? `${code} · ${name}: ${hint}` : `${code}: ${hint}`) + (files ? `\n${files}` : "");
         return `<li class="sv-tile is-${entry.state}" title="${escape(full)}">
             <span class="sv-tile-code">${escape(code)}</span>
             <i class="${info.regular ? "fa-regular" : "fa-solid"} ${info.icon}" aria-hidden="true"></i>
@@ -895,7 +941,7 @@
     const blocks = keys
       .map((key) => {
         const entries = [...seasons.get(key).entries()].sort((a, b) => a[0] - b[0]);
-        const have = entries.filter(([, e]) => ["present", "broken", "duplicate"].includes(e.state)).length;
+        const have = entries.filter(([, e]) => ["present", "orphan", "broken", "duplicate"].includes(e.state)).length;
         const items = entries
           .map(([number, entry]) => {
             const name = titleOf(key, number);
@@ -903,7 +949,8 @@
               key === "films"
                 ? t("library.film_n", "Film {n}").replace("{n}", number)
                 : fill(t("series.episode_n", "Episode {n}"), { n: number });
-            return `<li class="sv-ep is-${entry.state}">
+            const files = filesOf(key, number);
+            return `<li class="sv-ep is-${entry.state}"${files ? ` title="${escape(files)}"` : ""}>
                 <span class="sv-ep-num" aria-hidden="true">${escape(String(number).padStart(2, "0"))}</span>
                 <span class="sv-ep-main">
                   <span class="sv-ep-label">${escape(label)}</span>

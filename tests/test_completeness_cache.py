@@ -167,8 +167,8 @@ def test_coverage_is_cached_per_signature(monkeypatch):
     )
 
     url = "https://aniworld.to/anime/stream/x"
-    t1, m1 = completeness._coverage(url, have={(1, 1)})
-    t2, m2 = completeness._coverage(url, have={(1, 1)})
+    t1, m1, _ = completeness._coverage(url, have={(1, 1)})
+    t2, m2, _ = completeness._coverage(url, have={(1, 1)})
 
     assert t1 == t2 == 3 and m1 == m2
     assert fetches == [url]  # second call served from cache
@@ -210,10 +210,12 @@ def test_coverage_cache_ttl_and_signature():
     assert db.completeness_cached_coverage("u", "sig", 999) == (
         5,
         ["m1", "m2"],
+        None,
     )  # fresh
     assert db.completeness_cached_coverage("u", "sig", None) == (
         5,
         ["m1", "m2"],
+        None,
     )  # no TTL
     assert db.completeness_cached_coverage("u", "sig", -1) is None  # treated as stale
     assert (
@@ -226,8 +228,8 @@ def test_store_coverage_keeps_fresh_sibling_signatures():
     # signatures are fresh and must survive (no eviction war).
     db.completeness_store_coverage("u2", "sigA", 1, [])
     db.completeness_store_coverage("u2", "sigB", 2, [])
-    assert db.completeness_cached_coverage("u2", "sigA", 999) == (1, [])
-    assert db.completeness_cached_coverage("u2", "sigB", 999) == (2, [])
+    assert db.completeness_cached_coverage("u2", "sigA", 999) == (1, [], None)
+    assert db.completeness_cached_coverage("u2", "sigB", 999) == (2, [], None)
 
 
 def test_store_coverage_prunes_stale_superseded_signature():
@@ -241,7 +243,7 @@ def test_store_coverage_prunes_stale_superseded_signature():
     assert (
         db.completeness_cached_coverage("u3", "old", 999999) is None
     )  # stale -> pruned
-    assert db.completeness_cached_coverage("u3", "new", 999) == (2, [])
+    assert db.completeness_cached_coverage("u3", "new", 999) == (2, [], None)
 
 
 def test_clear_cache_drops_everything(monkeypatch):
@@ -268,7 +270,7 @@ def test_an_empty_scrape_is_not_cached(monkeypatch):
         completeness, "downloaded_episode_owners", lambda eps, have, strict: {}
     )
     url = "https://aniworld.to/anime/stream/empty"
-    assert completeness._coverage(url, have=set()) == (0, {})
+    assert completeness._coverage(url, have=set()) == (0, {}, [])
     completeness._coverage(url, have=set())
     assert len(fetches) == 2  # nothing cached, so it scraped again
 

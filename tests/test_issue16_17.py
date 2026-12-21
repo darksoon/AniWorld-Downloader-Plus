@@ -26,7 +26,7 @@ def test_episode_without_a_language_badge_counts_as_not_out_yet(monkeypatch):
     monkeypatch.setattr(
         completeness, "downloaded_episode_owners", lambda e, h, strict=False: {}
     )
-    _total, missing = completeness._coverage(
+    _total, missing, _ = completeness._coverage(
         "https://s.to/serie/x", set(), refresh=True
     )
     assert missing[episodes[0].url] == ["German Dub"]
@@ -156,7 +156,7 @@ def test_season_with_only_announced_episodes_is_not_missing(monkeypatch):
             i: ep.url for i, ep in enumerate(e) if "staffel-1" in ep.url
         },
     )
-    _total, missing = completeness._coverage(
+    _total, missing, _ = completeness._coverage(
         "https://s.to/serie/b", set(), refresh=True
     )
     assert missing == {s2[0].url: []}

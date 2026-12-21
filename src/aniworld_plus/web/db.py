@@ -265,6 +265,8 @@ _MIGRATIONS = {
         "sso_issuer": "TEXT",
     },
     "custom_paths": {"default_sites": "TEXT NOT NULL DEFAULT ''"},
+    # episodes on disk under numbers the site does not list (NULL: not known yet)
+    "completeness_coverage_cache": {"orphans": "TEXT"},
     "download_queue": {
         "position": "INTEGER NOT NULL DEFAULT 0",
         "custom_path_id": "INTEGER",
@@ -1375,7 +1377,7 @@ def completeness_cached_coverage(series_url, have_sig, max_age_seconds):
     with session() as conn:
         row = _row(
             conn,
-            "SELECT online_total, missing, "
+            "SELECT online_total, missing, orphans, "
             "CAST(strftime('%s','now') - strftime('%s', fetched_at) AS INTEGER) AS age "
             "FROM completeness_coverage_cache WHERE series_url = ? AND have_sig = ?",
             (series_url, have_sig),
@@ -1385,26 +1387,31 @@ def completeness_cached_coverage(series_url, have_sig, max_age_seconds):
     if max_age_seconds is not None and row["age"] > max_age_seconds:
         return None
     try:
-        return row["online_total"], json.loads(row["missing"])
+        orphans = json.loads(row["orphans"]) if row.get("orphans") else None
+        return row["online_total"], json.loads(row["missing"]), orphans
     except (TypeError, ValueError):
         return None
 
 
-def completeness_store_coverage(series_url, have_sig, online_total, missing):
+def completeness_store_coverage(
+    series_url, have_sig, online_total, missing, orphans=None
+):
     with session() as conn:
         conn.execute(
             "INSERT INTO completeness_coverage_cache "
-            "(series_url, have_sig, online_total, missing, fetched_at) "
-            "VALUES (?, ?, ?, ?, datetime('now')) "
+            "(series_url, have_sig, online_total, missing, orphans, fetched_at) "
+            "VALUES (?, ?, ?, ?, ?, datetime('now')) "
             "ON CONFLICT(series_url, have_sig) DO UPDATE SET "
             "online_total = excluded.online_total, "
             "missing = excluded.missing, "
+            "orphans = excluded.orphans, "
             "fetched_at = excluded.fetched_at",
             (
                 series_url,
                 have_sig,
                 int(online_total),
                 json.dumps(missing if isinstance(missing, dict) else list(missing)),
+                json.dumps(list(orphans)) if orphans is not None else None,
             ),
         )
         # Drop only superseded signatures that have gone stale, so a series'

@@ -331,3 +331,7 @@
   background: var(--surface-2, rgba(255,255,255,0.05)); color: inherit; border: 1px solid var(--border, rgba(255,255,255,0.12)); }
 .v2lib-scope { height: 38px; }
 #libraryCheckBtn.is-cancel { border-color: rgba(255, 107, 107, 0.5); color: #ff8a8a; }
+
+/* #19: library of a card in the "All libraries" view */
+.v2lib-card .lib-card-where { width: 100%; font-size: 0.75rem; color: var(--text-muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

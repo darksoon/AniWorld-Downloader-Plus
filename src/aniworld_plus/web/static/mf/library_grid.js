@@ -56,19 +56,33 @@
     return params.toString();
   }
 
+  /* #19: one more chip shows the titles of every library at once */
+  const ALL_KEY = "*";
+  function showsAll() {
+    return state.location === ALL_KEY && locations.length > 1;
+  }
+
   function current() {
+    if (showsAll()) return null;
     return locations.find((loc) => locKey(loc) === state.location) || locations[0];
   }
 
-  function reportRow(folder) {
-    const loc = current();
+  function locByKey(key) {
+    return locations.find((loc) => locKey(loc) === key) || current();
+  }
+
+  function locLabel(loc) {
+    return loc.lang_folder ? `${loc.label} / ${loc.lang_folder}` : loc.label;
+  }
+
+  function reportRow(folder, loc = current()) {
     // the report names a language folder location "Label / folder"
     return loc ? report.get(`${loc.where || loc.label}|${folder}`) : null;
   }
 
   // Zustand eines Titels für Filter und Markierung
   /* Filters can be combined: a title shows only if it has every picked tag. */
-  const FILTER_KEYS = ["incomplete", "problem", "waiting", "extras", "unmatched", "complete", "sync_on", "sync_off"];
+  const FILTER_KEYS = ["incomplete", "problem", "waiting", "extras", "renumbered", "unmatched", "complete", "sync_on", "sync_off"];
   function loadFilters() {
     try {
       const saved = JSON.parse(localStorage.getItem("aw-lib-filters") || "null");
@@ -88,6 +102,7 @@
     const tags = new Set();
     if (!row) return tags;
     if ((row.problems || []).length) tags.add("problem");
+    if ((row.orphans || []).length) tags.add("renumbered");
     if (row.status === "complete" || row.status === "incomplete") {
       tags.add(row.status);
       if (row.waiting) tags.add("waiting");
@@ -144,7 +159,7 @@
   async function loadLocations() {
     const data = await apiFetch("/api/library/locations");
     locations = (data.locations || []).filter((loc) => loc.exists !== false);
-    if (!locations.some((loc) => locKey(loc) === state.location)) {
+    if (state.location !== ALL_KEY && !locations.some((loc) => locKey(loc) === state.location)) {
       // Am sinnvollsten startet man in der größten Serien-Bibliothek
       const anime = locations.find((loc) => /anime/i.test(loc.label));
       state.location = locKey(anime || locations[0] || {});
@@ -193,7 +208,32 @@
     } catch (e) {}
   }
 
+  async function loadAllTitles(useCache) {
+    const picked = state.location;
+    const lists = await Promise.all(
+      locations.map(async (loc) => {
+        let list = useCache ? cachedTitles(loc) : null;
+        if (!list) {
+          try {
+            const data = await apiFetch(`/api/library/titles?${locQuery(loc)}`);
+            list = data.titles || [];
+            storeTitles(loc, list);
+          } catch (e) {
+            list = cachedTitles(loc) || [];
+          }
+        }
+        return list.map((entry) => ({ ...entry, _loc: loc }));
+      })
+    );
+    if (state.location !== picked) return; // another library was picked meanwhile
+    titles = lists.flat();
+  }
+
   async function loadTitles(useCache = true) {
+    if (showsAll()) {
+      if (window.MFSkeleton) window.MFSkeleton.show(grid, "cards", 12);
+      return loadAllTitles(useCache);
+    }
     const loc = current();
     if (!loc) {
       titles = [];
@@ -201,7 +241,7 @@
     }
     const cached = useCache ? cachedTitles(loc) : null;
     if (cached) {
-      titles = cached;
+      titles = cached.map((entry) => ({ ...entry, _loc: loc }));
       renderGrid();
     } else if (window.MFSkeleton) {
       window.MFSkeleton.show(grid, "cards", 12);
@@ -210,7 +250,7 @@
       const data = await apiFetch(`/api/library/titles?${locQuery(loc)}`);
       storeTitles(loc, data.titles || []);
       if (current() !== loc) return; // another library was picked meanwhile
-      titles = data.titles || [];
+      titles = (data.titles || []).map((entry) => ({ ...entry, _loc: loc }));
     } catch (e) {
       if (cached) return; // keep showing what we had
       titles = [];
@@ -221,12 +261,18 @@
 
   /* ===== Zeichnen ===== */
   function renderLocations() {
-    locationChips.innerHTML = locations
-      .map(
-        (loc) =>
-          `<button type="button" class="chip${locKey(loc) === state.location ? " is-active" : ""}" data-loc="${esc(locKey(loc))}">${esc(loc.lang_folder ? `${loc.label} / ${loc.lang_folder}` : loc.label)}</button>`
-      )
-      .join("");
+    const all =
+      locations.length > 1
+        ? `<button type="button" class="chip${showsAll() ? " is-active" : ""}" data-loc="${ALL_KEY}">${esc(t("library.all_libraries", "All libraries"))}</button>`
+        : "";
+    locationChips.innerHTML =
+      all +
+      locations
+        .map(
+          (loc) =>
+            `<button type="button" class="chip${locKey(loc) === state.location ? " is-active" : ""}" data-loc="${esc(locKey(loc))}">${esc(locLabel(loc))}</button>`
+        )
+        .join("");
   }
 
   function renderFilters() {
@@ -240,7 +286,7 @@
       // The list shows every library, so count the whole report
       report.forEach(add);
     } else {
-      titles.forEach((entry) => add(reportRow(entry.folder)));
+      titles.forEach((entry) => add(reportRow(entry.folder, entry._loc)));
     }
     // A picked filter nothing fits any more is dropped
     const kept = state.filters.filter((key) => counts[key]);
@@ -262,7 +308,7 @@
   function visibleTitles() {
     const q = state.q.toLowerCase();
     const rows = titles
-      .map((entry) => ({ entry, row: reportRow(entry.folder) }))
+      .map((entry) => ({ entry, row: reportRow(entry.folder, entry._loc) }))
       .filter(({ entry, row }) => {
         if (q && !entry.folder.toLowerCase().includes(q)) return false;
         return matchesFilters(row);
@@ -305,6 +351,13 @@
       if (row.waiting) {
         return { kind: "waiting", icon: "fa-hourglass-half", text: t("library.v2.dub_pending", "Dub pending") };
       }
+      if (row.elsewhere && Object.keys(row.elsewhere).length) {
+        return {
+          kind: "complete",
+          icon: "fa-layer-group",
+          text: t("library.v2.complete_elsewhere", "Complete with another library"),
+        };
+      }
       return { kind: "complete", icon: "fa-check", text: t("library.grid.complete", "Complete") };
     }
     if (row.status === "no-match") {
@@ -328,11 +381,11 @@
       ? t("library.cloud_on", "Auto: new episodes download by themselves. Click for manual.")
       : t("library.cloud_off", "Manual: nothing downloads by itself. Click for auto.");
     return `<span class="lib-card-sync ${on ? "is-on" : "is-off"}" role="switch" tabindex="0" aria-checked="${on}"
-      data-sync="${esc(row.folder)}" title="${esc(label)}" aria-label="${esc(label)}">${on ? SYNC_ON : SYNC_OFF}</span>`;
+      data-sync="${esc(row.folder)}" data-where="${esc(row.where || "")}" title="${esc(label)}" aria-label="${esc(label)}">${on ? SYNC_ON : SYNC_OFF}</span>`;
   }
 
   async function toggleSync(node) {
-    const row = reportRow(node.dataset.sync);
+    const row = report.get(`${node.dataset.where || ""}|${node.dataset.sync}`);
     if (!row || !row.series_url || node.dataset.busy) return;
     const enabled = row.autosync === false;
     node.dataset.busy = "1";
@@ -361,7 +414,7 @@
   }
 
   function card({ entry, row }) {
-    const loc = current();
+    const loc = entry._loc || current();
     const flag = flagOf(row);
     const chip = chipOf(row);
     const poster = `/api/library/poster?${locQuery(loc)}${locQuery(loc) ? "&" : ""}folder=${encodeURIComponent(entry.folder)}`;
@@ -375,13 +428,14 @@
         </div>
         <div class="v2lib-card-body">
           <div class="lib-card-title">${esc(entry.folder)}</div>
+          ${showsAll() ? `<div class="lib-card-where">${esc(locLabel(loc))}</div>` : ""}
           ${chip ? `<span class="v2lib-chip v2lib-chip-${chip.kind}"><i class="fa-solid ${chip.icon}" aria-hidden="true"></i>${esc(chip.text)}</span>` : ""}
         </div>`;
     // Checked titles open their own series page; the rest keep the overlay
     if (row && row.folder) {
       return `<a class="lib-card v2lib-card lib-flag-${flag}" href="${esc(seriesHref(row))}" data-folder="${esc(entry.folder)}" title="${esc(detail)}">${inner}</a>`;
     }
-    return `<button type="button" class="lib-card v2lib-card lib-flag-${flag}" data-folder="${esc(entry.folder)}" title="${esc(detail)}">${inner}</button>`;
+    return `<button type="button" class="lib-card v2lib-card lib-flag-${flag}" data-folder="${esc(entry.folder)}" data-lockey="${esc(locKey(loc))}" title="${esc(detail)}">${inner}</button>`;
   }
 
   function renderGrid() {
@@ -431,9 +485,8 @@
     if (!overlayEl.classList.contains("open") && returnFocus) releaseFocus();
   }).observe(overlayEl, { attributes: true, attributeFilter: ["class"] });
 
-  async function openDetail(folder) {
-    const loc = current();
-    const row = reportRow(folder);
+  async function openDetail(folder, loc = current()) {
+    const row = reportRow(folder, loc);
     const flag = flagOf(row);
     const poster = `/api/library/poster?${locQuery(loc)}${locQuery(loc) ? "&" : ""}folder=${encodeURIComponent(folder)}`;
     const canJump = row && flag !== "complete";
@@ -610,7 +663,7 @@
     }
     const cardNode = event.target.closest(".lib-card");
     if (!cardNode || cardNode.tagName === "A") return; // links go to /series
-    openDetail(cardNode.dataset.folder);
+    openDetail(cardNode.dataset.folder, locByKey(cardNode.dataset.lockey));
   });
 
   grid.addEventListener("keydown", (event) => {

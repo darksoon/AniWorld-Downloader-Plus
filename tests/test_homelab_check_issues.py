@@ -36,7 +36,7 @@ def _setup(monkeypatch, tmp_path, names_by_path):
 def test_partial_check_keeps_other_libraries(monkeypatch, tmp_path):
     _setup(monkeypatch, tmp_path, {1: ["A", "B"], 2: ["C"]})
     monkeypatch.setattr(
-        completeness, "_coverage", lambda url, have, refresh=False: (1, [])
+        completeness, "_coverage", lambda url, have, refresh=False: (1, [], [])
     )
     first = completeness.run_check()
     assert {r["folder"] for r in first["results"]} == {"A", "B", "C"}
@@ -46,7 +46,7 @@ def test_partial_check_keeps_other_libraries(monkeypatch, tmp_path):
         completeness,
         "_coverage",
         lambda url, have, refresh=False: (
-            (3, ["x", "y"]) if url.endswith("/c") else (1, [])
+            (3, ["x", "y"], []) if url.endswith("/c") else (1, [], [])
         ),
     )
     report = completeness.run_check(path_ids=[2])
@@ -60,7 +60,7 @@ def test_partial_check_keeps_other_libraries(monkeypatch, tmp_path):
 def test_cancel_keeps_what_was_checked(monkeypatch, tmp_path):
     _setup(monkeypatch, tmp_path, {1: ["A", "B", "C"]})
     monkeypatch.setattr(
-        completeness, "_coverage", lambda url, have, refresh=False: (1, [])
+        completeness, "_coverage", lambda url, have, refresh=False: (1, [], [])
     )
     completeness.run_check()
 
@@ -69,7 +69,7 @@ def test_cancel_keeps_what_was_checked(monkeypatch, tmp_path):
     def coverage(url, have, refresh=False):
         calls.append(url)
         completeness._cancel.set()  # cancel right after the first title
-        return 2, ["z"]
+        return 2, ["z"], []
 
     monkeypatch.setattr(completeness, "_coverage", coverage)
     report = completeness.run_check()

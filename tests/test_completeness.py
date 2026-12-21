@@ -198,7 +198,7 @@ def test_coverage_counts_missing_episodes(monkeypatch):
         lambda episodes, have, strict=False: {0: "s1e1", 1: "s1e2"},
     )
 
-    total, missing = completeness._coverage(
+    total, missing, _ = completeness._coverage(
         "https://aniworld.to/anime/stream/x", have=set()
     )
     assert total == 3
@@ -223,7 +223,7 @@ def test_coverage_keeps_the_languages_each_missing_episode_is_out_in(monkeypatch
         "downloaded_episode_owners",
         lambda episodes, have, strict=False: {},
     )
-    _total, missing = completeness._coverage(
+    _total, missing, _ = completeness._coverage(
         "https://aniworld.to/anime/stream/y", set()
     )
     assert missing == {

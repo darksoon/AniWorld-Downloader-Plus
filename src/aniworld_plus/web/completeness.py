@@ -379,7 +379,7 @@ def _coverage(series_url, have, refresh=False):
             cached = None
         # Entries from before languages were stored are a plain list: rescrape
         if cached is not None and isinstance(cached[1], dict):
-            return cached
+            return cached[0], cached[1], cached[2] or []
 
     _pace()
     series = resolve_provider(series_url).series_cls(url=series_url)
@@ -387,18 +387,21 @@ def _coverage(series_url, have, refresh=False):
     missing = {}
     titles = {}
     seasons = []
+    numbered = []
+    owned = set()
     for season in series.seasons:
         episodes = season.episodes
         seasons.append((episodes, _episode_languages(season, episodes)))
+        numbered.append((getattr(season, "season_number", None), episodes))
     # s.to lists an announced episode without any language badge. When the
     # series shows badges at all, an episode without one is not out yet, even
     # in a season that has nothing but announced episodes so far.
     has_badges = any(languages for _episodes, languages in seasons)
     for episodes, languages in seasons:
         _collect_titles(titles, episodes)
-        downloaded_urls = set(
-            downloaded_episode_owners(episodes, have, strict=False).values()
-        )
+        owners = downloaded_episode_owners(episodes, have, strict=False)
+        owned.update(key[0] if isinstance(key, tuple) else key for key in owners)
+        downloaded_urls = set(owners.values())
         for episode in episodes:
             total += 1
             if episode.url not in downloaded_urls:
@@ -407,14 +410,64 @@ def _coverage(series_url, have, refresh=False):
                 else:
                     known = None  # the provider does not say
                 missing[episode.url] = list(known) if known is not None else None
+    orphans = orphan_episodes(numbered, have, owned)
     if total:  # an empty scrape is more likely a hiccup than a series with nothing
         try:
-            db.completeness_store_coverage(series_url, have_sig, total, missing)
+            db.completeness_store_coverage(
+                series_url, have_sig, total, missing, orphans
+            )
         except Exception:  # pragma: no cover - cache write is best-effort
             logger.debug("completeness: could not cache coverage for %s", series_url)
         # The season pages are loaded anyway, keep their episode titles
         _store_titles(series_url, titles)
-    return total, missing
+    return total, missing, orphans
+
+
+def series_orphans(series, have):
+    """orphan_episodes for a loaded series, with its source tags read."""
+    season_lists, owned = [], set()
+    for season in series.seasons:
+        episodes = season.episodes
+        season_lists.append((getattr(season, "season_number", None), episodes))
+        owners = downloaded_episode_owners(episodes, have, strict=False)
+        owned.update(key[0] if isinstance(key, tuple) else key for key in owners)
+    return orphan_episodes(season_lists, have, owned)
+
+
+def orphan_episodes(seasons, have, owned=frozenset()):
+    """Episodes on disk whose number the site does not list at all.
+
+    A library sorted differently from the site (one season of 24 where the site
+    has two of 12, or seasons split up after TVDB) leaves files under numbers
+    the site does not have. They are listed so the user can see the numbering
+    differs, and so AutoSync does not load the "missing" ones a second time.
+    Season 0 (specials) and files an online episode owns (``owned``: by
+    source tag or either numbering) are left out.
+    """
+    online = set()
+    for season, episodes in seasons:
+        if season is None:
+            return []  # the listing does not say which season: no verdict
+        for episode in episodes:
+            # The index from the URL: episode_number can load the episode page
+            # on aniworld.to. Files under another numbering the site knows are
+            # in ``owned`` already (downloaded_episode_owners matches both).
+            number = getattr(episode, "season_episode_number", None)
+            online.add(
+                (season, number if number is not None else episode.episode_number)
+            )
+    if not online:
+        return []
+    found = []
+    for key in have:
+        season, number = key
+        if season == 0 or (season, number) in online:
+            continue
+        files = have[key] if hasattr(have, "get") else ()
+        if files and all(f in owned for f in files):
+            continue
+        found.append([season, number])
+    return sorted(found)
 
 
 # ---------------------------------------------------------------------------
@@ -731,8 +784,13 @@ def _check_folder(folder, where, refresh=False, sites=None, cached_files=False):
     row = {"folder": folder.name, "where": where, "have": 0}
     try:
         have = episode_files_in_folder(folder)
-    except Exception as exc:  # pragma: no cover - disk read guard
-        return {**row, "status": "error", "reason": str(exc)[:200]}
+    except Exception:  # pragma: no cover - disk read guard
+        logger.exception("completeness: could not read %s", folder)
+        return {
+            **row,
+            "status": "error",
+            "reason": "Could not read this folder (see log).",
+        }
     row["have"] = len(have)
     if not have:
         return None  # no episode files: not a title folder (or nothing to compare)
@@ -763,9 +821,16 @@ def _check_folder(folder, where, refresh=False, sites=None, cached_files=False):
     row["notify"] = notify_prefs.is_on(series_url)
 
     try:
-        total, by_url = _coverage(series_url, have, refresh=refresh)
+        coverage = _coverage(series_url, have, refresh=refresh)
+        total, by_url = coverage[0], coverage[1]
+        orphans = list(coverage[2] or []) if len(coverage) > 2 else []
     except Exception as exc:
-        return {**row, "status": "error", "reason": str(exc)[:200]}
+        logger.warning("completeness: loading %s failed: %s", series_url, exc)
+        return {
+            **row,
+            "status": "error",
+            "reason": "Loading the series from the site failed (see log).",
+        }
 
     languages = _folder_languages(folder) if by_url else set()
     loadable, waiting, unreleased = split_by_language(by_url, languages)
@@ -788,8 +853,13 @@ def _check_folder(folder, where, refresh=False, sites=None, cached_files=False):
         "missing_episodes": missing,
         "waiting": len(waiting),
         "unreleased": len(unreleased),
+        # the URLs too: another library can only stand in for an episode
+        # when it is known what that copy lacks (#19)
+        "waiting_episodes": waiting,
+        "unreleased_episodes": unreleased,
         "extras": extras,
         "ignored_episodes": ignored_missing + ignored_extras,
+        "orphans": orphans,
         "status": "complete" if not missing else "incomplete",
     }
 
@@ -1305,8 +1375,96 @@ def refresh_series(series_url):
     return len(hits)
 
 
+_EPISODE_KEY = re.compile(r"/staffel-(\d+)/episode-(\d+)")
+
+
+def _episode_sort_key(url):
+    match = _EPISODE_KEY.search(url or "")
+    return (int(match.group(1)), int(match.group(2)), url) if match else (10**6, 0, url)
+
+
+def _restore_elsewhere(row):
+    moved = row.pop("elsewhere", None)
+    if not moved:
+        return
+    row["missing_episodes"] = sorted(
+        set(row.get("missing_episodes") or []) | set(moved), key=_episode_sort_key
+    )
+    row["missing"] = len(row["missing_episodes"])
+    if row.get("status") in ("complete", "incomplete"):
+        row["status"] = "incomplete" if row["missing"] else "complete"
+
+
+def _lacks(row):
+    """URLs this copy does not have, None when that is not fully known."""
+    if row.get("status") not in ("complete", "incomplete") or row.get("unavailable"):
+        return None
+    if (row.get("waiting") and "waiting_episodes" not in row) or (
+        row.get("unreleased") and "unreleased_episodes" not in row
+    ):
+        return None  # a row from before the URLs were kept
+    lacks = set(row.get("missing_episodes") or [])
+    for key in (
+        "extras",
+        "waiting_episodes",
+        "unreleased_episodes",
+        "ignored_episodes",
+    ):
+        lacks.update(row.get(key) or [])
+    return lacks
+
+
+def link_libraries(rows):
+    """#19: an episode another library has is not missing here.
+
+    Some keep one season of a show in one library and the next in another.
+    Episodes on disk in a copy of the same series (same site page, a shared
+    language) move from ``missing_episodes`` to ``elsewhere`` ({url: library}),
+    so the title is not shown as incomplete and AutoSync does not load it a
+    second time. Safe to run again on the same rows.
+    """
+    for row in rows:
+        _restore_elsewhere(row)
+    by_series = {}
+    for row in rows:
+        if row.get("series_url") and row.get("status") in ("complete", "incomplete"):
+            by_series.setdefault(row["series_url"], []).append(row)
+    for group in by_series.values():
+        if len(group) < 2:
+            continue
+        lacks = [(other, _lacks(other)) for other in group]
+        for row in group:
+            if not row.get("missing_episodes"):
+                continue
+            mine = set(row.get("languages") or [])
+            elsewhere = {}
+            for url in row["missing_episodes"]:
+                for other, other_lacks in lacks:
+                    if other is row or other_lacks is None or url in other_lacks:
+                        continue
+                    theirs = set(other.get("languages") or [])
+                    if mine and theirs and not mine & theirs:
+                        continue  # a copy in another language does not count
+                    elsewhere[url] = other.get("where") or ""
+                    break
+            if elsewhere:
+                row["elsewhere"] = elsewhere
+                row["missing_episodes"] = [
+                    url for url in row["missing_episodes"] if url not in elsewhere
+                ]
+                row["missing"] = len(row["missing_episodes"])
+                row["status"] = "incomplete" if row["missing"] else "complete"
+
+
+def elsewhere_urls(folder_name, where):
+    """Episode URLs of one copy that another library holds (see link_libraries)."""
+    row = _report_row(folder_name, where) or {}
+    return set((row.get("elsewhere") or {}).keys())
+
+
 def _recount(report):
     rows = report.get("results") or []
+    link_libraries(rows)
     report["complete"] = sum(1 for r in rows if r.get("status") == "complete")
     report["incomplete"] = sum(1 for r in rows if r.get("status") == "incomplete")
     report["unmatched"] = sum(

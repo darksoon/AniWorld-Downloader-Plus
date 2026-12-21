@@ -280,8 +280,8 @@ def library_check_one():
         return jsonify({"error": "folder is required"}), 400
     try:
         row = completeness.check_one(folder, where)
-    except RuntimeError as exc:
-        return jsonify({"error": str(exc)}), 409
+    except RuntimeError:
+        return jsonify({"error": "A completeness check is already running"}), 409
     except Exception:  # network or parser trouble
         logger.exception("Checking one title failed")
         return jsonify({"error": "Could not check this title (see log)"}), 502
@@ -311,6 +311,7 @@ def library_series():
     from ..media import episode_files_in_folder
 
     present, waiting, unreleased, poster, folder_path = [], [], [], None, None
+    files = {}
     episode_languages, queue_states = {}, {}
     for path, label, path_id in completeness._title_folders(paths.download_roots()):
         if path.name != folder or (label or "") != where:
@@ -320,6 +321,11 @@ def library_series():
         except OSError:
             have = {}
         present = sorted([season, episode] for season, episode in have)
+        # file names per episode, shown on hover (#20)
+        for (season, episode), found in have.items():
+            names = [f.name for f in found if hasattr(f, "name")]
+            if names:
+                files[f"{season}:{episode}"] = sorted(names)
         folder_path = str(path)
         params = {"folder": folder}
         if path_id is not None:
@@ -358,6 +364,7 @@ def library_series():
             "queue_states": queue_states,
             "poster": poster,
             "folder_path": folder_path,
+            "files": files,
             "repairs": [
                 r
                 for r in completeness.pending_repairs()
