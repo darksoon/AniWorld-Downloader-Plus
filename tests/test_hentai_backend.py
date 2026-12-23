@@ -710,7 +710,11 @@ def test_manual_hls_remuxes_highest_variant_with_requested_audio(monkeypatch, tm
                 return response(
                     f"#EXTM3U\n#EXTINF:2,\n{name[:-5]}.jpg\n#EXT-X-ENDLIST\n"
                 )
-            return SimpleNamespace(content=name.encode(), raise_for_status=lambda: None)
+            return SimpleNamespace(
+                status_code=200,
+                content=name.encode(),
+                raise_for_status=lambda: None,
+            )
 
     def remux(node, *, label):
         args = iter(ffmpeg.get_args(node))

@@ -18,7 +18,7 @@ import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 import niquests
 
@@ -36,6 +36,11 @@ DEFAULT_CONCURRENCY = 8
 MAX_CONCURRENCY = 32
 SEGMENT_RETRIES = 3
 SEGMENT_TIMEOUT = 30
+# "Too many requests" is no fault of the segment: slow down and wait, for at
+# most this long per segment.
+THROTTLE_PATIENCE = 300
+THROTTLE_MAX_DELAY = 60
+THROTTLE_CODES = (429, 503)
 BYTE_RANGE_TAG = "#EXT-X-BYTERANGE"
 
 # Audio rendition LANGUAGE values seen in the wild, keyed by ffmpeg lang code
@@ -141,21 +146,114 @@ def _fetch_text(url, headers):
     return resp.text
 
 
+class _Throttle:
+    """Holds back all segment workers of one host once it asks for less.
+
+    A refusal pauses every worker and halves the number of requests allowed at
+    the same time; a run of good answers raises it again step by step.
+    """
+
+    def __init__(self):
+        self._cond = threading.Condition()
+        self._limit = MAX_CONCURRENCY
+        self._active = 0
+        self._not_before = 0.0
+        self._refusals = 0
+        self._good = 0
+
+    def acquire(self, check_cancelled):
+        while True:
+            check_cancelled()
+            with self._cond:
+                pause = self._not_before - time.monotonic()
+                if pause <= 0 and self._active < self._limit:
+                    self._active += 1
+                    return
+                self._cond.wait(min(pause, 1) if pause > 0 else 1)
+
+    def release(self):
+        with self._cond:
+            self._active -= 1
+            self._cond.notify_all()
+
+    def answered(self):
+        with self._cond:
+            self._refusals = 0
+            self._good += 1
+            if self._good >= 25 and self._limit < MAX_CONCURRENCY:
+                self._good = 0
+                self._limit += 1
+
+    def refused(self, retry_after):
+        """Note a refusal; called while the request still counts as active."""
+        with self._cond:
+            now = time.monotonic()
+            if now < self._not_before:
+                return  # sent before the pause began, already accounted for
+            self._refusals += 1
+            self._good = 0
+            self._limit = max(1, min(self._limit, self._active) // 2)
+            delay = retry_after or 5 * 2 ** min(self._refusals - 1, 4)
+            delay = min(delay, THROTTLE_MAX_DELAY)
+            self._not_before = now + delay
+            logger.debug(
+                f"[HLS] host asks for fewer requests: {delay:.0f} s pause, "
+                f"then {self._limit} at a time"
+            )
+
+
+_throttles = {}
+_throttles_lock = threading.Lock()
+
+
+def _throttle_for(url):
+    host = urlsplit(url).netloc
+    with _throttles_lock:
+        return _throttles.setdefault(host, _Throttle())
+
+
+def _retry_after(resp):
+    """Seconds from a Retry-After header, 0 when absent or given as a date."""
+    try:
+        return max(0, int(resp.headers.get("Retry-After") or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
 def _fetch_bytes(url, headers):
-    """Fetch a URL, retrying transient failures."""
+    """Fetch a URL, retrying transient failures and waiting out throttling."""
+    throttle = _throttle_for(url)
+    check_cancelled = getattr(_thread_local, "check_cancelled", None) or (lambda: None)
     last_error = None
-    for attempt in range(SEGMENT_RETRIES):
+    attempt = 0
+    give_up = None
+    while attempt < SEGMENT_RETRIES:
+        throttle.acquire(check_cancelled)
+        refused = False
         try:
             resp = _session().get(url, headers=headers, timeout=SEGMENT_TIMEOUT)
+            if resp.status_code in THROTTLE_CODES:
+                refused = True
+                throttle.refused(_retry_after(resp))
             resp.raise_for_status()
             content = resp.content
             if not content:
                 raise ValueError("empty response body")
+            throttle.answered()
             return content
         except Exception as err:
             last_error = err
-            if attempt < SEGMENT_RETRIES - 1:
-                time.sleep(2**attempt)
+        finally:
+            throttle.release()
+        if refused:
+            now = time.monotonic()
+            give_up = give_up or now + THROTTLE_PATIENCE
+            if now >= give_up:
+                break
+            continue
+        attempt += 1
+        if attempt < SEGMENT_RETRIES:
+            time.sleep(2 ** (attempt - 1))
     raise RuntimeError(f"failed to fetch {url}: {last_error}") from last_error
 
 
@@ -447,6 +545,8 @@ def _download_playlist(
             cancelled.set()
             raise common.DownloadCancelled("Download cancelled")
 
+    # A worker waiting out a throttled host still has to notice a cancel.
+    _thread_local.check_cancelled = check_cancelled
     check_cancelled()
     if text is None:
         text = _fetch_text(playlist_url, headers)
@@ -474,6 +574,7 @@ def _download_playlist(
         return data
 
     def _fetch_segment(segment):
+        _thread_local.check_cancelled = check_cancelled
         check_cancelled()
         uri, key, sequence = segment
         data = _fetch_bytes(uri, headers)
@@ -520,7 +621,7 @@ def _download_playlist(
                         )
                         next_index += 1
                 check_cancelled()
-            except common.DownloadCancelled:
+            except BaseException:
                 for future in pending:
                     future.cancel()
                 raise

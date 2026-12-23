@@ -817,6 +817,27 @@ def start_swap(entry_id):
     return queue_id
 
 
+def retry_swap(queue_id):
+    """Swap again when this queue item was a swap that failed.
+
+    Its old file is back in place, so running the bare download again would
+    leave both copies side by side. None when the item is no such swap, else
+    the id of the new queue item. Raises LookupError like start_swap.
+    """
+    with db.session() as conn:
+        _ensure(conn)
+        row = conn.execute(
+            "SELECT id FROM homelab_upgrades WHERE queue_id = ? AND status = 'failed'",
+            (queue_id,),
+        ).fetchone()
+    if not row:
+        return None
+    new_id = start_swap(row[0])
+    if new_id != queue_id:
+        db.remove_from_queue(queue_id)
+    return new_id
+
+
 def _planned_length(entry):
     """Length for a broken library film: what its nfo or the new stream says."""
     from .library_upgrades import detail_of

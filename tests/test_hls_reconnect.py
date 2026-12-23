@@ -300,3 +300,93 @@ def test_parallel_hls_refreshes_a_playlist_that_was_still_growing(
         "https://cdn.example/movie.m3u8", tmp_path / "out"
     )
     assert video.read_bytes() == b"a.tsb.ts"
+
+
+class _Clock:
+    """Stands in for time: every wait passes at once."""
+
+    def __init__(self, monkeypatch):
+        self.now = 1000.0
+        monkeypatch.setattr(hls.time, "monotonic", lambda: self.now)
+        monkeypatch.setattr(hls.time, "sleep", self.advance)
+        monkeypatch.setattr(
+            hls.threading.Condition, "wait", lambda _self, t=None: self.advance(t)
+        )
+        monkeypatch.setattr(hls, "_throttles", {})
+
+    def advance(self, seconds):
+        self.now += seconds
+
+
+def _answer(status, body=b"data", headers=None):
+    def raise_for_status():
+        if status >= 400:
+            raise RuntimeError(f"{status} Client Error")
+
+    return SimpleNamespace(
+        status_code=status,
+        content=body,
+        headers=headers or {},
+        raise_for_status=raise_for_status,
+    )
+
+
+def _answers(monkeypatch, get):
+    monkeypatch.setattr(hls, "_session", lambda: SimpleNamespace(get=get))
+
+
+def test_a_throttled_segment_waits_instead_of_failing(monkeypatch):
+    clock = _Clock(monkeypatch)
+    get = Mock(side_effect=[_answer(429)] * 5 + [_answer(200)])
+    _answers(monkeypatch, get)
+
+    assert hls._fetch_bytes("https://cdn.example/1.ts", {}) == b"data"
+    assert get.call_count == 6
+    assert clock.now - 1000 >= 5 + 10 + 20 + 40 + 60
+
+
+def test_retry_after_sets_the_pause_and_the_host_gets_fewer_requests(monkeypatch):
+    clock = _Clock(monkeypatch)
+    _answers(
+        monkeypatch,
+        Mock(side_effect=[_answer(429, headers={"Retry-After": "7"}), _answer(200)]),
+    )
+
+    hls._fetch_bytes("https://cdn.example/1.ts", {})
+
+    assert 7 <= clock.now - 1000 < 9
+    assert hls._throttle_for("https://cdn.example/2.ts")._limit == 1
+    assert hls._throttle_for("https://other.example/2.ts")._limit > 1
+
+
+def test_a_host_that_never_relents_ends_the_download(monkeypatch):
+    clock = _Clock(monkeypatch)
+    _answers(monkeypatch, lambda *_a, **_k: _answer(429))
+
+    with pytest.raises(RuntimeError, match="429"):
+        hls._fetch_bytes("https://cdn.example/1.ts", {})
+    assert clock.now - 1000 <= hls.THROTTLE_PATIENCE + hls.THROTTLE_MAX_DELAY + 1
+
+
+def test_other_errors_still_fail_after_three_attempts(monkeypatch):
+    _Clock(monkeypatch)
+    get = Mock(return_value=_answer(404))
+    _answers(monkeypatch, get)
+
+    with pytest.raises(RuntimeError, match="404"):
+        hls._fetch_bytes("https://cdn.example/1.ts", {})
+    assert get.call_count == hls.SEGMENT_RETRIES
+
+
+def test_a_cancel_ends_the_wait_for_a_throttled_host(monkeypatch):
+    _Clock(monkeypatch)
+    _answers(monkeypatch, lambda *_a, **_k: _answer(429))
+    checks = iter([None, None, None])
+
+    def check():
+        if next(checks, "stop") == "stop":
+            raise common.DownloadCancelled("Download cancelled")
+
+    monkeypatch.setattr(hls._thread_local, "check_cancelled", check, raising=False)
+    with pytest.raises(common.DownloadCancelled):
+        hls._fetch_bytes("https://cdn.example/1.ts", {})

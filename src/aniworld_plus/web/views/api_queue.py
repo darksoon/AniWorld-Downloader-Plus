@@ -433,6 +433,17 @@ def _still_running(queue_id):
     return worker.current_item_id == queue_id
 
 
+def _swap_again(queue_id):
+    """Answer for an item that was a failed swap, None for any other item."""
+    from .. import upgrades
+
+    try:
+        new_id = upgrades.retry_swap(queue_id)
+    except LookupError as exc:
+        return jsonify({"error": upgrades.public_error(exc)}), 409
+    return None if new_id is None else jsonify({"ok": True, "queued": 1})
+
+
 @_own_item
 def retry_item(queue_id):
     """Re-queue a failed or cancelled item, e.g. after solving the kinox captcha."""
@@ -450,6 +461,9 @@ def retry_item(queue_id):
         ):
             # otherwise a user could undo an admin's cancellation
             return jsonify({"error": "This was cancelled, send a new request"}), 403
+    swapped = _swap_again(queue_id)
+    if swapped is not None:
+        return swapped
     if not db.requeue_item(queue_id):
         return jsonify({"error": "Item not found or not retryable"}), 400
     worker.ensure_started()
@@ -461,6 +475,9 @@ def resume_failed(queue_id):
     """Download only the episodes that failed in this item again."""
     if _still_running(queue_id):
         return jsonify({"error": "The item is still stopping, try again shortly"}), 409
+    swapped = _swap_again(queue_id)
+    if swapped is not None:
+        return swapped
     count = db.requeue_failed_episodes(queue_id)
     if not count:
         return jsonify({"error": "Nothing failed in this item"}), 400

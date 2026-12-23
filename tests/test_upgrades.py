@@ -378,3 +378,28 @@ def test_an_ignored_film_can_be_taken_back(client, tmp_path):
     entry = upgrades.get(entry_id)
     assert entry["status"] == "watching"
     assert entry["checked_at"] is None, "the next check takes it first"
+
+
+@pytest.mark.parametrize("action", ["retry", "resume"])
+def test_retrying_a_failed_swap_moves_the_old_file_aside_again(
+    client, tmp_path, monkeypatch, action
+):
+    from aniworld_plus.web import worker
+
+    entry_id, old, _backup, queue_id = _swap(tmp_path, monkeypatch)
+    _finish(queue_id)
+    assert upgrades.settle_swaps() == (0, 1)
+    assert old.is_file()
+    monkeypatch.setattr(worker, "ensure_started", lambda *a, **k: None)
+
+    rules = [
+        str(r) for r in client.application.url_map.iter_rules() if "queue_id" in str(r)
+    ]
+    path = next(r for r in rules if action in r).replace("<int:queue_id>", "%d")
+    assert client.post(path % queue_id).status_code == 200
+
+    entry = upgrades.get(entry_id)
+    assert entry["status"] == "queued"
+    assert entry["queue_id"] and not old.exists()
+    items = db.get_queue()
+    assert [i["id"] for i in items] == [entry["queue_id"]]
