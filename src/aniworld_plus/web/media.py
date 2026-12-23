@@ -1,5 +1,6 @@
 """Shared helpers for turning the downloader's models into JSON for the UI."""
 
+import html
 import os
 import re
 from urllib.parse import quote, urlparse
@@ -247,6 +248,50 @@ def episode_keys(name):
 # callers and tests that still import them from here.
 
 
+# Jellyfin, Kodi and Radarr leave these next to the files. They carry the title
+# in the library's language, while the folder often has the original one:
+# "Ruby Red (2013)" is "Rubinrot" on every German site.
+_NFO_NAMES = ("movie.nfo", "tvshow.nfo")
+_NFO_TITLE_RE = re.compile(r"<(title|originaltitle|year)>([^<]*)</\1>", re.IGNORECASE)
+_NFO_READ_LIMIT = 256 * 1024
+# path -> ((mtime_ns, size), names)
+_nfo_cache = {}
+
+
+def nfo_titles(folder):
+    """The titles a folder's movie.nfo or tvshow.nfo gives it, year appended."""
+    for name in _NFO_NAMES:
+        path = os.path.join(folder, name)
+        try:
+            stat = os.stat(path)
+        except OSError:
+            continue
+        stamp = (stat.st_mtime_ns, stat.st_size)
+        cached = _nfo_cache.get(path)
+        if cached and cached[0] == stamp:
+            return cached[1]
+        try:
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                text = handle.read(_NFO_READ_LIMIT)
+        except OSError:
+            continue
+        fields = {}
+        for tag, value in _NFO_TITLE_RE.findall(text):
+            fields.setdefault(tag.lower(), html.unescape(value).strip())
+        year = fields.get("year", "")
+        suffix = f" ({year})" if re.fullmatch(r"\d{4}", year) else ""
+        titles = tuple(
+            dict.fromkeys(
+                fields[tag] + suffix
+                for tag in ("title", "originaltitle")
+                if fields.get(tag)
+            )
+        )
+        _nfo_cache[path] = (stamp, titles)
+        return titles
+    return ()
+
+
 def _title_folders(base, title):
     if not base.is_dir():
         return
@@ -255,7 +300,10 @@ def _title_folders(base, title):
     except OSError:
         return
     for entry in entries:
-        if entry.is_dir() and folder_matches_title(entry.name, title):
+        if entry.is_dir() and (
+            folder_matches_title(entry.name, title)
+            or any(folder_matches_title(name, title) for name in nfo_titles(entry))
+        ):
             yield entry
 
 
@@ -314,7 +362,10 @@ def downloaded_episode_urls(series, episodes):
 
 
 def downloaded_folder_names():
-    """Folder names present in any download root, used for the 'downloaded' badge."""
+    """Names the 'downloaded' badge compares a title with.
+
+    Every folder in a download root, plus the titles from its .nfo file.
+    """
     names = set()
     for base in paths.scan_bases():
         if not base.is_dir():
@@ -323,7 +374,10 @@ def downloaded_folder_names():
             entries = list(base.iterdir())
         except OSError:
             continue
-        names.update(entry.name for entry in entries if entry.is_dir())
+        for entry in entries:
+            if entry.is_dir():
+                names.add(entry.name)
+                names.update(nfo_titles(entry))
     return sorted(names)
 
 

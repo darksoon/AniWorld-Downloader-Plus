@@ -329,3 +329,57 @@ def test_hiding_a_tab_leaves_its_neighbours_alone(client):
         "mangafire_trending",
     ):
         assert f'data-row="{row}"' in body, row
+
+
+# ---------------------------------------------------------------------------
+# Titles from .nfo files
+# ---------------------------------------------------------------------------
+def _movie(root, folder, nfo, name="movie.nfo"):
+    path = root / folder
+    path.mkdir(parents=True)
+    (path / name).write_text(nfo, encoding="utf-8")
+    return path
+
+
+def test_a_folder_is_also_known_by_the_title_in_its_nfo(tmp_path, monkeypatch):
+    _movie(
+        tmp_path,
+        "Ruby Red (2013)",
+        "<movie>\n  <title>Rubinrot</title>\n"
+        "  <originaltitle>Rubinrot</originaltitle>\n  <year>2013</year>\n</movie>",
+    )
+    monkeypatch.setattr(media.paths, "scan_bases", lambda: [tmp_path])
+    names = media.downloaded_folder_names()
+    assert {"Rubinrot (2013)", "Ruby Red (2013)"} <= set(names)
+
+
+def test_nfo_titles_are_unescaped_and_survive_a_missing_year(tmp_path):
+    path = _movie(
+        tmp_path,
+        "Fast Five (2011)",
+        "<movie><title>Fast &amp; Furious Five</title></movie>\nhttps://example.org",
+    )
+    assert media.nfo_titles(path) == ("Fast & Furious Five",)
+
+
+def test_nfo_titles_follow_a_changed_file(tmp_path):
+    path = _movie(tmp_path, "A", "<movie><title>Old</title></movie>")
+    assert media.nfo_titles(path) == ("Old",)
+    (path / "movie.nfo").write_text("<movie><title>Newer</title></movie>")
+    assert media.nfo_titles(path) == ("Newer",)
+    (path / "movie.nfo").unlink()
+    assert media.nfo_titles(path) == ()
+
+
+def test_series_episodes_are_found_through_the_nfo_title(tmp_path, monkeypatch):
+    path = _movie(
+        tmp_path,
+        "Attack on Titan (2013)",
+        "<tvshow><title>Shingeki no Kyojin</title><year>2013</year></tvshow>",
+        "tvshow.nfo",
+    )
+    (path / "S01E001.mkv").write_bytes(b"x")
+    monkeypatch.setattr(media.paths, "scan_bases", lambda: [tmp_path])
+    series = SimpleNamespace(title="Shingeki no Kyojin")
+    assert media.downloaded_episodes(series) == {(1, 1)}
+    assert media.downloaded_episodes(SimpleNamespace(title="Shingeki")) == set()
