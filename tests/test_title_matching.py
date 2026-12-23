@@ -467,3 +467,9 @@ def test_every_provider_decodes_entities_in_its_title_path():
         if read(_with_html(cls, markup, "title", "slug")) != "A'B":
             still_escaped.append(cls.__name__)
     assert not still_escaped, f"titles still HTML escaped: {still_escaped}"
+
+
+def test_a_long_dash_matches_a_hyphen():
+    folder = "Ice Age 2 - Jetzt taut's (2006)"
+    assert folder_matches_title(folder, "Ice Age 2 – Jetzt taut’s")
+    assert not folder_matches_title(folder, "Ice Age 2 – Jetzt")

@@ -201,6 +201,7 @@
     return decodeEntities(value || "")
       .replace(/[\u2018\u2019]/g, "'")
       .replace(/[\u201C\u201D]/g, '"')
+      .replace(/[\u2013\u2014]/g, "-")
       // the downloader strips these from folder names
       .replace(/[<>:"/\\|?*]/g, "")
       .toLowerCase()
@@ -218,8 +219,13 @@
     return false;
   }
 
+  /* A film site names the cut behind the title, "Fast & Furious 7 (Extended)".
+     The badge answers "do I have this film", so the cut does not count. */
+  const CUT_LABEL =
+    /\s*[([](?:extended|uncut|unrated|remastered|director'?s cut|kinofassung)(?: (?:cut|edition|version))?[)\]]\s*$/;
+
   function isDownloaded(title) {
-    const normalized = normalizeTitle(title);
+    const normalized = normalizeTitle(title).replace(CUT_LABEL, "");
     if (!normalized) return false;
     return downloadedFolders.some((folder) => {
       const name = normalizeTitle(folder);

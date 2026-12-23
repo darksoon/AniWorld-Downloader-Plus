@@ -23,6 +23,9 @@ FOLDER_UNSAFE = re.compile(r'[<>:"/\\|?*]')
 # it came from, "Ao-chan Can't Study!" against "Ao-chan Can’t Study!".
 _SMART_QUOTES = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})
 
+# "Ice Age 2 – Jetzt taut's" on a site, "Ice Age 2 - Jetzt taut's" on disk.
+_DASHES = str.maketrans({"–": "-", "—": "-"})
+
 # What the naming template appends is bracketed: "(2019)", "[imdbid-tt0409591]"
 _DECORATION_OPENERS = "([{"
 
@@ -44,7 +47,7 @@ _TRAILING_DECORATION = re.compile(r"\s*[([{].*$")
 
 
 def normalise_title(value):
-    text = str(value).translate(_SMART_QUOTES)
+    text = str(value).translate(_SMART_QUOTES).translate(_DASHES)
     text = FOLDER_UNSAFE.sub("", text)
     # collapse whitespace, dropping a character can leave a double space
     return " ".join(text.lower().split())

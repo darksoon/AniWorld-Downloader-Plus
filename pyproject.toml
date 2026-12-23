@@ -1,6 +1,6 @@
 [project]
 name = "aniworld-plus"
-version = "5.12.34"
+version = "5.12.35"
 description = "Download manager for anime, series and movies with a web UI that keeps your library complete. Based on AniWorld-Downloader."
 readme = "README.md"
 requires-python = ">=3.11"
