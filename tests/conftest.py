@@ -109,6 +109,7 @@ def no_background_threads(monkeypatch):
         autosync,
         completeness,
         diskwatch,
+        history,
         release_calendar,
         worker,
     )
@@ -124,6 +125,8 @@ def no_background_threads(monkeypatch):
     # disks are measured inline, so a test sees what it just set up
     monkeypatch.setattr(diskwatch, "ensure_started", lambda: None)
     monkeypatch.setattr(diskwatch, "inline", True)
+    # a probe still running would reach into the next test
+    monkeypatch.setattr(history, "_schedule_probe", lambda path: None)
 
 
 @pytest.fixture(autouse=True)
