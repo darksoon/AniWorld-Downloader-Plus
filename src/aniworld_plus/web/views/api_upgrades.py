@@ -4,7 +4,7 @@ import logging
 
 from flask import jsonify
 
-from .. import upgrades
+from .. import library_upgrades, upgrades
 
 logger = logging.getLogger("aniworld")
 
@@ -21,15 +21,27 @@ def register(bp):
     bp.add_url_rule("/upgrades/finished", view_func=upgrades_clear, methods=["DELETE"])
 
 
+def _public(entry):
+    """An entry for the page; the stored details shrink to what it shows."""
+    detail = library_upgrades.detail_of(entry)
+    entry = {key: value for key, value in entry.items() if key != "detail"}
+    if detail:
+        entry["old"] = detail.get("old")
+        entry["new"] = detail.get("new")
+        entry["reason"] = detail.get("reason")
+    return entry
+
+
 def upgrades_list():
     return jsonify(
         {
-            "entries": upgrades.entries(),
+            "entries": [_public(entry) for entry in upgrades.entries()],
             "running": upgrades.is_running(),
             "last_run": upgrades.last_run(),
             "hours": upgrades.CHECK_HOURS,
             "auto": upgrades.auto_swap_enabled(),
             "dubs": upgrades.dub_watch_enabled(),
+            "library": library_upgrades.enabled(),
         }
     )
 

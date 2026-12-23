@@ -424,7 +424,9 @@ def test_invalid_browse_data_is_not_an_empty_success(monkeypatch, data):
         fetch_moflix_movies()
 
 
-@pytest.mark.parametrize("domain", ["vidara.to", "vidara.so", "vidaraa.cc"])
+@pytest.mark.parametrize(
+    "domain", ["vidara.to", "vidara.so", "vidaraa.cc", "odysseusa.cc"]
+)
 def test_vidara_uses_its_stream_api(monkeypatch, domain):
     origin = f"https://{domain}"
     embed_url = f"{origin}/e/sample123"

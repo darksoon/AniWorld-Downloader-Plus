@@ -690,6 +690,17 @@ def _click_submit_button(page, frames=None, *, modal=False):
     return False
 
 
+@contextmanager
+def without_captcha():
+    """No window for a person in this thread: a background search skips the page."""
+    before = getattr(_local, "unattended", False)
+    _local.unattended = True
+    try:
+        yield
+    finally:
+        _local.unattended = before
+
+
 def _solve(
     url,
     prepare=None,
@@ -706,6 +717,9 @@ def _solve(
     queue download raises PlayerVerificationTimeout instead, so the worker
     parks the episode rather than failing it with an unrelated error.
     """
+    if getattr(_local, "unattended", False):
+        logger.info("Challenge at %s skipped: nobody is asked to solve it", url)
+        return None
     from ..models.common.common import DownloadCancelled, _force_cancel_requested
 
     timeout = _captcha_timeout(timeout)

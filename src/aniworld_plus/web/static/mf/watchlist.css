@@ -50,3 +50,8 @@
   .up-change, .wl-state, .wl-meta, .up-actions { grid-column: 2; }
   .up-actions { justify-content: flex-start; }
 }
+
+.up-more { margin-top: 10px; }
+.up-more > summary { cursor: pointer; padding: 12px 14px; color: var(--text-secondary, inherit); }
+.up-more > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.up-facts { white-space: normal; }

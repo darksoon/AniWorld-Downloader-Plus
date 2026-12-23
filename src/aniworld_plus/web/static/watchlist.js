@@ -139,12 +139,43 @@
     return String(path || "").split("/").pop();
   }
 
+  function sizeName(facts) {
+    const w = facts.width || 0, h = facts.height || 0;
+    if (w >= 3000 || h >= 1900) return "4K";
+    if (w >= 1800 || h >= 1000) return "1080p";
+    if (w >= 1200 || h >= 700) return "720p";
+    return w || h ? "SD" : "";
+  }
+
+  /* "720p · 0.9 Mbit/s · 5.1 · 104 min": what a swap gains and what it costs */
+  function factsText(facts) {
+    if (!facts || facts.broken) return "";
+    const channels = Math.max(0, ...(facts.audio || []).map((a) => a[1] || 0));
+    const languages = new Set((facts.audio || []).map((a) => a[0]).filter((l) => l !== "und"));
+    return [
+      sizeName(facts),
+      facts.bitrate ? `${(facts.bitrate / 1e6).toLocaleString(window.UI_LANGUAGE || undefined, { maximumFractionDigits: 1 })} Mbit/s` : "",
+      String(facts.codec || "").toUpperCase(),
+      channels >= 6 ? "5.1" : channels ? "Stereo" : "",
+      languages.size > 1 ? [...languages].join("+") : "",
+      facts.duration ? `${Math.round(facts.duration / 60)} min` : ""
+    ].filter(Boolean).join(" · ");
+  }
+
+  function libraryLine(entry) {
+    const old = entry.reason === "broken"
+      ? t("upgrades.broken", "File cannot be played") : factsText(entry.old);
+    if (!entry.new || !["available", "queued", "failed"].includes(entry.status)) return old;
+    return `${old} → ${factsText(entry.new)} (${entry.new.site})`;
+  }
+
   function row(entry) {
     const [cls, icon, key, fallback] = STATES[entry.status] || STATES.watching;
-    const film = entry.kind === "quality";
+    const library = entry.kind === "library";
+    const film = library || entry.kind === "quality";
     const kindText = film ? t("upgrades.k_film", "Film") : t("upgrades.k_dub", "Dub");
     const from = entry.label || "?";
-    const to = entry.new_label || (film ? "HD" : "German Dub");
+    const to = entry.new_label || (library ? "1080p" : film ? "HD" : "German Dub");
     const change = `${esc(from)} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i> ${esc(to)}`;
     const actions = [];
     if (entry.status === "available" || entry.status === "failed") {
@@ -160,7 +191,7 @@
       <span class="up-kind up-kind-${film ? "film" : "dub"}"><i class="fa-solid ${film ? "fa-film" : "fa-microphone"}" aria-hidden="true"></i> ${esc(kindText)}</span>
       <div class="up-main">
         <span class="up-name" title="${esc(entry.path)}">${esc(entry.title || fileName(entry.path))}</span>
-        <span class="up-file">${esc(film ? "" : fileName(entry.path))}</span>
+        <span class="up-file${library ? " up-facts" : ""}">${esc(library ? libraryLine(entry) : film ? "" : fileName(entry.path))}</span>
       </div>
       <span class="up-change">${change}</span>
       <span class="wl-state wl-${cls}" title="${esc(entry.last_error || "")}"><i class="fa-solid ${icon}" aria-hidden="true"></i>${esc(t(key, fallback))}</span>
@@ -193,7 +224,13 @@
     const order = { available: 0, queued: 1, failed: 2, watching: 3, done: 4, dismissed: 5 };
     rows.sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) ||
       String(a.title).localeCompare(String(b.title), undefined, { sensitivity: "base" }));
-    list.innerHTML = rows.map(row).join("");
+    // The library can hold a hundred films without a better copy: folded away
+    const waiting = rows.filter((r) => r.kind === "library" && r.status === "watching");
+    const wasOpen = Boolean(list.querySelector("details[open]"));
+    list.innerHTML = rows.filter((r) => !waiting.includes(r)).map(row).join("") + (waiting.length
+      ? `<details class="up-more"${wasOpen ? " open" : ""}><summary>${esc(t("upgrades.waiting", "{n} films of the library have no better copy yet", { n: waiting.length }))}</summary>
+        <div class="up-list" role="list">${waiting.map(row).join("")}</div></details>`
+      : "");
   }
 
   list.addEventListener("click", async (event) => {

@@ -1,6 +1,6 @@
 """Upgrade watch: better versions of what is already on disk.
 
-Two cases are looked after:
+Three cases are looked after:
 
 * Films taken while still in cinemas. megakino and similar sites label a
   release "CAM", "TS/LINE" or "HD". A film downloaded below HD is remembered
@@ -9,6 +9,8 @@ Two cases are looked after:
   downloaded again.
 * Episodes held with subtitles only, while the site now has the German dub.
 
+* Every other film in the library, wherever it came from: library_upgrades.py.
+
 A swap never loses the old file: it is renamed with UPGRADE_SUFFIX (which no
 library scans), the new download is queued, and only the file that download
 wrote replaces it, once ffprobe reads it with video and audio and at least
@@ -16,7 +18,7 @@ wrote replaces it, once ffprobe reads it with video and audio and at least
 (storage hiccup, no ffprobe) never decides anything, the swap waits instead.
 
 Films are swapped on their own when ANIWORLD_UPGRADE_AUTO is on, a few per run.
-A dub is only offered: it replaces a German-subtitled file in a folder tied to
+A dub and a film of the library are only offered. A dub replaces a German-subtitled file in a folder tied to
 its series by hand, and only on a button press.
 """
 
@@ -55,6 +57,7 @@ SUB = "German Sub"
 
 KIND_QUALITY = "quality"
 KIND_DUB = "dub"
+KIND_LIBRARY = "library"  # library_upgrades.py
 
 # watching: below the wanted version; available: a better one is out;
 # queued: being swapped; done / failed / dismissed: finished
@@ -84,6 +87,7 @@ CREATE TABLE IF NOT EXISTS homelab_upgrades (
     found_at TEXT,
     swapped_at TEXT,
     last_error TEXT,
+    detail TEXT,
     UNIQUE (kind, path)
 )
 """
@@ -101,6 +105,9 @@ def _now():
 
 def _ensure(conn):
     conn.execute(_SCHEMA)
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(homelab_upgrades)")}
+    if "detail" not in columns:  # a table from before 5.12.36
+        conn.execute("ALTER TABLE homelab_upgrades ADD COLUMN detail TEXT")
 
 
 # ---------------------------------------------------------------------------
@@ -289,6 +296,16 @@ def _upsert(kind, path, **values):
             (kind, path, *values.values()),
         )
         return cur.lastrowid
+
+
+def remove(entry_id):
+    """Forget an entry that is no longer true. A running swap stays."""
+    with db.session() as conn:
+        _ensure(conn)
+        conn.execute(
+            "DELETE FROM homelab_upgrades WHERE id = ? AND status != 'queued'",
+            (entry_id,),
+        )
 
 
 def dismiss(entry_id):
@@ -613,6 +630,20 @@ def run_check():
                 f"🎙️ {dubs} Folge(n) aus deiner Bibliothek gibt es jetzt auf Deutsch."
                 f"\n{_base_url()}/watchlist"
             )
+        found = []
+        try:
+            from . import library_upgrades
+
+            found = library_upgrades.run()
+        except Exception:
+            logger.exception("upgrades: library check failed")
+        if found:
+            names = ", ".join(e["title"] for e in found[:5])
+            more = f" und {len(found) - 5} weitere" if len(found) > 5 else ""
+            _push(
+                f"🎬 Bessere Fassung gefunden: {names}{more}."
+                f"\nTauschen: {_base_url()}/watchlist"
+            )
         swapped = 0
         from . import queue_pause
 
@@ -629,7 +660,12 @@ def run_check():
                 except LookupError as exc:
                     _update(entry["id"], last_error=str(exc)[:300])
         _last_run = _now()
-        return {"better_films": len(better), "dubs": dubs, "swapped": swapped}
+        return {
+            "better_films": len(better),
+            "dubs": dubs,
+            "swapped": swapped,
+            "library": len(found),
+        }
     finally:
         _run_lock.release()
 
@@ -713,7 +749,7 @@ def start_swap(entry_id):
             raise LookupError("No such entry")
         if entry["status"] == "queued":
             raise LookupError("This file is being swapped already")
-        if entry["status"] not in ("available", "failed"):
+        if entry["status"] not in ("available", "failed") or not entry["source_url"]:
             raise LookupError("There is no better version yet")
         if entry["kind"] == KIND_DUB and paths.lang_separation_enabled():
             raise LookupError("With language folders the dub would land elsewhere")
@@ -729,6 +765,8 @@ def start_swap(entry_id):
         if _unjudged(probe):
             raise LookupError("The file cannot be read right now; try again later")
         old_duration = float(probe.get("duration") or 0) if _reads_ok(probe) else 0.0
+        if entry["kind"] == KIND_LIBRARY and old_duration <= 0:
+            old_duration = _planned_length(entry)
         if old_duration <= 0:
             raise LookupError("The length of the old file is unknown")
         previous = entry["status"]
@@ -764,8 +802,19 @@ def start_swap(entry_id):
     return queue_id
 
 
+def _planned_length(entry):
+    """Length for a broken library film: what its nfo or the new stream says."""
+    from .library_upgrades import detail_of
+
+    detail = detail_of(entry)
+    if detail.get("reason") != "broken":
+        return 0.0
+    minutes = detail.get("runtime") or 0
+    return float(minutes * 60 or (detail.get("new") or {}).get("duration") or 0)
+
+
 def _queue(entry):
-    if entry["kind"] == KIND_QUALITY:
+    if entry["kind"] in (KIND_QUALITY, KIND_LIBRARY):
         from .autosync import _default_provider
 
         # The library the file lives in, not the one the old queue row named
@@ -989,8 +1038,16 @@ def _settle(entry):
             # a dub muxed into a subtitled file is no dub file
             if DUB not in labels or SUB in labels:
                 continue
+        if entry["kind"] == KIND_LIBRARY:
+            from . import library_upgrades
+
+            verdict = library_upgrades.keeps_promise(entry, path)
+            if verdict is None:
+                return None
+            if not verdict:
+                continue
         updates = {"status": "done", "backup": None, "path": str(path)}
-        if entry["kind"] == KIND_QUALITY:
+        if entry["kind"] in (KIND_QUALITY, KIND_LIBRARY):
             updates["label"] = entry.get("new_label") or entry["label"]
         if str(path) != str(original):
             with db.session() as conn:
@@ -1006,6 +1063,8 @@ def _settle(entry):
                 entry["id"], last_error=f"Old copy left as {backup.name}: {exc}"[:300]
             )
         else:
+            if entry["kind"] == KIND_LIBRARY:
+                path = _move_home(entry, original, path)
             _prune_old_folder(original, path)
         logger.info("upgrades: %s replaced by %s", backup, path)
         _push(
@@ -1015,6 +1074,22 @@ def _settle(entry):
     return _restore(
         entry, "The new download was not better; the old file is back", written
     )
+
+
+def _move_home(entry, original, path):
+    """The new film goes into the library's own folder; the records follow."""
+    from .library_upgrades import move_home
+
+    home = move_home(original, path, time.time() - _age(entry))
+    if home == path:
+        return path
+    with db.session() as conn:
+        conn.execute(
+            "UPDATE homelab_download_history SET path = ? WHERE path = ?",
+            (str(home), str(path)),
+        )
+    _update(entry["id"], path=str(home))
+    return home
 
 
 def _prune_old_folder(original, new_path):
