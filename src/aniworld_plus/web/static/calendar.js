@@ -96,7 +96,7 @@
       <span class="cal-cover">${cover}</span>
       <span class="cal-main">
         <span class="cal-name">${esc(item.title)}</span>
-        <span class="cal-meta">${number} · ${esc(SITE_NAMES[item.site] || item.site)}${late ? ` · <em>${esc(t("calendar.late", "delayed"))}</em>` : ""}</span>
+        <span class="cal-meta">${item.time ? `<span class="cal-clock">${esc(item.time)} · </span>` : ""}${number} · ${esc(SITE_NAMES[item.site] || item.site)}${late ? ` · <em>${esc(t("calendar.late", "delayed"))}</em>` : ""}</span>
         ${mark ? `<span class="cal-badge cal-${mark[0]}"><i class="fa-solid ${mark[1]}" aria-hidden="true"></i>${esc(mark[2])}</span>` : ""}
       </span>
       <span class="cal-tracks">${item.tracks.map((entry) => track(entry, item)).join("")}</span>

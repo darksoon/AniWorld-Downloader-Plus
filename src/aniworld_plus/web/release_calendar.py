@@ -42,9 +42,11 @@ NEWS_DAYS = 7
 
 DUB = "German Dub"
 SUB = "German Sub"
+LANGUAGES = (DUB, SUB, "English Dub", "English Sub")
 
 _URL = re.compile(
-    r"/(?:anime|serie)/(?:stream/)?[^/?#\s]+/staffel-(\d+)/episode-(\d+)/?"
+    # An episode that is not out yet only links to its season, or the series
+    r"(/(?:anime|serie)/(?:stream/)?[^/?#\s]+)(?:/staffel-(\d+)(?:/episode-(\d+))?)?/?"
 )
 _COVER = re.compile(r"/media/images/[\w./-]+")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -88,8 +90,13 @@ def _entry(site, raw):
     url, day, title = raw.get("url"), raw.get("date"), raw.get("title")
     if not all(isinstance(value, str) for value in (url, day, title)):
         return None
-    numbers = _URL.fullmatch(url)
-    if not numbers or not _DATE.fullmatch(day) or not title.strip():
+    link = _URL.fullmatch(url)
+    season, episode = raw.get("season"), raw.get("episode")
+    if type(season) is not int or type(episode) is not int:
+        return None
+    if season < 0 or episode < 1:
+        return None
+    if not link or not _DATE.fullmatch(day) or not title.strip():
         return None
     try:
         date.fromisoformat(day)
@@ -105,14 +112,16 @@ def _entry(site, raw):
     cover = raw.get("cover_url")
     if not isinstance(cover, str) or not _COVER.fullmatch(cover) or ".." in cover:
         cover = ""
-    episode_url = normalize_url(base + url.rstrip("/"))
+    if link[2] and int(link[2]) != season or link[3] and int(link[3]) != episode:
+        return None
+    episode_url = normalize_url(f"{base}{link[1]}/staffel-{season}/episode-{episode}")
     return {
         "site": site,
         "date": day,
         "time": clock,
         "title": title.strip()[:300],
-        "season": int(numbers[1]),
-        "episode": int(numbers[2]),
+        "season": season,
+        "episode": episode,
         "language": language,
         "released": raw.get("released") is True,
         "url": episode_url,
@@ -129,7 +138,7 @@ def _download(site):
 
 def _parse(site, payload):
     if not isinstance(payload, dict):
-        raise ValueError("unexpected calendar format")
+        raise TypeError("unexpected calendar format")
     entries = []
     for day in payload.values():
         for raw in day if isinstance(day, list) else ():
@@ -189,12 +198,23 @@ def library_copies(series_urls):
     count. A similar name alone would mark (and load) the wrong series.
     """
     from . import autosync
+    from .completeness import _cache_key, sites_for_path
 
     copies = {}
     if not series_urls:
         return copies
+    # Read once: a library has hundreds of folders, most of them films
+    manual = db.all_folder_matches()
+    matched = db.completeness_match_urls()
+    sites = {}
     for folder, path_id, lang_folder, root_name in autosync._library_folders():
-        series_url, _ = autosync._folder_series_url(folder.name, path_id)
+        if folder.name in manual:
+            series_url = manual[folder.name]["series_url"]
+        else:
+            if path_id not in sites:
+                sites[path_id] = sites_for_path(path_id)
+            keys = (_cache_key(folder.name, site) for site in sites[path_id])
+            series_url = next((matched[key] for key in keys if key in matched), None)
         if not series_url:
             continue
         series_url = normalize_url(series_url)
@@ -271,6 +291,8 @@ def _group(entries):
         )
         if entry["time"] and (not item["time"] or entry["time"] < item["time"]):
             item["time"] = entry["time"]
+    for item in grouped.values():
+        item["tracks"].sort(key=lambda track: LANGUAGES.index(track["language"]))
     return sorted(
         grouped.values(),
         key=lambda item: (item["date"], item["time"] or "99:99", item["title"].lower()),

@@ -61,7 +61,7 @@ def test_languages_of_both_sites():
     assert entry("aniworld") == "German Dub"
     assert entry("aniworld", audio_lang="zh", subtitle_lang="de") == "German Sub"
     assert entry("aniworld", audio_lang="ja", subtitle_lang="en") == "English Sub"
-    assert entry("sto", language_id=2, url="/serie/x/staffel-1/episode-1") == (
+    assert entry("sto", language_id=2, url="/serie/x/staffel-1/episode-3") == (
         "English Dub"
     )
 
@@ -70,7 +70,10 @@ def test_languages_of_both_sites():
     "changes",
     [
         {"url": "https://evil.example/anime/x/staffel-1/episode-1"},
-        {"url": "/anime/x"},
+        {"url": "/anime/x/y"},
+        {"season": "1"},
+        {"episode": None},
+        {"episode": 9, "url": "/anime/frost/staffel-1/episode-3"},
         {"url": None},
         {"date": "2099-13-40"},
         {"title": " "},
@@ -79,6 +82,26 @@ def test_languages_of_both_sites():
 )
 def test_unusable_entries_are_dropped(changes):
     assert release_calendar._entry("aniworld", raw(**changes)) is None
+
+
+@pytest.mark.parametrize("url", ["/anime/frost/staffel-1", "/anime/frost"])
+def test_an_episode_not_out_yet_links_to_its_season_only(url):
+    entry = release_calendar._entry("aniworld", raw(url=url, released=False))
+    assert entry["url"] == FROST + "/staffel-1/episode-3"
+    assert entry["series_url"] == FROST
+
+
+def test_a_folder_matched_by_the_check_counts(downloads):
+    from aniworld_plus.web.completeness import _cache_key
+
+    (downloads / "Frost").mkdir()
+    with db.session() as conn:
+        conn.execute(
+            "INSERT INTO completeness_match_cache (folder_key, series_url, "
+            "matched_title) VALUES (?, ?, 'Frost')",
+            (_cache_key("Frost", "aniworld"), FROST),
+        )
+    assert list(release_calendar.library_copies({FROST})) == [FROST]
 
 
 def test_a_foreign_cover_and_midnight_are_left_out():

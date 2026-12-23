@@ -1392,6 +1392,16 @@ def delete_api_key(key_id):
 _COVERAGE_RETENTION_SECONDS = 30 * 24 * 60 * 60
 
 
+def completeness_match_urls():
+    """{cache key: series URL} of every match the completeness check found."""
+    with session() as conn:
+        rows = conn.execute(
+            "SELECT folder_key, series_url FROM completeness_match_cache "
+            "WHERE series_url != ''"
+        ).fetchall()
+        return {row["folder_key"]: row["series_url"] for row in rows}
+
+
 def completeness_cached_match(folder_key):
     """Stored (series_url, matched_title) for a folder, or None.
 
