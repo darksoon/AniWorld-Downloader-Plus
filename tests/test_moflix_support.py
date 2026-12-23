@@ -221,6 +221,36 @@ def test_moflixclick_tries_the_next_reachable_playlist(monkeypatch):
     assert requested == ["https://moflix-stream.click/embed/example", first, second]
 
 
+@pytest.mark.parametrize(
+    ("payload", "expected", "cause"),
+    [
+        (
+            {"message": "Player not found, please try again later."},
+            "Video not found",
+            "hoster_dead",
+        ),
+        ({"data": {"title": "x"}}, "player data not found", None),
+    ],
+)
+def test_moflixclick_names_a_video_the_new_host_does_not_have(
+    monkeypatch, payload, expected, cause
+):
+    from aniworld_plus.web import error_explain
+
+    def get(url, **kwargs):
+        if "/api/stream?s=gone123" in url:
+            return _response(payload=payload)
+        return _response(text="<html><title>Loading</title></html>")
+
+    monkeypatch.setattr(moflixclick.requests, "get", get)
+    with pytest.raises(ValueError, match=expected) as caught:
+        moflixclick.get_direct_link_from_moflixclick(
+            "https://moflix-stream.click/embed/gone123"
+        )
+    if cause:
+        assert error_explain.classify(str(caught.value)) == cause
+
+
 def test_moflix_search_excludes_people_and_invalid_ids(monkeypatch):
     import curl_cffi.requests
 

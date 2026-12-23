@@ -17,6 +17,30 @@ _PACKED_PLAYER = re.compile(
 _LINKS = re.compile(r"var\s+links\s*=\s*(\{[^}]+\})")
 
 
+def _explain_missing_player(embed_url, path):
+    """Say why the page has no packed player; always raises.
+
+    In December 2026 the domain moved to another host, which does not know
+    the old videos. It answers those with HTTP 200 and only a message.
+    """
+    code = path.rstrip("/").rsplit("/", 1)[-1]
+    message = ""
+    if code.isalnum():
+        try:
+            data = requests.get(
+                f"https://moflix-stream.click/api/stream?s={code}",
+                impersonate="chrome124",
+                headers={"Referer": embed_url},
+                timeout=20,
+            ).json()
+            message = str(data.get("message") or "").lower()
+        except Exception:
+            message = ""
+    if "not found" in message:
+        raise ValueError("Video not found: MoflixClick no longer has this file")
+    raise ValueError("MoflixClick player data not found")
+
+
 def get_direct_link_from_moflixclick(embed_url):
     parsed = urlparse(embed_url or "")
     if parsed.scheme != "https" or parsed.hostname != "moflix-stream.click":
@@ -26,7 +50,7 @@ def get_direct_link_from_moflixclick(embed_url):
     response.raise_for_status()
     match = _PACKED_PLAYER.search(response.text or "")
     if match is None:
-        raise ValueError("MoflixClick player data not found")
+        _explain_missing_player(embed_url, parsed.path)
 
     unpacked = unpack_js(
         match.group("p").replace("\\'", "'"),
