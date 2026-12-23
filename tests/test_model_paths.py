@@ -144,12 +144,15 @@ def test_changing_selected_root_updates_complete_video_path(
     monkeypatch.setattr(cls, "series", property(lambda self: series), raising=False)
     monkeypatch.setattr(cls, "season", property(lambda self: season), raising=False)
     for name, value in {
+        "title_de": "Example",
         "title_cleaned": "Example",
         "series_title": "Example",
         "release_year": "2024",
         "season_number": 1,
         "episode_number": 1,
         "is_series": True,
+        # The nhplayer sites read the episode's language from the page data.
+        "_metadata": {},
     }.items():
         monkeypatch.setattr(cls, name, value, raising=False)
     monkeypatch.setenv(

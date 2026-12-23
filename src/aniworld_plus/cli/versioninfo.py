@@ -1,6 +1,6 @@
 """Version of this install and the latest Plus release on GitHub.
 
-Kept apart from web.version because importing aniworld.web loads Flask.
+Kept apart from web.version because importing aniworld_plus.web loads Flask.
 """
 
 from __future__ import annotations

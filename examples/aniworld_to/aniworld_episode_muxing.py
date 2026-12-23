@@ -1,6 +1,6 @@
 from argparse import ArgumentParser
 
-from aniworld.models import AniworldEpisode
+from aniworld_plus.models import AniworldEpisode
 
 url = "https://aniworld.to/anime/highschool-dxd/staffel-1/episode-1"
 

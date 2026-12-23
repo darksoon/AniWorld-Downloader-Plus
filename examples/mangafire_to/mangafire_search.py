@@ -1,6 +1,6 @@
 from urllib.parse import urljoin
 
-from aniworld.search import fetch_mangafire_genres, query_mangafire
+from aniworld_plus.search import fetch_mangafire_genres, query_mangafire
 
 # Available genres (09/2026 as of right now; fetched at runtime, not an allowlist):
 # Action, Adult, Adventure, Avant Garde, Boys Love, Comedy, Crime, Demons, Drama,

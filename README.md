@@ -144,7 +144,7 @@ See the supported sites documentation (see `src/aniworld_plus/.env.example`) for
 | Filmo | Movies | CLI, Python, Web UI | Enabled |
 | Moflix | Movies and series | CLI, Python, Web UI | Disabled |
 | MangaFire | Manga | CLI, Python, Web UI | Enabled |
-| FilmPalast | Movies | CLI, Python, Web UI | Enabled |
+| FilmPalast | Movies and series | CLI, Python, Web UI | Enabled |
 | Hanime | Adult animation | CLI, Python, Web UI | Disabled |
 | HentaiTV | Adult animation | CLI, Python, Web UI | Disabled |
 | AnimeIDHentai | Adult animation | CLI, Python | No tab |

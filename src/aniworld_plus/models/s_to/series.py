@@ -31,7 +31,7 @@ class SerienstreamSeries:
         country:        "USA"
         age_rating:     "16"
         imdb:           "tt1844624"
-        seasons:        [<aniworld.models.s_to.season.SerienstreamSeason object at 0x106d427b0>, ...]
+        seasons:        [<aniworld_plus.models.s_to.season.SerienstreamSeason object at 0x106d427b0>, ...]
         season_count:   13
         _html:          "<!DOCTYPE html>[...]"
 

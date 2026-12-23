@@ -1,4 +1,4 @@
-from aniworld.models import FilmPalastEpisode
+from aniworld_plus.models import FilmPalastEpisode
 
 url = "https://filmpalast.to/stream/affection"
 

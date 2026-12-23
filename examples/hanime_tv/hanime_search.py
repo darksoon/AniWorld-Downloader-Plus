@@ -1,4 +1,4 @@
-from aniworld.search import fetch_hanime_genres, query_hanime
+from aniworld_plus.search import fetch_hanime_genres, query_hanime
 
 # limit caps the result count; None keeps the site's existing scope, 0 skips fetching.
 # Available genre tags (09/2026 as of right now):

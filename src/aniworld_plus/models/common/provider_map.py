@@ -18,6 +18,7 @@ except ImportError:
 _ALIASES = (
     ("voe", "VOE"),
     ("gupload.xyz", "Gupload"),
+    ("gupload.site", "Gupload"),
     ("dood", "Doodstream"),
     ("vidmoly", "Vidmoly"),
     ("vidoza", "Vidoza"),

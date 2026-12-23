@@ -40,7 +40,7 @@ class AniworldSeason:
         are_movies:     false
         season_number:  1
         episode_count:  12
-        episodes:       [<aniworld.models.aniworld_to.episode.AniworldEpisode object at 0x10b2023c0>, [...]]
+        episodes:       [<aniworld_plus.models.aniworld_to.episode.AniworldEpisode object at 0x10b2023c0>, [...]]
         _html:          "<!doctype html>[...]"
 
     Methods:

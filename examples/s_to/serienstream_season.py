@@ -1,4 +1,4 @@
-from aniworld.models import SerienstreamSeason
+from aniworld_plus.models import SerienstreamSeason
 
 season_url = "https://serienstream.to/serie/american-horror-story-die-dunkle-seite-in-dir/staffel-1"
 

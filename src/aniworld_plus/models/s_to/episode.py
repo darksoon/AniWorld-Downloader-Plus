@@ -95,8 +95,8 @@ class SerienstreamEpisode:
 
     Attributes (Example):
         url:                    "https://serienstream.to/serie/american-horror-story-die-dunkle-seite-in-dir/staffel-1/episode-1"
-        series:                 <aniworld.models.s_to.series.SerienstreamSeries object at 0x10ad96cf0>
-        season:                 <aniworld.models.s_to.season.SerienstreamSeason object at 0x10ad96e40>
+        series:                 <aniworld_plus.models.s_to.series.SerienstreamSeries object at 0x10ad96cf0>
+        season:                 <aniworld_plus.models.s_to.season.SerienstreamSeason object at 0x10ad96e40>
 
         title_de:               "Neuanfang"
         title_en:               "Pilot"
@@ -566,7 +566,7 @@ class SerienstreamEpisode:
     # PUBLIC METHODS
     # -----------------------------
 
-    # Episode actions are implemented in aniworld.models.common.common
+    # Episode actions are implemented in aniworld_plus.models.common.common
     download = episode_download
     watch = episode_watch
     syncplay = episode_syncplay

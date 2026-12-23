@@ -1,4 +1,4 @@
-from aniworld.models import AnimeIDHentaiEpisode
+from aniworld_plus.models import AnimeIDHentaiEpisode
 
 url = "https://animeidhentai.com/inaka-ni-wa-kore-kurai-shika-goraku-ga-nai-episode-1"
 episode = AnimeIDHentaiEpisode(url)

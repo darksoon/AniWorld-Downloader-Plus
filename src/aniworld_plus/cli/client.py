@@ -51,7 +51,7 @@ class InvalidServer(ValueError):
 # Where server and key come from
 # ---------------------------------------------------------------------------
 def _env_file_values() -> dict:
-    """The .env of the config folder, read without loading aniworld.config."""
+    """The .env of the config folder, read without loading aniworld_plus.config."""
     try:
         from ..env import read_env_values, resolve_app_dir
 

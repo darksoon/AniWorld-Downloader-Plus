@@ -1,4 +1,4 @@
-from aniworld.models import MangaFireToSeries
+from aniworld_plus.models import MangaFireToSeries
 
 url = "https://mangafire.to/title/z9w-velvet-kisss"
 

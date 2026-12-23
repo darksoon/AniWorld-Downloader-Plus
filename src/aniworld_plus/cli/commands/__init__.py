@@ -286,7 +286,7 @@ def run(argv, *, output=None, client_factory=None) -> int:
         parser.parse_args([*argv, "--help"])
         return EXIT_USAGE
     if client_factory is None:
-        # Before the handler: a command that loads aniworld.config copies the
+        # Before the handler: a command that loads aniworld_plus.config copies the
         # .env into the environment, which would hide where a value came from.
         ctx.connection  # noqa: B018
     from ...env import is_read_only, set_read_only

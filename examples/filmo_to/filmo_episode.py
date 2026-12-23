@@ -1,6 +1,6 @@
-from aniworld.models import FilmoEpisode
+from aniworld_plus.models import FilmoEpisode
 
-# from aniworld.search import query_filmo
+# from aniworld_plus.search import query_filmo
 # search_results = query_filmo("inception")
 # url = search_results[0]["url"]
 url = "https://filmo.to/movies/inception"

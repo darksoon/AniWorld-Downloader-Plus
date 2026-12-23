@@ -361,7 +361,7 @@ class HanimeTVEpisode:
             self.__is_downloaded = check_downloaded(self._episode_path)
         return self.__is_downloaded
 
-    # Episode actions are implemented in aniworld.models.common.common
+    # Episode actions are implemented in aniworld_plus.models.common.common
     download = episode_download
     watch = episode_watch
     syncplay = episode_syncplay

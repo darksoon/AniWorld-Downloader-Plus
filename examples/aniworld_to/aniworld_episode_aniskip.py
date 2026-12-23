@@ -1,7 +1,7 @@
 import os
 from argparse import ArgumentParser
 
-from aniworld.models import AniworldEpisode
+from aniworld_plus.models import AniworldEpisode
 
 parser = ArgumentParser(description="Inspect AniSkip timings for an episode.")
 parser.add_argument(

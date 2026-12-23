@@ -1,4 +1,4 @@
-from aniworld.models import HentaiTVEpisode
+from aniworld_plus.models import HentaiTVEpisode
 
 url = "https://hentai.tv/hentai/hamehara-sore-sekuhara-desu-episode-1-p83"
 episode = HentaiTVEpisode(url)

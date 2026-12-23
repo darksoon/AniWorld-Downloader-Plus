@@ -1093,7 +1093,35 @@ def _parse_filmpalast_cards(page, base):
                 "poster_url": poster,
             }
         )
-    return results
+    return _merge_filmpalast_languages(results)
+
+
+def _merge_filmpalast_languages(results):
+    """Drop a film's "*ENGLISH*" card when its normal card is listed as well.
+
+    The remaining card offers both languages, see FilmPalastEpisode.counterpart.
+    """
+    from .models.filmpalast_to.episode import (
+        ENGLISH_SLUG_SUFFIX,
+        YEAR_SLUG_SUFFIX,
+        FilmPalastEpisode,
+    )
+
+    urls = {result["url"] for result in results}
+    merged = []
+    for result in results:
+        normal = ENGLISH_SLUG_SUFFIX.sub("", result["url"])
+        related = re.compile(f"{re.escape(normal)}(?:{YEAR_SLUG_SUFFIX})?")
+        if normal != result["url"] and any(map(related.fullmatch, urls)):
+            try:
+                page = FilmPalastEpisode(result["url"]).counterpart
+            except Exception as exc:
+                logger.debug(f"filmpalast language lookup failed: {exc}")
+                page = None
+            if page and page.url in urls:
+                continue
+        merged.append(result)
+    return merged
 
 
 def query_filmpalast(keyword="", *, genre=None, limit=None):
@@ -1310,9 +1338,10 @@ def _parse_kinox_cards(page, base):
     seen = set()
     for block in page.split('class="Opt leftOpt Headlne"')[1:]:
         href = re.search(r'href="([^"]+)"', block, re.IGNORECASE)
-        title_m = re.search(r'title="([^"]+)"', block, re.IGNORECASE) or re.search(
+        # The title attribute is not escaped, so a quote in the name cuts it off.
+        title_m = re.search(
             r"<h1>(.*?)</h1>", block, re.DOTALL | re.IGNORECASE
-        )
+        ) or re.search(r'title="([^"]+)"', block, re.IGNORECASE)
         if not (href and title_m):
             continue
         movie_url = href.group(1).strip()

@@ -21,7 +21,7 @@ class SerienstreamSeason:
         url:            "https://serienstream.to/serie/american-horror-story-die-dunkle-seite-in-dir/staffel-1"
         season_number:  1
         episode_count:  12
-        episodes:       [<aniworld.models.s_to.episode.SerienstreamEpisode object at 0x108d2ae40>, ...]
+        episodes:       [<aniworld_plus.models.s_to.episode.SerienstreamEpisode object at 0x108d2ae40>, ...]
         _html:          "<!doctype html>[...]"
 
     Methods:

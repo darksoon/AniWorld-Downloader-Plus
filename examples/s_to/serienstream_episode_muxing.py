@@ -1,6 +1,6 @@
 from argparse import ArgumentParser
 
-from aniworld.models import SerienstreamEpisode
+from aniworld_plus.models import SerienstreamEpisode
 
 url = "https://serienstream.to/serie/american-horror-story-die-dunkle-seite-in-dir/staffel-1/episode-1"
 

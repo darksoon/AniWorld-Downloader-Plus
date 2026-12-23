@@ -1,7 +1,7 @@
 from argparse import ArgumentParser
 
-from aniworld.config import INVERSE_LANG_KEY_MAP, LANG_LABELS, Audio, Subtitles
-from aniworld.models import AniworldEpisode
+from aniworld_plus.config import INVERSE_LANG_KEY_MAP, LANG_LABELS, Audio, Subtitles
+from aniworld_plus.models import AniworldEpisode
 
 # episode_url = "https://aniworld.to/anime/needless/staffel-1/episode-7"
 episode_url = "https://aniworld.to/anime/highschool-dxd/staffel-1/episode-1"

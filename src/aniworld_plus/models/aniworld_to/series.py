@@ -41,7 +41,7 @@ class AniworldSeries:
         imdb:           "tt2230051"
         mal_id:         [11617, 15451, 24703, 34281]
         has_movies:     true
-        seasons:        [<aniworld.models.aniworld_to.season.AniworldSeason object at 0x10afe5fd0>, [...]]
+        seasons:        [<aniworld_plus.models.aniworld_to.season.AniworldSeason object at 0x10afe5fd0>, [...]]
         season_count:   4
         _html:          "<!doctype html>[...]"
 

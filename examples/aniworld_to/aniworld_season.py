@@ -1,4 +1,4 @@
-from aniworld.models import AniworldSeason
+from aniworld_plus.models import AniworldSeason
 
 season_url = "https://aniworld.to/anime/highschool-dxd/staffel-1"
 

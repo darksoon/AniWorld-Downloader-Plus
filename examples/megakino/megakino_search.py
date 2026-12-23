@@ -1,4 +1,4 @@
-from aniworld.search import fetch_megakino_genres, query_megakino
+from aniworld_plus.search import fetch_megakino_genres, query_megakino
 
 # limit caps the result count; None keeps the site's existing scope, 0 skips fetching.
 # Available genre slugs (09/2026 as of right now):

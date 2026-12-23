@@ -1,4 +1,4 @@
-from aniworld.models import HanimeTVSeries
+from aniworld_plus.models import HanimeTVSeries
 
 url = "https://hanime.tv/videos/hentai/reika-wa-karei-na-boku-no-joou-4"
 

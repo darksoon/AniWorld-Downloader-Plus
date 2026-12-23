@@ -457,10 +457,9 @@ SERIENSTREAM_EPISODE_PATTERN = re.compile(
 )
 
 MEGAKINO_SERIES_PATTERN = re.compile(
+    # any genre has its own folder there: /adventure/4166-title.html
     r"^https?://(?:www\.)?megakino[\w-]*\.[a-z0-9-]+/"
-    # every genre has its own folder there: /adventure/4166-title.html
-    r"(?:(?:action|films|serials)/[^?#]+(?:\.html)?/?|[a-z0-9_-]+/\d+-[^/?#]+\.html)"
-    r"(?:#mkep=\d+)?$",
+    r"[\w-]+/\d+-[^/?#]+\.html/?(?:#mkep=\d+)?$",
     re.IGNORECASE,
 )
 
@@ -496,13 +495,13 @@ BURNINGSERIES_SERIES_PATTERN = re.compile(
 
 # /serie/<slug>/<season>[/<lang>]
 BURNINGSERIES_SEASON_PATTERN = re.compile(
-    rf"^https?://{BS_HOST_PATTERN}/serie/[a-zA-Z0-9\-]+/\d+(?:/[a-z]{{2}})?/?$",
+    rf"^https?://{BS_HOST_PATTERN}/serie/[a-zA-Z0-9\-]+/\d+(?:/[a-z]{{2,3}})?/?$",
     re.IGNORECASE,
 )
 
 # /serie/<slug>/<season>/<episode-slug>/<lang>
 BURNINGSERIES_EPISODE_PATTERN = re.compile(
-    rf"^https?://{BS_HOST_PATTERN}/serie/[a-zA-Z0-9\-]+/\d+/[^/]+/[a-z]{{2}}/?$",
+    rf"^https?://{BS_HOST_PATTERN}/serie/[a-zA-Z0-9\-]+/\d+/[^/]+/[a-z]{{2,3}}/?$",
     re.IGNORECASE,
 )
 

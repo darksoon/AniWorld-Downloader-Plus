@@ -1,4 +1,4 @@
-from aniworld.models import AniworldSeries
+from aniworld_plus.models import AniworldSeries
 
 url = "https://aniworld.to/anime/highschool-dxd"
 

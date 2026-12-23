@@ -483,7 +483,7 @@ class AniworldEpisode:
         provider_dict = self.provider_data.get(language)
         return provider_dict or None
 
-    # Episode actions are implemented in aniworld.models.common.common
+    # Episode actions are implemented in aniworld_plus.models.common.common
     download = episode_download
     watch = episode_watch
     syncplay = episode_syncplay
