@@ -1,0 +1,203 @@
+"""The release calendars of aniworld.to and s.to, with made-up answers."""
+
+import pytest
+
+from aniworld_plus.providers import normalize_url
+from aniworld_plus.web import autosync, db, release_calendar, watchlist
+
+DAY = "2099-01-05"
+FROST = normalize_url("https://aniworld.to/anime/frost")
+
+
+def raw(slug="frost", episode=3, **changes):
+    return {
+        "date": DAY,
+        "time": "16:40",
+        "title": slug.title(),
+        "language_id": 1,
+        "audio_lang": "de",
+        "subtitle_lang": None,
+        "season": 1,
+        "episode": episode,
+        "released": True,
+        "url": f"/anime/{slug}/staffel-1/episode-{episode}",
+        "cover_url": f"/media/images/channel/desktop/{slug}",
+        **changes,
+    }
+
+
+def subbed(**changes):
+    return raw(audio_lang="ja", subtitle_lang="de", language_id=3, **changes)
+
+
+@pytest.fixture
+def site(monkeypatch):
+    def use(aniworld=(), sto=()):
+        answers = {"aniworld": {DAY: list(aniworld)}, "sto": {DAY: list(sto)}}
+        monkeypatch.setattr(release_calendar, "_cache", {})
+        monkeypatch.setattr(release_calendar, "_download", answers.__getitem__)
+
+    return use
+
+
+@pytest.fixture
+def frost(downloads, monkeypatch):
+    """A folder with episodes 1 and 2, tied to its series."""
+    folder = downloads / "Frost"
+    folder.mkdir()
+    for number in (1, 2):
+        (folder / f"Frost S01E0{number}.mkv").write_bytes(b"x")
+    db.set_folder_match("Frost", FROST, "Frost")
+    held = {"languages": {"German Dub"}}
+    monkeypatch.setattr(autosync, "detect_languages", lambda *a: held["languages"])
+    monkeypatch.setenv("ANIWORLD_ENABLE_LIBRARY", "1")
+    return held
+
+
+def test_languages_of_both_sites():
+    def entry(name, **changes):
+        return release_calendar._entry(name, raw(**changes))["language"]
+
+    assert entry("aniworld") == "German Dub"
+    assert entry("aniworld", audio_lang="zh", subtitle_lang="de") == "German Sub"
+    assert entry("aniworld", audio_lang="ja", subtitle_lang="en") == "English Sub"
+    assert entry("sto", language_id=2, url="/serie/x/staffel-1/episode-1") == (
+        "English Dub"
+    )
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"url": "https://evil.example/anime/x/staffel-1/episode-1"},
+        {"url": "/anime/x"},
+        {"url": None},
+        {"date": "2099-13-40"},
+        {"title": " "},
+        {"audio_lang": "fr"},
+    ],
+)
+def test_unusable_entries_are_dropped(changes):
+    assert release_calendar._entry("aniworld", raw(**changes)) is None
+
+
+def test_a_foreign_cover_and_midnight_are_left_out():
+    entry = release_calendar._entry(
+        "aniworld", raw(time="00:00", cover_url="//evil.example/x.png")
+    )
+    assert entry["cover"] == "" and entry["time"] is None
+
+
+def test_the_page_groups_languages_and_marks_the_library(client, site, frost):
+    site(
+        [raw(episode=2), raw(), subbed(), raw(episode=4, released=False), raw("other")]
+    )
+    items = client.get("/api/calendar").get_json()["items"]
+    by_number = {(i["title"], i["episode"]): i for i in items}
+    assert len(items) == 4
+    assert by_number["Frost", 2]["status"] == "have"
+    assert by_number["Frost", 3]["status"] == "missing"
+    assert len(by_number["Frost", 3]["tracks"]) == 2
+    assert by_number["Frost", 4]["status"] == "coming"
+    assert by_number["Frost", 4]["folder"] == "Frost"
+    assert by_number["Other", 3]["status"] is None
+    assert by_number["Other", 3]["cover"].startswith("/api/proxy-image?url=https")
+
+
+def test_an_episode_out_in_another_language_only_is_still_coming(client, site, frost):
+    site([subbed()])
+    assert client.get("/api/calendar").get_json()["items"][0]["status"] == "coming"
+
+
+def test_a_site_that_fails_is_named_and_its_last_answer_kept(monkeypatch, site):
+    site([raw()])
+    assert len(release_calendar.all_entries()[0]) == 1
+    release_calendar._cache["aniworld"]["at"] -= 3600
+
+    def broken(name):
+        raise RuntimeError("down")
+
+    monkeypatch.setattr(release_calendar, "_download", broken)
+    entries, failed = release_calendar.all_entries()
+    assert len(entries) == 1 and failed == ["aniworld"]
+
+
+def test_autosync_gets_only_the_missing_released_episode(monkeypatch, site, frost):
+    monkeypatch.setattr(autosync, "fetch_new_episodes", list)
+    site(
+        [
+            raw(episode=2),
+            raw(),
+            raw(episode=4, released=False),
+            subbed(episode=5),
+            raw(url="/anime/frost/staffel-0/episode-1"),
+            raw("other"),
+        ]
+    )
+    (candidate,) = autosync.find_candidates()
+    assert candidate["announced_only"] is True
+    assert list(candidate["new_episodes_with_langs"]) == [
+        FROST + "/staffel-1/episode-3"
+    ]
+    db.add_autosync_exclusion(FROST, "Frost")
+    assert autosync.find_candidates() == []
+
+
+def test_autosync_ignores_the_calendar_when_switched_off(monkeypatch, site, frost):
+    monkeypatch.setattr(autosync, "fetch_new_episodes", list)
+    monkeypatch.setenv("ANIWORLD_AUTOSYNC_CALENDAR", "0")
+    site([raw()])
+    assert autosync.find_candidates() == []
+
+
+def test_a_folder_that_only_shares_the_name_is_not_synced(monkeypatch, site, downloads):
+    monkeypatch.setattr(autosync, "fetch_new_episodes", list)
+    (downloads / "Frost").mkdir()
+    site([raw()])
+    assert autosync.find_candidates() == []
+
+
+def test_a_dub_date_is_reported_once_for_a_subbed_copy(monkeypatch, site, frost):
+    pushes = []
+    monkeypatch.setattr(watchlist, "_push", pushes.append)
+    site([raw(released=False), raw(episode=4, released=False)])
+
+    assert release_calendar.check_dubs() == []  # the copy is dubbed already
+    frost["languages"] = {"German Sub"}
+    assert [e["episode"] for e in release_calendar.check_dubs()] == [3]
+    assert "Staffel 1 Folge 3 am 05.01. um 16:40 Uhr" in pushes[0]
+    assert release_calendar.check_dubs() == []
+    assert len(pushes) == 1
+
+    from aniworld_plus.web.views.api_notifications import _calendar_events
+
+    (event,) = _calendar_events()
+    assert event["kind"] == "calendar" and event["params"]["date"] == "05.01."
+
+
+def test_a_muted_series_stays_quiet(monkeypatch, site, frost):
+    from aniworld_plus.web import notify_prefs
+
+    monkeypatch.setattr(notify_prefs, "is_on", lambda url: False)
+    frost["languages"] = {"German Sub"}
+    site([raw(released=False)])
+    assert release_calendar.check_dubs() == []
+
+
+def test_a_watched_series_is_checked_once_its_dub_is_out(monkeypatch, site):
+    started = []
+    monkeypatch.setattr(watchlist, "start_check", started.append)
+    entry = watchlist.add(FROST, title="Frost")
+    site([raw(released=False)])
+    monkeypatch.setattr(watchlist, "_push", lambda text: None)
+    release_calendar.check_dubs()
+    assert started == []
+    site([raw()])
+    release_calendar.check_dubs()
+    assert started == [entry["id"]]
+    watchlist.remove(entry_id=entry["id"])
+
+
+def test_the_page_and_its_nav_entry(client):
+    assert b"calList" in client.get("/calendar").data
+    assert b'data-page="calendar"' in client.get("/").data

@@ -7,6 +7,9 @@ series you started stays complete without tracking it by hand.
 The schedule is either an interval (every 24 hours by default) or fixed times
 in cron form ("every monday and friday at 22:00"). See schedule.py.
 
+The release calendars of aniworld.to and s.to add episodes of the last days
+that already left that list, see release_calendar.py.
+
 Nothing is tracked explicitly: the library is the whitelist and the exclusion
 list is the only opt-out.
 
@@ -25,10 +28,11 @@ from ..logger import get_logger
 from ..models.common.numbering import downloaded_episode_owners, episode_is_downloaded
 from ..providers import normalize_url, resolve_provider
 from ..search import fetch_new_episodes
-from . import db, paths, schedule
+from . import db, paths, release_calendar, schedule
 from .media import BADGE_ORDER, episode_files_in_folder, folder_matches_title
 from .settings_store import (
     autosync_backfill,
+    autosync_calendar,
     autosync_cron_schedule,
     autosync_enabled,
     autosync_interval_seconds,
@@ -380,6 +384,15 @@ def find_candidates():
                     "root_name": root_name,
                 }
             )
+    if autosync_calendar():
+        try:
+            candidates += [
+                record
+                for record in release_calendar.missed_releases(announced)
+                if db._excl_norm(record["series_url"]) not in excluded
+            ]
+        except Exception as exc:  # the list above still counts
+            logger.warning("AutoSync: could not use the calendar: %s", exc)
     return _one_copy_per_place(candidates)
 
 
@@ -602,7 +615,7 @@ def _handle(candidate, provider_name, dry=False):
         only = candidate.get("only_episodes")
         if only is not None:
             missing = [url for url in missing if normalize_url(url) in only]
-    elif autosync_new_only():
+    elif candidate.get("announced_only") or autosync_new_only():
         valid_urls = [
             url
             for url, langs in candidate.get("new_episodes_with_langs", {}).items()

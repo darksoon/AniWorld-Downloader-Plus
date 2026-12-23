@@ -27,6 +27,7 @@
     library: "fa-list-check",
     library_missing: "fa-list-check",
     login: "fa-key",
+    calendar: "fa-calendar-day",
     watch: "fa-star"
   };
   var TONES = {
@@ -41,6 +42,7 @@
     login: "warn",
     library: "info",
     library_missing: "info",
+    calendar: "ok",
     watch: "ok"
   };
 
@@ -224,6 +226,8 @@
         return t("shell.notif.t_library", "Library check complete");
       case "login":
         return t("shell.notif.t_login", "Saved login no longer works");
+      case "calendar":
+        return t("shell.notif.t_calendar", "German dub announced");
       case "watch":
         return t("shell.notif.t_watch", "Watched series is out");
       default:
@@ -280,6 +284,8 @@
           "The saved login for {host} no longer gives hosters. Renew the token ({setting}).",
           { host: p.host, setting: p.setting }
         );
+      case "calendar":
+        return t("shell.notif.calendar", ev.text, { title: title, season: p.season, episode: p.episode, date: p.date });
       case "watch":
         return t("shell.notif.watch", ev.text, { title: title });
       default:

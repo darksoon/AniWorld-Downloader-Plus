@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+
+{% block title %}Calendar - AniWorld Downloader{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='mf/calendar.css') }}?v={{ app_version }}" />
+<script src="{{ url_for('static', filename='i18n/calendar.de.js') }}?v={{ app_version }}"></script>
+{% endblock %}
+
+{% block content %}
+<div class="container cal-page">
+  <header class="cal-head">
+    <h1 class="cal-title" data-i18n="calendar.title">Calendar</h1>
+    <p class="cal-sub" data-i18n="calendar.sub">What comes out when on AniWorld and SerienStream. Your own series are marked.</p>
+  </header>
+
+  <div class="cal-bar">
+    <div class="cal-seg" role="group" aria-label="Which series" data-i18n-aria="calendar.scope">
+      <button type="button" data-scope="mine" aria-pressed="false"><span data-i18n="calendar.mine">My series</span> <b id="calMine"></b></button>
+      <button type="button" data-scope="all" aria-pressed="false"><span data-i18n="calendar.all">All</span> <b id="calAll"></b></button>
+    </div>
+    <label class="cal-field"><span class="cal-vh" data-i18n="calendar.language">Language</span>
+      <select id="calLang">
+        <option value="" data-i18n="calendar.any_language">All languages</option>
+        <option value="German Dub" data-i18n="calendar.german_dub">German dub</option>
+        <option value="German Sub" data-i18n="calendar.german_sub">German subtitles</option>
+        <option value="English" data-i18n="calendar.english">English</option>
+      </select></label>
+    <label class="cal-field"><span class="cal-vh" data-i18n="calendar.site">Site</span>
+      <select id="calSite">
+        <option value="" data-i18n="calendar.any_site">Both sites</option>
+        <option value="aniworld">AniWorld</option>
+        <option value="sto">SerienStream</option>
+      </select></label>
+  </div>
+
+  <nav class="cal-days" id="calDays" aria-label="Days" data-i18n-aria="calendar.days"></nav>
+  <p class="cal-note" id="calNote" role="status" hidden></p>
+  <div id="calList" aria-live="polite">
+    <div class="empty-state" data-i18n="common.loading">Loading...</div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='calendar.js') }}?v={{ app_version }}"></script>
+{% endblock %}

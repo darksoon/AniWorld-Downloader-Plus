@@ -8,6 +8,7 @@ from flask import Blueprint
 
 from . import (
     api_autosync,
+    api_calendar,
     api_history,
     api_keys,
     api_library,
@@ -104,6 +105,7 @@ def register_blueprints(app):
         api_settings,
         api_library,
         api_autosync,
+        api_calendar,
         api_keys,
         api_history,
         api_notifications,

@@ -874,6 +874,7 @@ def test_parallel_hls_force_cancel_skips_waiting_segments(monkeypatch, tmp_path)
 
 
 def test_manual_hls_download_stops_on_force_cancel(monkeypatch, tmp_path, force_cancel):
+    monkeypatch.setenv("ANIWORLD_HLS_CONCURRENCY", "1")
     from aniworld_plus.models.common import common
 
     playlist = "#EXTM3U\n" + "#EXTINF:2,\nhb.jpg\n" * 3 + "#EXT-X-ENDLIST\n"

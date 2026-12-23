@@ -1299,8 +1299,40 @@ def _fetch_hls_byte_range(session, url, headers, timeout, byte_range):
         return data
 
 
+def _get_segment(session, url, headers, timeout, check_cancelled):
+    """GET one segment, waiting as long as its host asks for fewer requests."""
+    from .hls import THROTTLE_CODES, THROTTLE_PATIENCE, _retry_after, _throttle_for
+
+    throttle = _throttle_for(url)
+    give_up = None
+    while True:
+        throttle.acquire(check_cancelled)
+        try:
+            resp = session.get(url, headers=headers, timeout=timeout)
+            if getattr(resp, "status_code", 200) not in THROTTLE_CODES:
+                resp.raise_for_status()
+                content = resp.content
+                throttle.answered()
+                return content
+            throttle.refused(_retry_after(resp))
+        finally:
+            throttle.release()
+        now = time.monotonic()
+        give_up = give_up or now + THROTTLE_PATIENCE
+        if now >= give_up:
+            resp.raise_for_status()
+            raise ValueError("The host keeps refusing the segment")
+
+
 def _fetch_hls_segment(
-    session, seg_url, headers, hosts, timeout=90, *, byte_range=None
+    session,
+    seg_url,
+    headers,
+    hosts,
+    timeout=90,
+    *,
+    byte_range=None,
+    check_cancelled=lambda: None,
 ):
     """Download one HLS segment, failing over across mirror hosts.
 
@@ -1323,14 +1355,71 @@ def _fetch_hls_segment(
                     return _fetch_hls_byte_range(
                         session, url, headers, timeout, byte_range
                     )
-                resp = session.get(url, headers=headers, timeout=timeout)
-                resp.raise_for_status()
-                return resp.content
+                return _get_segment(session, url, headers, timeout, check_cancelled)
+            except DownloadCancelled:
+                raise
             except Exception as exc:
                 last_exc = exc
         if attempt == 0:
             time.sleep(1.0)
     raise last_exc
+
+
+def _manual_segment_data(session, segments, headers, hosts):
+    """Yield the bytes of every segment in order, several fetched at once.
+
+    Pieces cut out of one file by byte range stay sequential. A host that asks
+    for fewer requests (429, 503) slows every worker down, as in hls.py.
+    """
+    from collections import deque
+    from concurrent.futures import ThreadPoolExecutor, wait
+    from itertools import islice
+
+    from .hls import get_concurrency
+
+    workers = min(get_concurrency(), len(segments))
+    if workers == 1 or any(byte_range for _, byte_range in segments):
+        for url, byte_range in segments:
+            yield _fetch_hls_segment(
+                session, url, headers, hosts, byte_range=byte_range
+            )
+        return
+
+    stop = threading.Event()
+    local = threading.local()
+
+    def check_cancelled():
+        if stop.is_set():
+            raise DownloadCancelled("Download cancelled")
+
+    def fetch(url):
+        check_cancelled()
+        if getattr(local, "session", None) is None:
+            local.session = niquests.Session()
+        return _fetch_hls_segment(
+            local.session, url, headers, hosts, check_cancelled=check_cancelled
+        )
+
+    upcoming = iter(segments)
+    pending = deque()
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        try:
+            # A bounded window keeps memory flat however long the film is
+            for url, _ in islice(upcoming, workers * 2):
+                pending.append(pool.submit(fetch, url))
+            while pending:
+                while not wait([pending[0]], timeout=1).done:
+                    if _force_cancel_requested():
+                        raise DownloadCancelled("Download cancelled")
+                data = pending[0].result()
+                pending.popleft()
+                yield data
+                for url, _ in islice(upcoming, 1):
+                    pending.append(pool.submit(fetch, url))
+        finally:
+            stop.set()
+            for future in pending:
+                future.cancel()
 
 
 def _manual_hls_segments(playlist, base_url):
@@ -1464,12 +1553,8 @@ def _download_hls_manual(
     logger.debug(f"[DOWNLOADING] {ep} via manual HLS ({total} segments)")
     try:
         with open(temp_ts, "wb") as out:
-            for seg_url, byte_range in segments:
-                written = out.write(
-                    _fetch_hls_segment(
-                        session, seg_url, req_headers, seg_hosts, byte_range=byte_range
-                    )
-                )
+            for data in _manual_segment_data(session, segments, req_headers, seg_hosts):
+                written = out.write(data)
                 if _force_cancel_requested():
                     raise DownloadCancelled("Download cancelled")
                 tracker.advance(written)

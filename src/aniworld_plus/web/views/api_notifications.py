@@ -462,6 +462,36 @@ def _watchlist_events():
     return events
 
 
+def _calendar_events():
+    """The German dub of a series you hold with subtitles got a date."""
+    from .. import release_calendar
+
+    try:
+        rows = release_calendar.news()
+    except Exception:  # pragma: no cover - best effort
+        return []
+    events = []
+    for row in rows:
+        day = datetime.strptime(row["date"], "%Y-%m-%d").strftime("%d.%m.")
+        events.append(
+            _event(
+                f"calendar:{row['key']}",
+                "calendar",
+                f"{row['title']} S{row['season']:02d}E{row['episode']:02d} "
+                f"comes in German on {day}",
+                time_=_iso(row["created_at"]),
+                link="/calendar",
+                params={
+                    "title": row["title"],
+                    "season": row["season"],
+                    "episode": row["episode"],
+                    "date": day,
+                },
+            )
+        )
+    return events
+
+
 # ---------------------------------------------------------------------------
 # Building and the view
 # ---------------------------------------------------------------------------
@@ -493,6 +523,7 @@ def build(limit=DEFAULT_LIMIT, admin=True):
         # the library report is an admin page; plain users do not see it
         events += _library_events()
         events += _watchlist_events()
+        events += _calendar_events()
         events += _login_events()
 
     seen = set()

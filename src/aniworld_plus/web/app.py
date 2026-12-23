@@ -321,6 +321,9 @@ def _start_background_services():
     from . import upgrades
 
     upgrades.ensure_started()
+    from . import release_calendar
+
+    release_calendar.ensure_started()
     try:
         from .discord_bot import start_if_enabled
 

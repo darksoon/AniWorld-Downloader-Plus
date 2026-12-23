@@ -107,6 +107,12 @@ def watchlist():
     return render_template("watchlist.html")
 
 
+@bp.route("/calendar")
+def calendar():
+    """What comes out when on aniworld.to and s.to."""
+    return render_template("calendar.html")
+
+
 @bp.route("/requests")
 def requests_page():
     """Download requests: users ask, admins decide."""

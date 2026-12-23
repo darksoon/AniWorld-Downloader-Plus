@@ -12,6 +12,7 @@ from aniworld_plus.models.common import common, hls
 
 
 def test_manual_hls_reports_segment_progress_in_terminal(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("ANIWORLD_HLS_CONCURRENCY", "1")
     session = Mock()
     session.get.side_effect = [
         Mock(text="#EXTM3U\n#EXTINF:2,\na.js\n#EXTINF:2,\nb.js\n#EXT-X-ENDLIST"),
@@ -390,3 +391,86 @@ def test_a_cancel_ends_the_wait_for_a_throttled_host(monkeypatch):
     monkeypatch.setattr(hls._thread_local, "check_cancelled", check, raising=False)
     with pytest.raises(common.DownloadCancelled):
         hls._fetch_bytes("https://cdn.example/1.ts", {})
+
+
+def _disguised(monkeypatch, count, answer):
+    """A playlist of .js segments whose bodies come from ``answer(name)``."""
+    names = [f"s{number:03d}.js" for number in range(count)]
+    playlist = "#EXTM3U\n" + "".join(f"#EXTINF:2,\n{n}\n" for n in names)
+
+    def get(url, **_):
+        name = url.rsplit("/", 1)[-1]
+        if name.endswith(".m3u8"):
+            return SimpleNamespace(text=playlist, raise_for_status=lambda: None)
+        return answer(name)
+
+    monkeypatch.setattr(hls, "_throttles", {})
+    monkeypatch.setattr(common.niquests, "Session", lambda: SimpleNamespace(get=get))
+    return names
+
+
+def _body(content, status=200, headers=None):
+    def raise_for_status():
+        if status >= 400:
+            raise RuntimeError(f"{status}")
+
+    return SimpleNamespace(
+        status_code=status,
+        headers=headers or {},
+        content=content,
+        raise_for_status=raise_for_status,
+    )
+
+
+def test_disguised_segments_load_side_by_side_and_stay_in_order(tmp_path, monkeypatch):
+    import threading
+    import time
+
+    monkeypatch.setenv("ANIWORLD_HLS_CONCURRENCY", "4")
+    lock, running, most = threading.Lock(), [0], [0]
+
+    def answer(name):
+        with lock:
+            running[0] += 1
+            most[0] = max(most[0], running[0])
+        # the first of each group is the slowest, so order has to be kept
+        time.sleep(0.03 if int(name[1:4]) % 4 == 0 else 0.005)
+        with lock:
+            running[0] -= 1
+        return _body(name.encode())
+
+    names = _disguised(monkeypatch, 20, answer)
+    target = tmp_path / "out.ts"
+    common._download_hls_manual("https://cdn.example/v.m3u8", {}, target)
+    assert target.read_bytes() == "".join(names).encode()
+    assert 1 < most[0] <= 4
+
+
+def test_a_throttled_disguised_segment_waits_instead_of_failing(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANIWORLD_HLS_CONCURRENCY", "2")
+    monkeypatch.setattr(hls, "THROTTLE_MAX_DELAY", 0.05)
+    refusals = {"s001.js": 4}
+
+    def answer(name):
+        if refusals.get(name):
+            refusals[name] -= 1
+            return _body(b"", status=429)
+        return _body(b"x")
+
+    _disguised(monkeypatch, 5, answer)
+    target = tmp_path / "out.ts"
+    common._download_hls_manual("https://cdn.example/v.m3u8", {}, target)
+    assert target.read_bytes() == b"xxxxx"
+    assert refusals["s001.js"] == 0
+
+
+def test_cancelling_stops_the_side_by_side_download(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANIWORLD_HLS_CONCURRENCY", "3")
+    asked = []
+    _disguised(monkeypatch, 200, lambda name: asked.append(name) or _body(b"x"))
+    monkeypatch.setattr(common, "_force_cancel_requested", lambda *a: len(asked) > 5)
+    target = tmp_path / "out.ts"
+    with pytest.raises(common.DownloadCancelled):
+        common._download_hls_manual("https://cdn.example/v.m3u8", {}, target)
+    assert len(asked) < 40
+    assert not target.exists()

@@ -17,6 +17,7 @@
       "nav.queue": "Warteschlange",
       "nav.autosync": "Auto-Sync",
       "nav.watchlist": "Merkliste",
+      "nav.calendar": "Kalender",
       "watchlist.title": "Merkliste",
       "watchlist.sub": "Serien, die auf die deutsche Synchro warten. Sie werden alle paar Stunden geprüft. Sobald es Folgen gibt, kommt ein Push und sie werden geladen.",
       "watchlist.check": "Jetzt prüfen",
@@ -544,6 +545,9 @@
       "settings.autosync_new_only": "Auto-Sync: nur die neuen Episoden",
       "settings.autosync_new_only_hint":
         "Reiht nur die gerade erschienenen Episoden ein, statt alle fehlenden Folgen der Serie nachzuladen. Nutze das, wenn du absichtlich Lücken hast.",
+      "settings.autosync_calendar": "Auto-Sync: Kalender nutzen",
+      "settings.autosync_calendar_hint":
+        "Lädt auch Folgen der letzten Tage, die im Kalender von aniworld.to und s.to stehen. Nur bei Serien, die der Vollständigkeits-Check zugeordnet hat, und nur diese Folgen.",
       "settings.autosync_backfill": "Auto-Sync: auch ältere Lücken füllen",
       "settings.autosync_backfill_hint":
         "Lädt zusätzlich die Folgen, die der Vollständigkeits-Check als fehlend gefunden hat, auch bei Serien ohne neue Folge. Serien, die du in der Bibliothek per Wolke ausgeschaltet hast, bleiben unberührt. Der erste Lauf kann viel einreihen.",

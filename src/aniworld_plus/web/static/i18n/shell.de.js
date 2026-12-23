@@ -56,6 +56,8 @@ window.addTranslations("de", {
   "shell.notif.t_library_missing": "Bibliotheksprüfung: {n} Titel unvollständig",
   "shell.notif.t_library_missing_one": "Bibliotheksprüfung: 1 Titel unvollständig",
   "shell.notif.t_library": "Bibliotheksprüfung abgeschlossen",
+  "shell.notif.t_calendar": "Deutsche Synchro angekündigt",
+  "shell.notif.calendar": "{title}: Staffel {season} Folge {episode} kommt am {date} auf Deutsch.",
   "shell.notif.t_watch": "Gemerkte Serie ist da",
   "shell.notif.watch": "{title} gibt es jetzt auf Deutsch, die Folgen werden geladen.",
 

@@ -142,7 +142,9 @@
     var params = new URLSearchParams(window.location.search);
     var query = (params.get("q") || "").trim();
     if (!query) return;
+    var site = params.get("site");
     params.delete("q");
+    params.delete("site");
     var rest = params.toString();
     history.replaceState(null, "", window.location.pathname + (rest ? "?" + rest : "") + window.location.hash);
     var tries = 0;
@@ -150,6 +152,8 @@
       var ready =
         !document.querySelector(".segmented-btn") || document.querySelector(".segmented-btn.active");
       if (ready || tries > 100) {
+        var pick = /^[a-z]+$/.test(site || "") && document.querySelector('.segmented-btn[data-site="' + site + '"]');
+        if (pick) pick.click();
         runOnHome(query);
         return;
       }
