@@ -44,6 +44,7 @@ _RULES: list[tuple[str, object]] = [
     # by the German hoster_dead rule further down.
     ("language_missing", "nicht verfügbar in"),
     ("language_missing", "no provider data found for language"),
+    ("language_missing", "audio track in the stream"),
     ("hoster_dead", "no video url"),
     ("hoster_dead", "unable to extract"),
     ("hoster_dead", "file was deleted"),

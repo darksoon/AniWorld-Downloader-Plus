@@ -51,6 +51,14 @@ _LANG_NAME_HINTS = {
     "jpn": ("japanese", "japanisch"),
 }
 
+# Names that say nothing about the language. VOE calls its only track "default".
+_NEUTRAL_NAME = re.compile(
+    r"(?:default|audio|sound|track|main|stereo|surround|aac|e?ac-?3|mp4a|und"
+    r"|undefined|undetermined|unknown|[\W\d_])*",
+    re.IGNORECASE,
+)
+_NEUTRAL_LANGUAGES = {"", "und", "mis", "mul", "zxx", "unk", "default"}
+
 _ATTR_RE = re.compile(r'([A-Z0-9-]+)=("[^"]*"|[^,]*)')
 
 
@@ -211,6 +219,13 @@ class AudioLanguageMissing(RuntimeError):
     """The stream has audio tracks, but not in the wanted language."""
 
 
+def _states_language(rendition):
+    """Whether a track says which language it is, in its tag or its name."""
+    if (rendition.language or "").strip().lower() not in _NEUTRAL_LANGUAGES:
+        return True
+    return not _NEUTRAL_NAME.fullmatch(rendition.name or "")
+
+
 def _select_audio_rendition(renditions, group_id, preferred_lang):
     """Pick the audio rendition matching `preferred_lang`, else the default.
 
@@ -241,7 +256,7 @@ def _select_audio_rendition(renditions, group_id, preferred_lang):
             name = (rendition.name or "").lower()
             if any(hint in name for hint in hints):
                 return rendition
-        if any(r.language or r.name for r in candidates):
+        if any(_states_language(r) for r in candidates):
             # The tracks say which language they are and none is the wanted
             # one: never store another language under the wanted tag.
             raise AudioLanguageMissing(

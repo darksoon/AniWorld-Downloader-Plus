@@ -85,3 +85,27 @@ def test_a_copy_across_file_systems_never_leaves_a_cut_file(tmp_path, monkeypatc
         paths.move_into_place(source, target)
     assert not target.exists()
     assert not (tmp_path / "Show S01E01.mkv.part").exists()
+
+
+@pytest.mark.parametrize("name", ["default", "Audio 1", "Track_02", "AAC Stereo", ""])
+def test_a_track_without_a_language_is_taken(name):
+    """VOE, live: one track, NAME="default", no LANGUAGE."""
+    track = _r("", name, default=True)
+    assert hls._select_audio_rendition([track], "aud", "deu") is track
+
+
+@pytest.mark.parametrize(
+    ("language", "name"), [("en", "default"), ("", "English"), ("", "Français")]
+)
+def test_a_track_in_another_language_is_still_refused(language, name):
+    track = _r(language, name, default=True)
+    for tracks in ([track], [track, _r("", "default")]):
+        with pytest.raises(hls.AudioLanguageMissing):
+            hls._select_audio_rendition(tracks, "aud", "deu")
+
+
+def test_a_missing_language_is_explained():
+    from aniworld_plus.web.error_explain import classify
+
+    error = "Download failed for all providers. VOE: no deu audio track in the stream"
+    assert classify(error) == "language_missing"

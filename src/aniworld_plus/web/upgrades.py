@@ -1071,9 +1071,12 @@ def _settle(entry):
             f"✅ {entry['title']}: bessere Version ist da, die alte Datei ist gelöscht."
         )
         return True
-    return _restore(
-        entry, "The new download was not better; the old file is back", written
+    reason = (
+        "The new download was not better; the old file is back"
+        if written
+        else "The download failed; the old file is back"
     )
+    return _restore(entry, reason, written)
 
 
 def _move_home(entry, original, path):
