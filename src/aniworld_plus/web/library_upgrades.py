@@ -41,7 +41,7 @@ logger = get_logger(__name__)
 KIND_LIBRARY = "library"
 TARGET_CLASS = 1080
 SITES = ("megakino", "filmpalast", "moflix", "filmo")
-PER_RUN = 40  # films searched per run
+PER_RUN = 200  # films searched per run; each one is saved as it is done
 RECHECK_HOURS = {"cam": 24, "sound": 24, "broken": 24, "low": 7 * 24}
 # Something gave no answer: again at the next runs, but not forever that often
 RETRY_HOURS = 5
@@ -884,10 +884,20 @@ def run(limit=PER_RUN):
         )
     )
     hits = []
+
+    def untouched(entry):
+        """Nobody ignored, swapped or removed it since the run began."""
+        now_there = upgrades.get(entry["id"])
+        return bool(now_there) and now_there["status"] == entry["status"]
+
     for entry in due[:limit]:
+        if not untouched(entry):
+            continue
         detail = detail_of(entry)
         detail["long_cut"] = bool(_LONGER_CUT_RE.search(Path(entry["path"]).name))
         hit, notes, complete = find(detail)
+        if not untouched(entry):
+            continue
         values = {"checked_at": upgrades._now()}
         detail["notes"] = notes[:20]
         detail["retries"] = 0 if hit or complete else detail.get("retries", 0) + 1

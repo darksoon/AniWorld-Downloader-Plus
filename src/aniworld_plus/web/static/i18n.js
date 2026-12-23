@@ -50,7 +50,7 @@
       "upgrades.s_partly": "Nicht alles erreichbar, wird bald wiederholt",
       "upgrades.n_measured": "{n} gemessen, keine besser",
       "upgrades.n_cinema": "{n} Kinofassung oder unklar",
-      "upgrades.n_dead": "{n} tote Links",
+      "upgrades.n_dead": "Tote Links: {n}",
       "upgrades.no_page": "auf keiner Seite gefunden",
       "upgrades.losses": "Beim Tausch geht verloren: {what}",
       "upgrades.watch_again": "Wieder beobachten",

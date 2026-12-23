@@ -185,7 +185,7 @@
     const parts = [];
     if (s.measured) parts.push(t("upgrades.n_measured", "{n} measured, none better", { n: s.measured }));
     if (s.cinema) parts.push(t("upgrades.n_cinema", "{n} cinema copy or unclear", { n: s.cinema }));
-    if (s.dead) parts.push(t("upgrades.n_dead", "{n} dead links", { n: s.dead }));
+    if (s.dead) parts.push(t("upgrades.n_dead", "Dead links: {n}", { n: s.dead }));
     if (!parts.length && s.complete) parts.push(t("upgrades.no_page", "on none of the sites"));
     return parts.join(" · ");
   }

@@ -668,3 +668,17 @@ def test_megakino_pages_of_every_genre_are_known(path, known):
 
     url = f"https://megakino33.com/{path}"
     assert bool(MEGAKINO_SERIES_PATTERN.match(url)) is known
+
+
+def test_a_click_during_the_search_wins(library, monkeypatch):
+    film(library)
+    monkeypatch.setattr(lib, "measure_file", lambda p: facts())
+    hit = {"url": URL, "site": "megakino", "provider": "VOE", "facts": FULL}
+
+    def find(detail):
+        upgrades.dismiss(upgrades.entries()[0]["id"])
+        return hit, [], True
+
+    monkeypatch.setattr(lib, "find", find)
+    assert lib.run() == []
+    assert upgrades.entries()[0]["status"] == "dismissed"
