@@ -27,6 +27,7 @@ _ALIASES = (
     ("vixstream.app", "Vixeo"),
     ("filemoon", "Filemoon"),
     ("moflix-stream.click", "MoflixClick"),
+    ("uqload.vc", "Uqload"),
     ("gxplayer", "MegaKino"),
 )
 

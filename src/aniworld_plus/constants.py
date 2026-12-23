@@ -33,6 +33,7 @@ SUPPORTED_PROVIDERS = (
     "Filemoon",
     "Gupload",
     "MoflixClick",
+    "Uqload",
     "Vidara",
     "Vixeo",
 )

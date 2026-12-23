@@ -11,7 +11,7 @@ import pytest
 
 from aniworld_plus import search
 from aniworld_plus.extractors.common import ProviderUnavailable
-from aniworld_plus.extractors.provider import gupload, moflixclick, vidara
+from aniworld_plus.extractors.provider import gupload, moflixclick, uqload, vidara
 from aniworld_plus.models.common.provider_map import host_to_provider
 from aniworld_plus.models.moflix_stream import series as moflix
 from aniworld_plus.providers import normalize_url, resolve_provider
@@ -137,6 +137,7 @@ def test_mirror_names_are_not_mistaken_for_other_hosters():
     assert host_to_provider("gupload.site") == "Gupload"
     assert host_to_provider("moflix-stream.click") == "MoflixClick"
     assert host_to_provider("vidara.to") == "Vidara"
+    assert host_to_provider("uqload.vc") == "Uqload"
     assert host_to_provider("moflix.upns.xyz") is None
     assert host_to_provider("unsupported.example") is None
     assert host_to_provider("unsupported.example", require_extractor=False) is None
@@ -507,9 +508,67 @@ def test_vidara_rate_limit_stops_immediate_retries(monkeypatch):
         vidara.get_direct_link_from_vidara("https://vidaraa.cc/e/sample123")
 
 
-@pytest.mark.parametrize("provider", ["Gupload", "MoflixClick", "Vidara"])
+def _uqload_page(stream):
+    # "0" and "1" stand for the packed words; quotes are escaped as on the site.
+    code = f'1("v").setup({{0:[{{file:"{stream}"}}],preload:\\\'none\\\'}})'
+    return (
+        "<script>eval(function(p,a,c,k,e,d){return p}"
+        f"('{code}',36,2,'sources|player'.split('|')))</script>"
+    )
+
+
+def test_uqload_reads_the_packed_player(monkeypatch):
+    embed = "https://uqload.vc/embed-sample123.html"
+    stream = "https://strm9.uqload.vc/hls2/sample/master.m3u8?t=example"
+    session = Mock()
+    session.get.return_value = _response(text=_uqload_page(stream))
+    monkeypatch.setattr(uqload, "GLOBAL_SESSION", session)
+
+    assert uqload.get_direct_link_from_uqload(embed) == stream
+    assert session.get.call_args.args == (embed,)
+    assert session.get.call_args.kwargs["allow_redirects"] is False
+
+
+@pytest.mark.parametrize(
+    "embed",
+    [
+        None,
+        "http://uqload.vc/embed-sample123.html",
+        "https://uqload.vc.example/embed-sample123.html",
+        "https://uqload.vc@example.com/embed-sample123.html",
+        "https://uqload.vc/login",
+    ],
+)
+def test_uqload_rejects_untrusted_embed_urls(monkeypatch, embed):
+    session = Mock()
+    monkeypatch.setattr(uqload, "GLOBAL_SESSION", session)
+    with pytest.raises(ValueError, match="Invalid Uqload embed URL"):
+        uqload.get_direct_link_from_uqload(embed)
+    session.get.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "status, text, message",
+    [
+        (302, "", "redirected"),
+        (200, "<h1>File was deleted</h1>", "not found"),
+        (200, _uqload_page("https://uqload.vc.example/a.m3u8"), "usable stream"),
+        (200, _uqload_page("http://strm9.uqload.vc/a.m3u8"), "usable stream"),
+    ],
+)
+def test_uqload_rejects_unusable_player_pages(monkeypatch, status, text, message):
+    response = _response(text=text)
+    response.status_code = status
+    session = Mock()
+    session.get.return_value = response
+    monkeypatch.setattr(uqload, "GLOBAL_SESSION", session)
+    with pytest.raises(ValueError, match=message):
+        uqload.get_direct_link_from_uqload("https://uqload.vc/embed-sample123.html")
+
+
+@pytest.mark.parametrize("provider", ["Gupload", "MoflixClick", "Uqload", "Vidara"])
 def test_moflix_provider_headers_avoid_encoded_playlists(provider):
     from aniworld_plus.config import PROVIDER_HEADERS_D
 
-    if provider in {"Gupload", "MoflixClick"}:
+    if provider in {"Gupload", "MoflixClick", "Uqload"}:
         assert PROVIDER_HEADERS_D[provider]["Accept-Encoding"] == "identity"
