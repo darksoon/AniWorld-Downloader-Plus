@@ -13,7 +13,7 @@ def _fake(found):
 
 def test_waits_then_queues_once(monkeypatch):
     queued, pushes = [], []
-    monkeypatch.setattr("aniworld_plus.web.completeness._pace", lambda: None)
+    monkeypatch.setattr("aniworld_plus.web.completeness._pace", lambda *a: None)
     monkeypatch.setattr("aniworld_plus.web.autosync._default_provider", lambda: "VOE")
     monkeypatch.setattr("aniworld_plus.web.captcha_push._send", pushes.append)
     monkeypatch.setattr(db, "add_to_queue", lambda **kw: queued.append(kw) or 7)
@@ -85,7 +85,7 @@ def test_a_sub_copy_does_not_count_as_downloaded(monkeypatch):
 
 def test_removed_during_a_run_queues_nothing(monkeypatch):
     queued = []
-    monkeypatch.setattr("aniworld_plus.web.completeness._pace", lambda: None)
+    monkeypatch.setattr("aniworld_plus.web.completeness._pace", lambda *a: None)
     monkeypatch.setattr(db, "add_to_queue", lambda **kw: queued.append(kw) or 1)
     monkeypatch.setattr(watchlist, "available_episodes", _fake([EP1]))
     entry = watchlist.add(SERIES)

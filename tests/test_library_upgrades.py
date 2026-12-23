@@ -35,7 +35,7 @@ def _quiet(monkeypatch):
     monkeypatch.setattr(lib, "RETRY_PAUSE", 0)
     monkeypatch.setattr(lib, "BROKEN_PAUSE", 0)
     monkeypatch.setattr(upgrades, "_push", lambda text: None)
-    monkeypatch.setattr("aniworld_plus.web.completeness._pace", lambda: None)
+    monkeypatch.setattr("aniworld_plus.web.completeness._pace", lambda *a: None)
 
 
 @pytest.fixture

@@ -15,6 +15,7 @@ KONOSUBA = (
 @pytest.fixture(autouse=True)
 def _no_pacing(monkeypatch):
     monkeypatch.setattr(completeness, "_REQUEST_INTERVAL", 0)
+    monkeypatch.setattr(completeness, "_SEARCH_INTERVAL", 0)
     monkeypatch.setattr(completeness, "_RETRY_DELAYS", (0, 0))
 
 

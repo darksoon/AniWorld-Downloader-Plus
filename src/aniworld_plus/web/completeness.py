@@ -76,10 +76,18 @@ _SEPARATORS = re.compile(r"[._;]+|\s+-\s+")
 # fires a search and the season scrapes for every folder back to back, and the
 # site starts refusing after a few dozen.
 _REQUEST_INTERVAL = 1.5
+# The search is limited on its own: 30 a minute on aniworld.to.
+_SEARCH_INTERVAL = 2.2
+# After this many searches in a row failed (each with its retries), the site is
+# left alone for a while instead of asking for every remaining folder.
+_SEARCH_FAILURES = 3
+_SEARCH_BREAK = 10 * 60
 # Pauses before retrying a search that failed.
 _RETRY_DELAYS = (5, 15)
 _request_lock = threading.Lock()
 _last_request = 0.0
+_last_search = {}  # site -> when it was searched last
+_search_failures = {}  # site -> (failed in a row, when the last one failed)
 
 _run_lock = threading.Lock()
 _state_lock = threading.Lock()
@@ -190,14 +198,22 @@ def _loose_key(text):
     return re.sub(r"[^a-z0-9]+", "", text.lower().replace("&", "and"))
 
 
-def _pace():
-    """Wait until the last request to the site is _REQUEST_INTERVAL ago."""
+def _pace(search_site=None):
+    """Wait until the last request to the site is _REQUEST_INTERVAL ago.
+
+    ``search_site`` marks a search there, which keeps its own, longer distance.
+    """
     global _last_request
     with _request_lock:
-        wait = _last_request + _REQUEST_INTERVAL - time.monotonic()
+        ready = _last_request + _REQUEST_INTERVAL
+        if search_site in _last_search:
+            ready = max(ready, _last_search[search_site] + _SEARCH_INTERVAL)
+        wait = ready - time.monotonic()
         if wait > 0:
             time.sleep(wait)
         _last_request = time.monotonic()
+        if search_site:
+            _last_search[search_site] = _last_request
 
 
 _SITE_SEARCH_LIMIT = 40
@@ -224,18 +240,30 @@ def _cache_key(folder_name, site):
 
 def _search(keyword, site="aniworld"):
     """Search one site with pacing, retried after a pause when it fails."""
+    failures, failed_at = _search_failures.get(site, (0, 0.0))
+    if failures >= _SEARCH_FAILURES:
+        if time.monotonic() - failed_at < _SEARCH_BREAK:
+            raise RuntimeError(f"The search on {site} keeps failing, taking a break")
+        failures = 0
     error = None
     for delay in (0, *_RETRY_DELAYS):
         if delay:
             time.sleep(delay)
-        _pace()
+        _pace(site)
         try:
             if site == "aniworld":
-                return search_query(keyword)
-            return _site_search(site, keyword)
+                results = search_query(keyword)
+            else:
+                results = _site_search(site, keyword)
         except Exception as exc:
             error = exc
             logger.info("completeness: search for %r failed: %s", keyword, exc)
+        else:
+            _search_failures.pop(site, None)
+            return results
+    _search_failures[site] = (failures + 1, time.monotonic())
+    if failures + 1 == _SEARCH_FAILURES:
+        logger.warning("completeness: search on %s keeps failing, pausing it", site)
     raise error
 
 
@@ -246,7 +274,8 @@ def _pick(folder_name, results):
     equals the folder name once punctuation is ignored, and then one whose title
     contains it ("Bunny Girl Senpai" in "Rascal Does Not Dream of Bunny Girl
     Senpai"); each only when exactly one result qualifies, so a vague hit never
-    pulls a wrong series into the report.
+    pulls a wrong series into the report. A single word has to start the title:
+    "Avatar" is not "The King's Avatar".
     """
     candidates = []
     for result in results or []:
@@ -275,7 +304,13 @@ def _pick(folder_name, results):
     if len(equal) == 1:
         return equal[0]
     if len(key) >= 6:
-        inside = [c for c in candidates if key in _loose_key(c[0])]
+        words = _SEPARATORS.sub(" ", _search_keyword(folder_name)).split()
+        inside = [
+            c
+            for c in candidates
+            if key in _loose_key(c[0])
+            and (len(words) > 1 or _loose_key(c[0]).startswith(key))
+        ]
         if len(inside) == 1:
             return inside[0]
     return None
@@ -436,7 +471,9 @@ def _coverage(series_url, have, refresh=False):
     seasons = []
     numbered = []
     owned = set()
-    for season in series.seasons:
+    for index, season in enumerate(series.seasons):
+        if index:  # every season is a page of its own
+            _pace()
         episodes = season.episodes
         seasons.append((episodes, _episode_languages(season, episodes)))
         numbered.append((getattr(season, "season_number", None), episodes))
@@ -885,6 +922,14 @@ def _check_folder(folder, where, refresh=False, sites=None, cached_files=False):
             **row,
             "status": "error",
             "reason": "Loading the series from the site failed (see log).",
+        }
+
+    if not total:  # nothing to compare with, so nothing to call complete
+        logger.warning("completeness: %s lists no episodes", series_url)
+        return {
+            **row,
+            "status": "error",
+            "reason": "The site lists no episodes for this series.",
         }
 
     languages = _folder_languages(folder) if by_url else set()

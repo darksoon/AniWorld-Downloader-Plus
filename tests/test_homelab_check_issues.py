@@ -7,7 +7,7 @@ from aniworld_plus.web import completeness, db, library, notify_prefs
 
 @pytest.fixture(autouse=True)
 def _no_pacing(monkeypatch):
-    monkeypatch.setattr(completeness, "_pace", lambda: None)
+    monkeypatch.setattr(completeness, "_pace", lambda *a: None)
 
 
 def _setup(monkeypatch, tmp_path, names_by_path):

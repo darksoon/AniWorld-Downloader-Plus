@@ -195,7 +195,7 @@ def test_a_cached_match_stands_when_the_catalogue_knows_nothing(monkeypatch):
 
 def test_an_empty_answer_is_not_remembered_as_a_miss(monkeypatch):
     monkeypatch.setattr(catalog, "entries", list)
-    monkeypatch.setattr(completeness, "_pace", lambda: None)
+    monkeypatch.setattr(completeness, "_pace", lambda *a: None)
     monkeypatch.setattr(completeness, "search_query", lambda keyword: [])
     assert completeness._match_series_url("Quiet Show")[2] == "no-match"
     assert not db.completeness_recent_miss("Quiet Show", 3600)

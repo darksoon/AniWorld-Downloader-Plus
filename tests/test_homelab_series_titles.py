@@ -25,7 +25,7 @@ def fixture_season():
 def titles_dir(monkeypatch, tmp_path):
     folder = tmp_path / "titles"
     monkeypatch.setattr(completeness, "_titles_dir", lambda: folder)
-    monkeypatch.setattr(completeness, "_pace", lambda: None)
+    monkeypatch.setattr(completeness, "_pace", lambda *a: None)
     monkeypatch.setattr(completeness, "_titles_failed", {})
     return folder
 

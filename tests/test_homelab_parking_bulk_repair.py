@@ -190,7 +190,7 @@ def test_overview_and_bulk_queue(monkeypatch, client):
             },
         ],
     )
-    monkeypatch.setattr(completeness, "_pace", lambda: None)
+    monkeypatch.setattr(completeness, "_pace", lambda *a: None)
     overview = client.get("/api/library/queue-all-missing").get_json()
     assert overview["episodes"] == 11 and overview["skipped"] == 0
     assert [t["folder"] for t in overview["titles"]] == ["D", "A", "E"]
@@ -621,7 +621,7 @@ def test_queue_all_runs_as_a_background_job(monkeypatch, client):
             for f in ("A", "B")
         ],
     )
-    monkeypatch.setattr(completeness, "_pace", lambda: None)
+    monkeypatch.setattr(completeness, "_pace", lambda *a: None)
     monkeypatch.setattr(
         completeness,
         "_bulk_job",

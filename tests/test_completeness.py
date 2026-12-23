@@ -16,6 +16,7 @@ def _no_pacing(monkeypatch):
     # The real check waits between requests and before retries; tests stub the
     # site, so they need not.
     monkeypatch.setattr(completeness, "_REQUEST_INTERVAL", 0)
+    monkeypatch.setattr(completeness, "_SEARCH_INTERVAL", 0)
     monkeypatch.setattr(completeness, "_RETRY_DELAYS", (0, 0))
 
 
