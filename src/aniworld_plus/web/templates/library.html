@@ -4,6 +4,7 @@
 
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='mf/v2-library.css') }}?v={{ app_version }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='mf/film-series.css') }}?v={{ app_version }}" />
 <script src="{{ url_for('static', filename='i18n/library.de.js') }}?v={{ app_version }}"></script>
 {% endblock %}
 
@@ -81,6 +82,23 @@
     </p>
     <div id="libraryCheckReport" class="sync-report"></div>
   </section>
+
+  <details class="card v2lib-check fseries" id="filmSeries">
+    <summary class="fseries-head">
+      <h2 data-i18n="fseries.title">Film series</h2>
+      <span class="fseries-sum" id="filmSeriesSummary" aria-live="polite" data-i18n="fseries.closed">Which parts are missing?</span>
+      <i class="fa-solid fa-chevron-down fseries-arrow" aria-hidden="true"></i>
+    </summary>
+    <p class="hint" data-i18n="fseries.hint">
+      Compares the films on disk with the film series on Wikidata; only film numbers are sent there. Not every series is
+      listed there. Nothing is downloaded on its own.
+    </p>
+    <div class="fseries-tools">
+      <div class="filter-chips" id="filmSeriesFilters" role="group"></div>
+      <button type="button" class="btn btn-ghost btn-xs" id="filmSeriesCheck" hidden><i class="fa-solid fa-rotate-right" aria-hidden="true"></i> <span data-i18n="fseries.check">Check again</span></button>
+    </div>
+    <div id="filmSeriesList"></div>
+  </details>
 </div>
 
 <div class="overlay" id="libDetailOverlay" data-close-on-backdrop>
@@ -94,4 +112,5 @@
 {% block scripts %}
 <script src="{{ url_for('static', filename='library.js') }}?v={{ app_version }}"></script>
 <script src="{{ url_for('static', filename='mf/library_grid.js') }}?v={{ app_version }}"></script>
+<script src="{{ url_for('static', filename='film_series.js') }}?v={{ app_version }}"></script>
 {% endblock %}

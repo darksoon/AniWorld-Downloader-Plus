@@ -71,6 +71,8 @@
 
   let currentSite = firstSite();
   let downloadedFolders = [];
+  let unnumberedFolders = [];
+  let downloadedImdb = new Set();
   let customPaths = [];
 
   // Open series state
@@ -230,10 +232,15 @@
   const CUT_LABEL =
     /\s*[([](?:extended|uncut|unrated|remastered|director'?s cut|kinofassung)(?: (?:cut|edition|version))?[)\]]\s*$/;
 
-  function isDownloaded(title) {
+  /* Some sites name the IMDb number of a film. The same number is the same film
+     whatever it is called, another number is another one ("Hellboy" 2004/2019).
+     Only folders without a number are then still compared by title. */
+  function isDownloaded(title, imdb) {
+    if (imdb && downloadedImdb.has(imdb)) return true;
+    const folders = imdb ? unnumberedFolders : downloadedFolders;
     const normalized = normalizeTitle(title).replace(CUT_LABEL, "");
     if (!normalized) return false;
-    return downloadedFolders.some((folder) => {
+    return folders.some((folder) => {
       const name = normalizeTitle(folder);
       if (!name.startsWith(normalized)) return false;
       return isDecoration(name.slice(normalized.length).trimStart());
@@ -249,7 +256,7 @@
     grid.innerHTML = items
       .map((item) => {
         const title = decodeEntities(item.title);
-        const badge = isDownloaded(title)
+        const badge = isDownloaded(title, item.imdb_id)
           ? '<span class="downloaded-badge">&#10003;</span>'
           : "";
         const subtitle = item.genre
@@ -532,8 +539,12 @@
     try {
       const data = await apiFetch("/api/downloaded-folders");
       downloadedFolders = data.folders || [];
+      unnumberedFolders = data.unnumbered || downloadedFolders;
+      downloadedImdb = new Set(data.imdb || []);
     } catch (e) {
       downloadedFolders = [];
+      unnumberedFolders = [];
+      downloadedImdb = new Set();
     }
   }
 
@@ -1430,5 +1441,22 @@
 
   loadDownloadedFolders().then(() => {
     switchSite(firstSite());
+    openLinkedTitle();
   });
+
+  // "/?site=filmo&open=<page>" from the film series of the library: the title's
+  // download dialog, nothing is queued before its button is pressed
+  function openLinkedTitle() {
+    const params = new URLSearchParams(window.location.search);
+    const url = params.get("open") || "";
+    if (!url) return;
+    const site = params.get("site") || "";
+    params.delete("open");
+    params.delete("site");
+    const rest = params.toString();
+    history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : ""));
+    if (!/^https:\/\//.test(url)) return;
+    if (siteButtons.some((btn) => btn.dataset.site === site)) switchSite(site);
+    openSeries(url);
+  }
 })();

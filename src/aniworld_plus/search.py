@@ -1785,6 +1785,12 @@ def _moflix_json(endpoint):
     return parse_json(response)
 
 
+def _imdb_field(item):
+    """{"imdb_id": ...} when a list entry names one, it costs no extra request."""
+    number = str(item.get("imdb_id") or "")
+    return {"imdb_id": number} if re.fullmatch(r"tt\d+", number) else {}
+
+
 def fetch_moflix_movies():
     from .models.moflix_stream.http import MoflixError
 
@@ -1803,7 +1809,9 @@ def fetch_moflix_movies():
         poster = item.get("poster") or ""
         if poster and not poster.startswith("http"):
             poster = "https://moflix-stream.xyz/" + poster.lstrip("/")
-        results.append({"title": title, "url": url, "poster_url": poster})
+        results.append(
+            {"title": title, "url": url, "poster_url": poster, **_imdb_field(item)}
+        )
     return results
 
 
@@ -1865,7 +1873,9 @@ def query_moflix(keyword="", *, genre=None, limit=None):
         poster = item.get("poster") or ""
         if poster and not poster.startswith("http"):
             poster = "https://moflix-stream.xyz/" + poster.lstrip("/")
-        results.append({"title": title, "url": url, "poster_url": poster})
+        results.append(
+            {"title": title, "url": url, "poster_url": poster, **_imdb_field(item)}
+        )
     return limit_results(results, limit)
 
 

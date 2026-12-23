@@ -637,6 +637,20 @@ def _page_runtime(site, episode):
         return 0
 
 
+def page_imdb(site, episode):
+    """The IMDb number a film page names, "" without a clear one."""
+    try:
+        if site == "moflix":
+            number = str((episode._title_data or {}).get("imdb_id") or "")
+            return number if re.fullmatch(r"tt\d+", number) else ""
+        if site == "megakino":
+            found = set(re.findall(r"\btt\d{7,9}\b", episode._html or ""))
+            return found.pop() if len(found) == 1 else ""
+    except Exception as exc:
+        logger.info("library upgrades: no number on %s: %s", site, exc)
+    return ""
+
+
 def _pages(site, detail, missed):
     """(title fit, url, episode) of the pages on one site that are this film.
 
@@ -647,6 +661,7 @@ def _pages(site, detail, missed):
     from .completeness import _pace
 
     asked = set()
+    wanted = detail.get("imdb")
     for keyword in _search_titles(detail):
         _pace()
         hits = []
@@ -654,6 +669,8 @@ def _pages(site, detail, missed):
             if re.search(r"(?i)\*?english\*?\s*$", hit["title"]):
                 continue
             fit = _titles_fit(detail["titles"], hit["title"])
+            if wanted and hit.get("imdb_id"):  # the number settles it
+                fit = "exact" if hit["imdb_id"] == wanted else None
             if fit and hit["url"] not in asked:
                 hits.append((fit != "exact", hit["url"], fit))
         found = False
@@ -671,13 +688,15 @@ def _pages(site, detail, missed):
                 if not _DEAD_RE.search(str(exc)):
                     missed.append(f"{site}: page not read")
                 continue
-            if not year or not detail.get("year") or abs(year - detail["year"]) > 1:
+            number = page_imdb(site, episode) if wanted else ""
+            if number and number != wanted:
                 continue
-            if fit == "part" and year != detail["year"]:
-                continue
-            if site == "moflix" and detail.get("imdb"):
-                imdb = (episode._title_data or {}).get("imdb_id")
-                if imdb and imdb != detail["imdb"]:
+            if number:
+                fit = "exact"
+            else:
+                if not year or not detail.get("year"):
+                    continue
+                if abs(year - detail["year"]) > (0 if fit == "part" else 1):
                     continue
             found = True
             yield fit, url, episode

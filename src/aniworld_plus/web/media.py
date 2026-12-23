@@ -294,6 +294,57 @@ def nfo_titles(folder):
     return ()
 
 
+_FOLDER_ID_RE = re.compile(
+    r"[\[{(](imdb|tmdb)(?:id)?[-=](tt\d+|\d+)[\])}]", re.IGNORECASE
+)
+_NFO_IMDB_RE = re.compile(
+    r"<imdbid>\s*(tt\d+)|<uniqueid[^>]*type=\"imdb\"[^>]*>\s*(tt\d+)|<id>\s*(tt\d+)",
+    re.IGNORECASE,
+)
+_NFO_TMDB_RE = re.compile(
+    r"<tmdbid>\s*(\d+)|<uniqueid[^>]*type=\"tmdb\"[^>]*>\s*(\d+)", re.IGNORECASE
+)
+_NFO_SET_RE = re.compile(r"<set\b[^>]*>\s*(?:<name>)?([^<]*)", re.IGNORECASE)
+_film_ids_cache = {}
+
+
+def film_ids(folder):
+    """{imdb, tmdb, set} of a film folder, empty strings where unknown.
+
+    From movie.nfo, otherwise from an id in the folder's name.
+    """
+    ids = {"imdb": "", "tmdb": "", "set": ""}
+    path = os.path.join(folder, "movie.nfo")
+    try:
+        stat = os.stat(path)
+        stamp = (stat.st_mtime_ns, stat.st_size)
+        cached = _film_ids_cache.get(path)
+        if cached and cached[0] == stamp:
+            return dict(cached[1])
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            text = handle.read(_NFO_READ_LIMIT)
+    except OSError:
+        stamp = None
+    else:
+        for key, pattern in (
+            ("imdb", _NFO_IMDB_RE),
+            ("tmdb", _NFO_TMDB_RE),
+            ("set", _NFO_SET_RE),
+        ):
+            match = pattern.search(text)
+            if match:
+                value = next((g for g in match.groups() if g), "")
+                ids[key] = html.unescape(value).strip()
+    if not os.path.exists(os.path.join(folder, "tvshow.nfo")):
+        for kind, number in _FOLDER_ID_RE.findall(os.path.basename(folder)):
+            kind = kind.lower()
+            if (kind == "imdb") == number.startswith("tt"):
+                ids[kind] = ids[kind] or number
+    if stamp:
+        _film_ids_cache[path] = (stamp, dict(ids))
+    return ids
+
+
 def _title_folders(base, title):
     if not base.is_dir():
         return
@@ -363,12 +414,14 @@ def downloaded_episode_urls(series, episodes):
     return found
 
 
-def downloaded_folder_names():
-    """Names the 'downloaded' badge compares a title with.
+def downloaded_titles():
+    """What the 'downloaded' badge needs to know.
 
-    Every folder in a download root, plus the titles from its .nfo file.
+    ``folders`` are all names (see downloaded_folder_names), ``imdb`` the
+    numbers of the films. A site that names the number of a film is compared by
+    that alone; only folders without one, ``unnumbered``, still go by title.
     """
-    names = set()
+    names, unnumbered, numbers = set(), set(), set()
     for base in paths.scan_bases():
         if not base.is_dir():
             continue
@@ -377,10 +430,25 @@ def downloaded_folder_names():
         except OSError:
             continue
         for entry in entries:
-            if entry.is_dir():
-                names.add(entry.name)
-                names.update(nfo_titles(entry))
-    return sorted(names)
+            if not entry.is_dir():
+                continue
+            own = {entry.name, *nfo_titles(entry)}
+            names |= own
+            number = film_ids(entry)["imdb"]
+            if number:
+                numbers.add(number)
+            else:
+                unnumbered |= own
+    return {
+        "folders": sorted(names),
+        "unnumbered": sorted(unnumbered),
+        "imdb": sorted(numbers),
+    }
+
+
+def downloaded_folder_names():
+    """Every folder in a download root, plus the titles from its .nfo file."""
+    return downloaded_titles()["folders"]
 
 
 def mangafire_format():

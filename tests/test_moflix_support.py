@@ -293,6 +293,28 @@ def test_moflix_search_excludes_people_and_invalid_ids(monkeypatch):
     ]
 
 
+def test_moflix_lists_keep_the_imdb_number(monkeypatch):
+    from aniworld_plus import search
+    from aniworld_plus.web import sitesearch
+
+    items = [
+        {"id": 1, "name": "A", "model_type": "title", "imdb_id": "tt0330373"},
+        {"id": 2, "name": "B", "model_type": "title", "imdb_id": None},
+        {"id": 3, "name": "C", "model_type": "title", "imdb_id": "<b>"},
+    ]
+    monkeypatch.setattr(
+        search,
+        "_moflix_json",
+        lambda url: {"results": items, "pagination": {"data": items}},
+    )
+    for found in (
+        query_moflix("a"),
+        fetch_moflix_movies(),
+        sitesearch.search("moflix", "a"),
+    ):
+        assert [hit.get("imdb_id") for hit in found] == ["tt0330373", None, None]
+
+
 def test_moflix_search_and_browse_propagate_request_errors(monkeypatch):
     import curl_cffi.requests
 

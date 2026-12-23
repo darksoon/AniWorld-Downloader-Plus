@@ -130,6 +130,7 @@ def search():
                     "title": item["title"],
                     "url": item["url"],
                     "poster_url": media.proxy_image(item["poster"]),
+                    **_imdb_id(item),
                 }
                 for item in sitesearch.search(site, keyword, raise_errors=True)
             ]
@@ -141,6 +142,10 @@ def search():
         logger.warning("Search on %s failed (%s)", site, type(exc).__name__)
         return jsonify({"error": f"Search on {site} failed. Please try again."}), 502
     return jsonify({"results": results})
+
+
+def _imdb_id(item):
+    return {"imdb_id": item["imdb_id"]} if item.get("imdb_id") else {}
 
 
 def _one_per_show(results):
@@ -855,7 +860,7 @@ def proxy_image():
 
 
 def downloaded_folders():
-    return jsonify({"folders": media.downloaded_folder_names()})
+    return jsonify(media.downloaded_titles())
 
 
 # ---------------------------------------------------------------------------
@@ -886,7 +891,12 @@ def _genre_page(site, slug, page):
     results, has_more = sitesearch.genre_results(site, slug, end + 1)
     return {
         "results": [
-            {"title": item["title"], "url": item["url"], "poster_url": item["poster"]}
+            {
+                "title": item["title"],
+                "url": item["url"],
+                "poster_url": item["poster"],
+                **_imdb_id(item),
+            }
             for item in results[end - GENRE_PAGE_SIZE : end]
         ],
         "has_more": has_more,

@@ -9,6 +9,7 @@ from flask import Blueprint
 from . import (
     api_autosync,
     api_calendar,
+    api_film_series,
     api_history,
     api_keys,
     api_library,
@@ -87,6 +88,8 @@ ADMIN_ENDPOINTS = {
     "api.watchlist_add",
     "api.watchlist_delete",
     "api.watchlist_check",
+    "api.film_series_check",
+    "api.film_series_hide",
     "api.upgrades_list",
     "api.upgrades_check",
     "api.upgrades_swap",
@@ -112,6 +115,7 @@ def register_blueprints(app):
         api_watchlist,
         api_upgrades,
         api_requests,
+        api_film_series,
     ):
         module.register(api)
     app.register_blueprint(api)

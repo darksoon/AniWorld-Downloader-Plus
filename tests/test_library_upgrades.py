@@ -339,6 +339,62 @@ def test_another_year_or_a_small_stream_is_no_hit(monkeypatch):
     assert complete
 
 
+def _numbered(number, year=2008):
+    class Page(_Page):
+        release_year = year
+        _html = f'<a href="https://www.imdb.com/title/{number}/">IMDb</a>'
+
+    return Page
+
+
+def test_the_same_number_settles_a_title_that_only_partly_fits(monkeypatch):
+    # another year and a longer title, but the page names the same film
+    _site(monkeypatch, page=_numbered("tt0876563", 2010), title="Ponyo am Meer")
+    hit, _notes, _complete = lib.find(_detail(imdb="tt0876563"))
+    assert hit and hit["url"] == URL
+
+
+def test_another_number_is_another_film(monkeypatch):
+    _site(monkeypatch, page=_numbered("tt7777777"))
+    assert lib.find(_detail(imdb="tt0876563"))[0] is None
+
+
+def test_without_a_clear_number_the_title_decides(monkeypatch):
+    _site(monkeypatch, page=_numbered("tt7777777 tt0876563"))
+    assert lib.find(_detail(imdb="tt0876563"))[0]
+    _site(monkeypatch, page=_numbered("tt7777777"))
+    assert lib.find(_detail(imdb=None))[0]
+
+
+def test_a_number_in_the_search_result_needs_no_title(monkeypatch):
+    opened = []
+
+    class Page(_Page):
+        release_year = 2008
+
+        def __init__(self, url, **options):
+            opened.append(url)
+            self._title_data = {"imdb_id": "tt0876563"}
+            super().__init__(url, **options)
+
+    _site(monkeypatch, page=Page)
+    base = "https://moflix-stream.xyz/titles/"
+    monkeypatch.setattr(
+        "aniworld_plus.web.sitesearch.search",
+        lambda site, q, **_k: (
+            [
+                {"title": "Ponyo", "url": base + "1", "imdb_id": "tt7777777"},
+                {"title": "Gake no ue", "url": base + "2", "imdb_id": "tt0876563"},
+            ]
+            if site == "moflix"
+            else []
+        ),
+    )
+    found = list(lib._pages("moflix", _detail(imdb="tt0876563"), []))
+    assert [(fit, url) for fit, url, _page in found] == [("exact", base + "2")]
+    assert opened == [base + "2"]
+
+
 def test_nobody_is_asked_for_a_captcha(monkeypatch):
     seen = []
 

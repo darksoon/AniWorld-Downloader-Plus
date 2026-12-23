@@ -92,7 +92,10 @@ def _poster(item):
 
 
 def _normalise(site, raw, fallback=""):
-    """Turn one site's raw hits into [{title, url, poster}], dropping the rest."""
+    """Turn one site's raw hits into [{title, url, poster}], dropping the rest.
+
+    A hit whose list entry carries an IMDb number keeps it as "imdb_id".
+    """
     if isinstance(raw, dict):
         raw = [raw]
 
@@ -108,6 +111,7 @@ def _normalise(site, raw, fallback=""):
                 "title": _clean_title(item.get("title") or item.get("name"), fallback),
                 "url": url,
                 "poster": _poster(item),
+                **({"imdb_id": item["imdb_id"]} if item.get("imdb_id") else {}),
             }
         )
     return results
