@@ -166,6 +166,7 @@ Sites list the titles; stream hosters provide the video links. The table describ
 | MegaKino | Implemented | Not implemented |
 | Gupload | Implemented | Not implemented |
 | MoflixClick | Implemented | Not implemented |
+| Uqload | Implemented | Not implemented |
 | Vidara | Implemented | Not implemented |
 | Vixeo | Implemented | Not implemented |
 | Vidmoly | Implemented | Implemented |

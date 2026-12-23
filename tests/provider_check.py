@@ -41,6 +41,7 @@ FALLBACK_EMBEDS = {
     "VOE": "https://voe.sx/e/brrfb6svahr0",
     "Vidara": "https://vidaraa.cc/e/t3RsTMOya72KL",
     "Vixeo": "https://vixeo.io/e/EL08LZD6tbks",
+    "Uqload": "https://uqload.vc/embed-wum7ln6g3cxi.html",
     "Doodstream": "https://playmogo.com/e/h9ifa0wgocdz",
     "Vidmoly": "https://vidmoly.net/embed-zquo82b8dm1k.html",
     "Vidoza": "https://videzz.net/embed-xneznizpludf.html",

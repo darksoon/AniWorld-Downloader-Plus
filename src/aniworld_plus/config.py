@@ -254,6 +254,7 @@ PROVIDER_HEADERS_D = {
         "Referer": "https://moflix-stream.click/",
         "Accept-Encoding": "identity",
     },
+    "Uqload": {"Referer": "https://uqload.vc/", "Accept-Encoding": "identity"},
     "Vidara": {"Referer": "https://vidara.to/"},
     "Vixeo": {"Referer": "https://vixstream.app/"},
 }
