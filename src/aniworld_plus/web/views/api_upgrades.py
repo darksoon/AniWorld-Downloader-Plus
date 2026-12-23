@@ -18,6 +18,9 @@ def register(bp):
     bp.add_url_rule(
         "/upgrades/<int:entry_id>/dismiss", view_func=upgrades_dismiss, methods=["POST"]
     )
+    bp.add_url_rule(
+        "/upgrades/<int:entry_id>/watch", view_func=upgrades_watch, methods=["POST"]
+    )
     bp.add_url_rule("/upgrades/finished", view_func=upgrades_clear, methods=["DELETE"])
 
 
@@ -29,6 +32,9 @@ def _public(entry):
         entry["old"] = detail.get("old")
         entry["new"] = detail.get("new")
         entry["reason"] = detail.get("reason")
+        entry["search"] = library_upgrades.summary(detail)
+        if entry["status"] in ("available", "failed"):
+            entry["losses"] = library_upgrades.losses(entry["old"], entry["new"])
     return entry
 
 
@@ -62,6 +68,15 @@ def upgrades_swap(entry_id):
 def upgrades_dismiss(entry_id):
     try:
         upgrades.dismiss(entry_id)
+    except LookupError as exc:
+        logger.info("upgrades: %s", exc)
+        return jsonify({"error": upgrades.public_error(exc)}), 409
+    return jsonify({"ok": True})
+
+
+def upgrades_watch(entry_id):
+    try:
+        upgrades.watch_again(entry_id)
     except LookupError as exc:
         logger.info("upgrades: %s", exc)
         return jsonify({"error": upgrades.public_error(exc)}), 409

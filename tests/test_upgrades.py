@@ -365,3 +365,16 @@ def test_an_available_upgrade_is_not_reset_on_every_scan(tmp_path, monkeypatch):
     upgrades._update(entry_id, status="available")
     upgrades._upsert(upgrades.KIND_QUALITY, str(film), **values)
     assert upgrades.get(entry_id)["status"] == "available"
+
+
+def test_an_ignored_film_can_be_taken_back(client, tmp_path):
+    film = tmp_path / "Film.mkv"
+    entry_id = upgrades._upsert("quality", film, title="Film", source_url="x")
+    assert client.post(f"/api/upgrades/{entry_id}/watch").status_code == 409
+
+    upgrades.dismiss(entry_id)
+    upgrades._update(entry_id, checked_at="2026-12-23 12:00:00")
+    assert client.post(f"/api/upgrades/{entry_id}/watch").status_code == 200
+    entry = upgrades.get(entry_id)
+    assert entry["status"] == "watching"
+    assert entry["checked_at"] is None, "the next check takes it first"

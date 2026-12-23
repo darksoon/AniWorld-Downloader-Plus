@@ -318,6 +318,21 @@ def dismiss(entry_id):
     _update(entry_id, status="dismissed")
 
 
+def watch_again(entry_id):
+    """Take an ignored entry back; the next check looks at it first."""
+    entry = get(entry_id)
+    if not entry or entry["status"] != "dismissed":
+        raise LookupError("No such entry")
+    _update(
+        entry_id,
+        status="watching",
+        checked_at=None,
+        found_at=None,
+        new_label="",
+        last_error=None,
+    )
+
+
 def forget_finished():
     with db.session() as conn:
         _ensure(conn)

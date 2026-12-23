@@ -457,7 +457,10 @@ SERIENSTREAM_EPISODE_PATTERN = re.compile(
 )
 
 MEGAKINO_SERIES_PATTERN = re.compile(
-    r"^https?://(?:www\.)?megakino[\w-]*\.[a-z0-9-]+/(?:action|films|serials)/[^?#]+(?:\.html)?/?(?:#mkep=\d+)?$",
+    r"^https?://(?:www\.)?megakino[\w-]*\.[a-z0-9-]+/"
+    # every genre has its own folder there: /adventure/4166-title.html
+    r"(?:(?:action|films|serials)/[^?#]+(?:\.html)?/?|[a-z0-9_-]+/\d+-[^/?#]+\.html)"
+    r"(?:#mkep=\d+)?$",
     re.IGNORECASE,
 )
 

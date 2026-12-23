@@ -132,7 +132,7 @@
     queued: ["run", "fa-arrows-rotate", "upgrades.s_queued", "Being swapped"],
     done: ["ok", "fa-circle-check", "upgrades.s_done", "Swapped"],
     failed: ["bad", "fa-circle-exclamation", "upgrades.s_failed", "Swap failed, old file kept"],
-    dismissed: ["muted", "fa-eye-slash", "upgrades.s_dismissed", "Not watched"]
+    dismissed: ["muted", "fa-eye-slash", "upgrades.s_dismissed", "Ignored"]
   };
 
   function fileName(path) {
@@ -169,14 +169,46 @@
     return `${old} → ${factsText(entry.new)} (${entry.new.site})`;
   }
 
+  /* A film nobody could look up is not the same as one without a better copy */
+  function searchState(entry) {
+    if (!entry.checked_at) return ["wait", "fa-clock", "watchlist.s_pending", "Not checked yet"];
+    if (entry.search && !entry.search.complete) {
+      return ["wait", "fa-circle-question", "upgrades.s_partly", "Not everything answered, checked again soon"];
+    }
+    return null;
+  }
+
+  /* "3 streams measured, 2 dead links": what the last search looked at */
+  function searchText(entry) {
+    const s = entry.search;
+    if (!s || !entry.checked_at || entry.status !== "watching") return "";
+    const parts = [];
+    if (s.measured) parts.push(t("upgrades.n_measured", "{n} measured, none better", { n: s.measured }));
+    if (s.cinema) parts.push(t("upgrades.n_cinema", "{n} cinema copy or unclear", { n: s.cinema }));
+    if (s.dead) parts.push(t("upgrades.n_dead", "{n} dead links", { n: s.dead }));
+    if (!parts.length && s.complete) parts.push(t("upgrades.no_page", "on none of the sites"));
+    return parts.join(" · ");
+  }
+
+  function lossText(entry) {
+    const names = { eng: "Englisch", jpn: "Japanisch", fre: "Französisch", fra: "Französisch", spa: "Spanisch", ita: "Italienisch" };
+    const german = window.UI_LANGUAGE === "de";
+    const lost = (entry.losses || []).map((l) => (l === "surround" ? "5.1" : (german && names[l]) || l));
+    return lost.length ? t("upgrades.losses", "Sound lost in the swap: {what}", { what: lost.join(", ") }) : "";
+  }
+
   function row(entry) {
-    const [cls, icon, key, fallback] = STATES[entry.status] || STATES.watching;
     const library = entry.kind === "library";
+    const [cls, icon, key, fallback] = (library && entry.status === "watching" && searchState(entry)) ||
+      STATES[entry.status] || STATES.watching;
     const film = library || entry.kind === "quality";
     const kindText = film ? t("upgrades.k_film", "Film") : t("upgrades.k_dub", "Dub");
     const from = entry.label || "?";
-    const to = entry.new_label || (library ? "1080p" : film ? "HD" : "German Dub");
-    const change = `${esc(from)} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i> ${esc(to)}`;
+    // No arrow for a library film without a hit: 1080p would look like an offer
+    const to = entry.new_label || (library ? "" : film ? "HD" : "German Dub");
+    const change = to
+      ? `${esc(from)} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i> ${esc(to)}`
+      : esc(from);
     const actions = [];
     if (entry.status === "available" || entry.status === "failed") {
       actions.push(`<button type="button" class="btn btn-primary btn-xs" data-swap="${esc(entry.id)}">
@@ -186,18 +218,32 @@
       actions.push(`<button type="button" class="btn btn-ghost btn-xs" data-dismiss="${esc(entry.id)}">
         ${esc(t("upgrades.dismiss", "Ignore"))}</button>`);
     }
+    if (entry.status === "dismissed") {
+      actions.push(`<button type="button" class="btn btn-ghost btn-xs" data-watch="${esc(entry.id)}">
+        ${esc(t("upgrades.watch_again", "Watch again"))}</button>`);
+    }
     const checked = entry.checked_at ? t("watchlist.checked_at", "checked {when}", { when: when(entry.checked_at) }) : "";
     return `<article class="up-row" role="listitem">
       <span class="up-kind up-kind-${film ? "film" : "dub"}"><i class="fa-solid ${film ? "fa-film" : "fa-microphone"}" aria-hidden="true"></i> ${esc(kindText)}</span>
       <div class="up-main">
         <span class="up-name" title="${esc(entry.path)}">${esc(entry.title || fileName(entry.path))}</span>
         <span class="up-file${library ? " up-facts" : ""}">${esc(library ? libraryLine(entry) : film ? "" : fileName(entry.path))}</span>
+        ${searchText(entry) ? `<span class="up-file up-facts">${esc(searchText(entry))}</span>` : ""}
+        ${lossText(entry) ? `<span class="up-file up-facts up-loss"><i class="fa-solid fa-volume-xmark" aria-hidden="true"></i> ${esc(lossText(entry))}</span>` : ""}
       </div>
       <span class="up-change">${change}</span>
       <span class="wl-state wl-${cls}" title="${esc(entry.last_error || "")}"><i class="fa-solid ${icon}" aria-hidden="true"></i>${esc(t(key, fallback))}</span>
       <span class="wl-meta">${esc(checked)}</span>
       <span class="up-actions">${actions.join("")}</span>
     </article>`;
+  }
+
+  /* A closed group of rows; it stays open over a refresh once opened */
+  function folded(name, rows, summary) {
+    if (!rows.length) return "";
+    const open = list.querySelector(`details[data-group="${name}"][open]`) ? " open" : "";
+    return `<details class="up-more" data-group="${name}"${open}><summary>${esc(summary)}</summary>
+      <div class="up-list" role="list">${rows.map(row).join("")}</div></details>`;
   }
 
   async function load() {
@@ -213,7 +259,7 @@
     count.textContent = open.length ? `(${open.length})` : "";
     last.textContent = data.last_run ? t("watchlist.last_run", "Last check {when}", { when: when(data.last_run) }) : "";
     checkBtn.disabled = Boolean(data.running);
-    clearBtn.hidden = !rows.some((r) => ["done", "failed", "dismissed"].includes(r.status));
+    clearBtn.hidden = !rows.some((r) => r.status === "done");
     clearTimeout(pollTimer);
     if (data.running || rows.some((r) => r.status === "queued")) pollTimer = setTimeout(load, 5000);
     if (!rows.length) {
@@ -226,23 +272,26 @@
       String(a.title).localeCompare(String(b.title), undefined, { sensitivity: "base" }));
     // The library can hold a hundred films without a better copy: folded away
     const waiting = rows.filter((r) => r.kind === "library" && r.status === "watching");
-    const wasOpen = Boolean(list.querySelector("details[open]"));
-    list.innerHTML = rows.filter((r) => !waiting.includes(r)).map(row).join("") + (waiting.length
-      ? `<details class="up-more"${wasOpen ? " open" : ""}><summary>${esc(t("upgrades.waiting", "{n} films of the library have no better copy yet", { n: waiting.length }))}</summary>
-        <div class="up-list" role="list">${waiting.map(row).join("")}</div></details>`
-      : "");
+    const ignored = rows.filter((r) => r.status === "dismissed");
+    const shown = rows.filter((r) => !waiting.includes(r) && !ignored.includes(r));
+    list.innerHTML = shown.map(row).join("") +
+      folded("waiting", waiting, t("upgrades.waiting", "{n} films of the library have no better copy yet", { n: waiting.length })) +
+      folded("ignored", ignored, t("upgrades.ignored", "Ignored ({n})", { n: ignored.length }));
   }
 
   list.addEventListener("click", async (event) => {
     const swap = event.target.closest("[data-swap]");
     const dismiss = event.target.closest("[data-dismiss]");
-    const btn = swap || dismiss;
+    const again = event.target.closest("[data-watch]");
+    const btn = swap || dismiss || again;
     if (!btn) return;
     btn.disabled = true;
     try {
       if (swap) {
         await apiSend(`/api/upgrades/${swap.dataset.swap}/swap`, "POST", {});
         showToast(t("upgrades.swap_started", "Queued; the old file stays until the new one plays"));
+      } else if (again) {
+        await apiSend(`/api/upgrades/${again.dataset.watch}/watch`, "POST", {});
       } else {
         await apiSend(`/api/upgrades/${dismiss.dataset.dismiss}/dismiss`, "POST", {});
       }

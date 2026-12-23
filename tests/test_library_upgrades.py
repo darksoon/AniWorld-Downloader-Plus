@@ -2,6 +2,7 @@
 
 import json
 import os
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -31,6 +32,8 @@ FULL = facts(1920, 1040, "h264", 2_500_000)
 @pytest.fixture(autouse=True)
 def _quiet(monkeypatch):
     db.init_db()
+    monkeypatch.setattr(lib, "RETRY_PAUSE", 0)
+    monkeypatch.setattr(lib, "BROKEN_PAUSE", 0)
     monkeypatch.setattr(upgrades, "_push", lambda text: None)
     monkeypatch.setattr("aniworld_plus.web.completeness._pace", lambda: None)
 
@@ -114,6 +117,29 @@ def low(**more):
         ({"reason": "broken", "old": {"broken": True}, "runtime": 100}, FULL, True),
         ({"reason": "broken", "old": {"broken": True}, "runtime": 60}, FULL, False),
         ({"reason": "broken", "old": {"broken": True}}, FULL, True),
+        # an nfo that repeats the file's length: the page knows better
+        (
+            low(reason="cam", old=facts(minutes=85), runtime=85, page_runtime=99),
+            FULL,
+            True,
+        ),
+        (low(old=facts(minutes=85), page_runtime=99), FULL, False),  # low only
+        # SD to 720p: twice the picture may cost some bits, but not all of them
+        (
+            low(old=facts(720, 390, rate=960_000)),
+            facts(1328, 720, "h264", 1_450_000),
+            True,
+        ),
+        (
+            low(old=facts(720, 390, rate=960_000)),
+            facts(1328, 720, "h264", 900_000),
+            False,
+        ),
+        (
+            low(old=facts(720, 300, rate=2_250_000)),
+            facts(1728, 720, "h264", 1_430_000),
+            False,
+        ),
         # a cinema copy without its credits: the official length decides
         (low(reason="cam", old=facts(minutes=85), runtime=100), FULL, True),
         (low(reason="cam", old=facts(minutes=85), runtime=85), FULL, False),
@@ -249,7 +275,7 @@ def test_only_a_broken_file_is_called_broken(tmp_path, monkeypatch):
 def test_an_older_ffprobe_is_asked_without_the_new_option(monkeypatch):
     calls = []
 
-    def run(target, headers=None, options=()):
+    def run(target, headers=None, options=(), fields=None):
         calls.append(options)
         if "-extension_picky" in options:
             return {}, "Unrecognized option 'extension_picky'."
@@ -281,13 +307,16 @@ class _Page:
 def _site(monkeypatch, page=_Page, stream=FULL, title="Ponyo"):
     monkeypatch.setattr(
         "aniworld_plus.web.sitesearch.search",
-        lambda site, q: [{"title": title, "url": URL}] if site == "megakino" else [],
+        lambda site, q, **_k: (
+            [{"title": title, "url": URL}] if site == "megakino" else []
+        ),
     )
     monkeypatch.setattr(
         "aniworld_plus.providers.resolve_provider",
         lambda url: SimpleNamespace(episode_cls=page),
     )
     monkeypatch.setattr(lib, "measure_stream", lambda url, headers=None: dict(stream))
+    monkeypatch.setattr(lib, "sample_bitrate", lambda *a: 0)
 
 
 def _detail(**more):
@@ -296,7 +325,7 @@ def _detail(**more):
 
 def test_a_measured_hit_is_found(monkeypatch):
     _site(monkeypatch)
-    hit, _notes = lib.find(_detail())
+    hit, _notes, _complete = lib.find(_detail())
     assert (hit["site"], hit["provider"], hit["url"]) == ("megakino", "VOE", URL)
 
 
@@ -304,9 +333,10 @@ def test_another_year_or_a_small_stream_is_no_hit(monkeypatch):
     _site(monkeypatch)
     assert lib.find(_detail(year=1999) | {"year": 1999})[0] is None
     _site(monkeypatch, stream=facts(1728, 720, "h264", 2_500_000))
-    hit, notes = lib.find(_detail())
+    hit, notes, complete = lib.find(_detail())
     assert hit is None
     assert notes == ["megakino/VOE: only 720p"]
+    assert complete
 
 
 def test_nobody_is_asked_for_a_captcha(monkeypatch):
@@ -348,7 +378,7 @@ def test_no_hit_waits_a_week(library, monkeypatch):
     film(library)
     monkeypatch.setattr(lib, "measure_file", lambda p: facts())
     calls = []
-    monkeypatch.setattr(lib, "find", lambda d: calls.append(1) or (None, ["x"]))
+    monkeypatch.setattr(lib, "find", lambda d: calls.append(1) or (None, ["x"], True))
     lib.run()
     lib.run()
     assert len(calls) == 1
@@ -463,10 +493,178 @@ def test_an_old_table_gets_the_new_column():
 def test_the_endpoint_shows_facts_but_no_notes(client, library, monkeypatch):
     film(library)
     monkeypatch.setattr(lib, "measure_file", lambda p: facts())
-    monkeypatch.setattr(lib, "find", lambda d: (None, ["secret note"]))
+    monkeypatch.setattr(lib, "find", lambda d: (None, ["secret note"], True))
     lib.run()
     response = client.get("/api/upgrades")
     (entry,) = response.get_json()["entries"]
     assert entry["old"]["width"] == 1280
     assert entry["reason"] == "low"
     assert "secret note" not in response.get_data(as_text=True)
+
+
+# ---------------------------------------------------------------------------
+# Searched, or only tried
+# ---------------------------------------------------------------------------
+def _failing(monkeypatch, *errors):
+    """measure_stream that raises these in turn, then gives a good stream."""
+    left, calls = list(errors), []
+
+    def measure(url, headers=None):
+        calls.append(url)
+        if left:
+            raise LookupError(left.pop(0))
+        return dict(FULL)
+
+    _site(monkeypatch)
+    monkeypatch.setattr(lib, "measure_stream", measure)
+    return calls
+
+
+def test_a_stream_that_fails_once_is_asked_again(monkeypatch):
+    _failing(monkeypatch, "Error when loading first segment")
+    hit, _notes, complete = lib.find(_detail())
+    assert hit["provider"] == "VOE"
+    assert complete
+
+
+def test_a_dead_link_is_an_answer_and_silence_is_not(monkeypatch):
+    calls = _failing(monkeypatch, "VOE video unavailable (HTTP 404)")
+    hit, notes, complete = lib.find(_detail())
+    assert (hit, notes, complete) == (None, ["megakino/VOE: dead link"], True)
+    assert len(calls) == 1
+
+    _failing(monkeypatch, *["no video in the stream"] * 3)
+    hit, notes, complete = lib.find(_detail())
+    assert (hit, notes, complete) == (None, ["megakino/VOE: no answer"], False)
+
+
+def test_a_failed_search_is_not_a_finished_one(monkeypatch):
+    def search(site, q, raise_errors=False):
+        assert raise_errors
+        if site == "moflix":
+            raise RuntimeError("challenge")
+        return []
+
+    monkeypatch.setattr("aniworld_plus.web.sitesearch.search", search)
+    hit, notes, complete = lib.find(_detail())
+    assert (hit, notes, complete) == (None, ["moflix: RuntimeError"], False)
+
+
+def test_an_unfinished_search_comes_back_soon_but_not_forever(library, monkeypatch):
+    film(library)
+    monkeypatch.setattr(lib, "measure_file", lambda p: facts())
+    calls = []
+    monkeypatch.setattr(
+        lib, "find", lambda d: calls.append(1) or (None, ["moflix: X"], False)
+    )
+
+    def hours_ago(hours):
+        stamp = datetime.now(UTC) - timedelta(hours=hours)
+        upgrades._update(
+            upgrades.entries()[0]["id"], checked_at=f"{stamp:%Y-%m-%d %H:%M:%S}"
+        )
+
+    lib.run()
+    lib.run()
+    assert len(calls) == 1
+    for _again in range(lib.MAX_RETRIES + 3):
+        hours_ago(6)
+        lib.run()
+    assert len(calls) == 1 + lib.MAX_RETRIES
+    hours_ago(24 * 8)
+    lib.run()
+    assert len(calls) == 2 + lib.MAX_RETRIES
+
+
+def test_the_scan_keeps_what_the_search_found_out(library, monkeypatch):
+    film(library)
+    monkeypatch.setattr(lib, "measure_file", lambda p: facts())
+    monkeypatch.setattr(lib, "find", lambda d: (None, ["a/B: dead link"], True))
+    lib.run()
+    lib.scan()
+    assert lib.detail_of(upgrades.entries()[0])["notes"] == ["a/B: dead link"]
+
+
+def test_the_summary_counts():
+    assert lib.summary({}) is None
+    notes = ["megakino: CAM/MD", "filmo: no label", "moflix: MoflixError"]
+    notes += ["a/B: dead link", "a/C: only 720p", "a/D: no answer"]
+    assert lib.summary({"notes": notes, "retries": 1}) == {
+        "measured": 1,
+        "dead": 1,
+        "cinema": 2,
+        "complete": False,
+    }
+
+
+# ---------------------------------------------------------------------------
+# The real bitrate, and the sound
+# ---------------------------------------------------------------------------
+def _packets(points, rate, seconds=5):
+    return [
+        {"pts_time": str(p + s), "size": str(rate // 8)}
+        for p in points
+        for s in range(seconds)
+    ]
+
+
+def test_the_bitrate_is_read_from_the_stream(monkeypatch):
+    asked = []
+
+    def probe(url, headers, options, fields):
+        asked.append(options)
+        return {"packets": _packets((100, 900, 2000, 3000), 800_000)}, ""
+
+    monkeypatch.setattr(lib, "_ffprobe", probe)
+    rate = lib.sample_bitrate("https://x/a.m3u8", {}, {"duration": 6000, "stream": 2})
+    assert rate == 1_000_000 + lib.AUDIO_RATE
+    assert asked[0][:2] == ("-select_streams", "2")
+    # one scene says nothing, and neither does an error
+    monkeypatch.setattr(
+        lib, "_ffprobe", lambda *a: ({"packets": _packets((5,), 9)}, "")
+    )
+    assert lib.sample_bitrate("u", {}, {"duration": 6000}) == 0
+    monkeypatch.setattr(lib, "_ffprobe", lambda *a: ({}, "probe timed out"))
+    assert lib.sample_bitrate("u", {}, {"duration": 6000}) == 0
+
+
+def test_a_swap_says_what_the_sound_loses():
+    old = {"audio": [["ger", 6], ["eng", 6]]}
+    assert lib.losses(old, {"audio": [["und", 2]]}) == ["surround", "eng"]
+    assert lib.losses(old, {"audio": [["deu", 6], ["eng", 2]]}) == []
+    assert lib.losses({"audio": [["ger", 2]]}, {"audio": [["und", 2]]}) == []
+    assert lib.losses({"broken": True}, FULL) == []
+
+
+def test_a_file_that_fails_once_is_not_broken(tmp_path, monkeypatch):
+    path = tmp_path / "a.mkv"
+    path.write_bytes(b"x")
+    answers = [
+        ({}, "EBML header parsing failed"),
+        (
+            {
+                "streams": [{"codec_type": "video", "width": 1280, "height": 720}],
+                "format": {"duration": "60", "bit_rate": "1000"},
+            },
+            "",
+        ),
+    ]
+    monkeypatch.setattr(lib, "_ffprobe", lambda p, h=None: answers.pop(0))
+    assert lib.measure_file(path)["width"] == 1280
+
+
+@pytest.mark.parametrize(
+    ("path", "known"),
+    [
+        ("films/1-ponyo.html", True),
+        ("adventure/4166-alles-steht-kopf-2.html", True),
+        ("multfilm/12-sing.html", True),
+        ("adventure/", False),
+        ("index.php?do=search", False),
+    ],
+)
+def test_megakino_pages_of_every_genre_are_known(path, known):
+    from aniworld_plus.config import MEGAKINO_SERIES_PATTERN
+
+    url = f"https://megakino33.com/{path}"
+    assert bool(MEGAKINO_SERIES_PATTERN.match(url)) is known

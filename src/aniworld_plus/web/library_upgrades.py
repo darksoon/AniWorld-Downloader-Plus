@@ -13,6 +13,10 @@ fit, the page names no cinema copy, and the stream itself was measured: sites
 write "1080p" over 720p streams, so the label alone decides nothing. A larger
 picture at a much lower bitrate is no gain either and is not offered.
 
+A film only counts as searched when every page and stream gave an answer. A
+dead link is an answer; a timeout or a search that failed is not, and such a
+film is looked at again soon.
+
 Nothing here replaces a file on its own. A hit is offered on the watch list
 page and swapped by ``upgrades.start_swap`` on a button press.
 """
@@ -24,6 +28,7 @@ import os
 import re
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -38,11 +43,23 @@ TARGET_CLASS = 1080
 SITES = ("megakino", "filmpalast", "moflix", "filmo")
 PER_RUN = 40  # films searched per run
 RECHECK_HOURS = {"cam": 24, "sound": 24, "broken": 24, "low": 7 * 24}
+# Something gave no answer: again at the next runs, but not forever that often
+RETRY_HOURS = 5
+MAX_RETRIES = 4
 PROVIDERS_PER_PAGE = 3
+STREAM_TRIES = 3
+HONEST_PLAYLISTS = ("VOE",)  # their stated bitrate was checked and is right
 PROBE_TIMEOUT = 40
+RETRY_PAUSE = 2
+BROKEN_PAUSE = 3
 # HEVC and AV1 need far fewer bits than H.264 for the same picture
 CODEC_WEIGHT = {"hevc": 1.7, "av1": 2.0, "vp9": 1.5}
 MIN_LENGTH, MAX_LENGTH = 0.93, 1.08  # new length / old length
+# From SD a picture of twice the size is worth some bits, down to this many
+SD_FLOOR = 1_100_000
+AUDIO_RATE = 128_000  # a sample reads the picture only, a file has sound too
+# What a hoster or an extractor says when the file is gone for good
+_DEAD_RE = re.compile(r"(?i)\b(?:404|410)\b|not found|no longer|deleted|removed")
 
 _VIDEO_SUFFIXES = (".mkv", ".mp4", ".avi", ".m4v", ".mov", ".ts", ".webm", ".wmv")
 _LEFTOVER_SUFFIXES = (".nfo", ".jpg", ".jpeg", ".png", ".webp")
@@ -87,7 +104,7 @@ def _number(value):
 
 
 _PROBE_FIELDS = (
-    "format=duration,bit_rate:stream=codec_type,codec_name,width,height,channels"
+    "format=duration,bit_rate:stream=index,codec_type,codec_name,width,height,channels"
     ":stream_tags=language:stream_disposition=attached_pic"
 )
 
@@ -100,18 +117,18 @@ _HLS_OPTIONS = (
 )
 
 
-def _ffprobe(target, headers=None):
+def _ffprobe(target, headers=None, extra=(), fields=_PROBE_FIELDS):
     """ffprobe's JSON for a file or stream, plus the error text ("" when fine)."""
     if ".m3u8" not in str(target):
-        return _run_ffprobe(target, headers)
+        return _run_ffprobe(target, headers, extra, fields)
     for options in _HLS_OPTIONS:
-        data, error = _run_ffprobe(target, headers, options)
+        data, error = _run_ffprobe(target, headers, (*options, *extra), fields)
         if "extension_picky" not in error:
             break
     return data, error
 
 
-def _run_ffprobe(target, headers=None, options=()):
+def _run_ffprobe(target, headers=None, options=(), fields=_PROBE_FIELDS):
     command = ["ffprobe", "-v", "error", *options]
     if headers:
         lines = "".join(
@@ -122,7 +139,7 @@ def _run_ffprobe(target, headers=None, options=()):
         command += ["-headers", lines]
     command += [
         "-show_entries",
-        _PROBE_FIELDS,
+        fields,
         "-of",
         "json",
         str(target),
@@ -204,6 +221,10 @@ def measure_file(path):
         return json.loads(row["facts"])
     data, error = _ffprobe(path)
     if error:
+        # One failed read is no proof: network storage hiccups
+        time.sleep(BROKEN_PAUSE)
+        data, error = _ffprobe(path)
+    if error:
         if error in ("ffprobe missing", "probe timed out") or filehealth.is_io_error(
             error
         ):
@@ -253,6 +274,16 @@ def measure_stream(url, headers=None):
     facts = _facts(data)
     if not facts["width"]:
         raise LookupError("no video in the stream")
+    facts["stream"] = next(
+        (
+            s["index"]
+            for s in data["streams"]
+            if s.get("codec_type") == "video"
+            and s.get("width") == facts["width"]
+            and "index" in s
+        ),
+        "v:0",
+    )
     if ".m3u8" in urlsplit(url).path:
         facts["bitrate"] = 0  # ffprobe has no usable number for a playlist
         try:
@@ -262,6 +293,45 @@ def measure_stream(url, headers=None):
         except Exception as exc:
             logger.debug("library upgrades: no playlist bitrate: %s", exc)
     return facts
+
+
+def _packet_rate(packets):
+    """Bits per second over a few separate stretches of one stream."""
+    stretches = []
+    for packet in packets:
+        at, size = _number(packet.get("pts_time")), _number(packet.get("size"))
+        if stretches and abs(at - stretches[-1][1]) < 20:
+            stretch = stretches[-1]
+            stretch[0], stretch[1] = min(stretch[0], at), max(stretch[1], at)
+            stretch[2] += size
+        else:
+            stretches.append([at, at, size])
+    stretches = [s for s in stretches if s[1] - s[0] >= 2]
+    seconds = sum(s[1] - s[0] for s in stretches)
+    if len(stretches) < 3:
+        return 0  # one scene says nothing about a film
+    return int(sum(s[2] for s in stretches) * 8 / seconds)
+
+
+def sample_bitrate(url, headers, facts):
+    """The real bitrate, from five short stretches; 0 when it cannot be read.
+
+    Some hosts write a made up BANDWIDTH into the playlist, a third of the
+    truth, and some write none.
+    """
+    length = facts.get("duration") or 0
+    if length < 600:
+        return 0
+    points = [int(length * share) for share in (0.12, 0.3, 0.48, 0.66, 0.84)]
+    options = (
+        "-select_streams",
+        str(facts.get("stream", "v:0")),
+        "-read_intervals",
+        ",".join(f"{point}%+5" for point in points),
+    )
+    data, error = _ffprobe(url, headers, options, "packet=pts_time,size")
+    rate = 0 if error else _packet_rate(data.get("packets") or [])
+    return rate + AUDIO_RATE if rate else 0
 
 
 def _weight(facts):
@@ -393,6 +463,9 @@ def scan():
             "imdb": imdb,
             "runtime": runtime,
         }
+        # what the last search found out stays until the next one
+        before = detail_of(entry) if entry else {}
+        detail.update({k: before[k] for k in ("notes", "retries") if k in before})
         upgrades._upsert(
             KIND_LIBRARY,
             path,
@@ -476,19 +549,34 @@ def _label_ok(site, label, detail):
     return bool(year) and year <= datetime.now(UTC).year - 2
 
 
-def better(detail, new):
-    """Whether measured facts beat the file on disk; the reason text if not."""
+def _enough_bits(old, new, old_class, slack=1.0):
+    """Whether a larger picture also carries what the old file showed."""
+    need = _weight(old)
+    if old_class < 720:
+        need = min(need, max(SD_FLOOR, need / 2))
+    return _weight(new) >= need * slack
+
+
+def better(detail, new, slack=1.0):
+    """Whether measured facts beat the file on disk; the reason text if not.
+
+    ``slack`` forgives the finished download a little: the offer rests on a
+    sampled bitrate.
+    """
     old, reason = detail.get("old") or {}, detail.get("reason")
     new_class = size_class(new.get("width"), new.get("height"))
     length = old.get("duration") or 60 * (detail.get("runtime") or 0)
     if length and new.get("duration"):
         share = new["duration"] / length
         fits = MIN_LENGTH <= share <= MAX_LENGTH
-        if not fits and reason == "cam" and detail.get("runtime"):
+        if not fits and reason == "cam" and 1 < share <= 1.3:
             # Whoever filmed it often left before the credits: the official
-            # length counts as well, and the old file must not be the longer one
-            official = new["duration"] / (60 * detail["runtime"])
-            fits = share > 1 and 0.94 <= official <= 1.05
+            # length counts as well. The page of the film knows it; many an
+            # nfo only repeats the length of the file.
+            fits = any(
+                minutes and 0.94 <= new["duration"] / (60 * minutes) <= 1.05
+                for minutes in (detail.get("page_runtime"), detail.get("runtime"))
+            )
         if not fits:
             return False, "other length"
         if detail.get("long_cut") and share < 0.98:
@@ -506,9 +594,26 @@ def better(detail, new):
         return False, f"only {new_class}p"
     if not new.get("bitrate"):
         return False, "bitrate unknown"
-    if _weight(new) < _weight(old):
+    if not _enough_bits(old, new, old_class, slack):
         return False, "lower bitrate"
     return True, ""
+
+
+def losses(old, new):
+    """What a swap would cost in sound: "surround" and languages like "eng"."""
+
+    def known(facts):
+        sound = (facts or {}).get("audio") or []
+        names = {str(language).lower() for language, _channels in sound}
+        return names - {"und", "mul", "zxx", ""}, max((c for _l, c in sound), default=0)
+
+    old_names, old_channels = known(old)
+    new_names, new_channels = known(new)
+    lost = []
+    if old_channels >= 6 and 0 < new_channels < 6:
+        lost.append("surround")
+    german = {"ger", "deu", "de"}
+    return lost + sorted(old_names - new_names - german)
 
 
 def _headers(provider):
@@ -523,8 +628,20 @@ def _search_titles(detail):
     return list(dict.fromkeys(titles))[:2]
 
 
-def _pages(site, detail):
-    """(title fit, url, episode) of the pages on one site that are this film."""
+def _page_runtime(site, episode):
+    """Minutes the page names for the film, or 0."""
+    name = "duration_minutes" if site == "megakino" else "runtime_min"
+    try:
+        return int(getattr(episode, name, 0) or 0)
+    except Exception:
+        return 0
+
+
+def _pages(site, detail, missed):
+    """(title fit, url, episode) of the pages on one site that are this film.
+
+    A page that could not be read goes into ``missed``.
+    """
     from ..providers import normalize_url, resolve_provider
     from . import sitesearch
     from .completeness import _pace
@@ -533,7 +650,7 @@ def _pages(site, detail):
     for keyword in _search_titles(detail):
         _pace()
         hits = []
-        for hit in sitesearch.search(site, keyword)[:15]:
+        for hit in sitesearch.search(site, keyword, raise_errors=True)[:15]:
             if re.search(r"(?i)\*?english\*?\s*$", hit["title"]):
                 continue
             fit = _titles_fit(detail["titles"], hit["title"])
@@ -551,6 +668,8 @@ def _pages(site, detail):
                 year = int(episode.release_year or 0)
             except Exception as exc:
                 logger.info("library upgrades: %s: %s", url, exc)
+                if not _DEAD_RE.search(str(exc)):
+                    missed.append(f"{site}: page not read")
                 continue
             if not year or not detail.get("year") or abs(year - detail["year"]) > 1:
                 continue
@@ -578,66 +697,135 @@ def _german_providers(site, episode):
     return list(german)
 
 
-def find(detail):
-    """The best measured copy for one film, or None. Returns (hit, notes)."""
-    from ..extractors import provider_functions
-    from ..playwright.captcha import without_captcha
+def _measure(url, provider):
+    """Facts of one hoster's stream: (facts, stream url), or raises LookupError.
+
+    The first segment of a fresh link often fails and works seconds later. A
+    file that is gone is not asked again.
+    """
     from ..providers import resolve_provider
 
-    best, notes = None, []
-    with without_captcha():
-        for site in SITES:
-            try:
-                for fit, url, episode in _pages(site, detail):
-                    label = _page_label(site, episode)
-                    if not _label_ok(site, label, detail):
-                        notes.append(f"{site}: {label or 'no label'}")
+    for attempt in range(1, STREAM_TRIES + 1):
+        try:
+            source = resolve_provider(url).episode_cls(
+                url=url,
+                selected_language="German Dub",
+                selected_provider=provider,
+            )
+            stream = source.stream_url
+            if not stream:
+                raise LookupError("no stream url")
+            return measure_stream(stream, _headers(provider)), stream
+        except Exception as exc:
+            logger.info("library upgrades: %s %s: %s", url, provider, exc)
+            if _DEAD_RE.search(str(exc)):
+                raise LookupError("dead link") from exc
+            if attempt == STREAM_TRIES or "timed out" in str(exc):
+                raise LookupError("no answer") from exc
+            time.sleep(RETRY_PAUSE)
+    raise LookupError("no answer")
+
+
+def _judge_stream(detail, new, stream, provider, fit):
+    """better(), with the bitrate sampled only when the rest already fits."""
+    good, why = better(detail, {**new, "bitrate": 10**9})
+    if good and fit == "part" and not _same_length(detail, new):
+        good, why = False, "other length"
+    if not good:
+        return False, why
+    if provider not in HONEST_PLAYLISTS or not new["bitrate"]:
+        new["bitrate"] = (
+            sample_bitrate(stream, _headers(provider), new) or new["bitrate"]
+        )
+    return better(detail, new)
+
+
+def _search_site(site, detail):
+    """One site's share of find(): ([(score, hit)], notes, missed)."""
+    from ..extractors import provider_functions
+    from ..playwright.captcha import without_captcha
+
+    hits, notes, missed = [], [], []
+    try:
+        with without_captcha():  # holds for this thread only
+            for fit, url, episode in _pages(site, detail, missed):
+                label = _page_label(site, episode)
+                if not _label_ok(site, label, detail):
+                    notes.append(f"{site}: {label or 'no label'}")
+                    continue
+                judged = {**detail, "page_runtime": _page_runtime(site, episode)}
+                usable = [
+                    p
+                    for p in _german_providers(site, episode)
+                    if f"get_direct_link_from_{p.lower()}" in provider_functions
+                ]
+                for provider in usable[:PROVIDERS_PER_PAGE]:
+                    try:
+                        new, stream = _measure(url, provider)
+                    except LookupError as exc:
+                        note = f"{site}/{provider}: {exc}"
+                        notes.append(note)
+                        if str(exc) != "dead link":
+                            missed.append(note)
                         continue
-                    tried = 0
-                    for provider in _german_providers(site, episode):
-                        if tried >= PROVIDERS_PER_PAGE:
-                            break
-                        key = f"get_direct_link_from_{provider.lower()}"
-                        if key not in provider_functions:
-                            continue
-                        tried += 1
-                        try:
-                            source = resolve_provider(url).episode_cls(
-                                url=url,
-                                selected_language="German Dub",
-                                selected_provider=provider,
-                            )
-                            new = measure_stream(source.stream_url, _headers(provider))
-                        except Exception as exc:
-                            logger.info(
-                                "library upgrades: %s %s: %s", url, provider, exc
-                            )
-                            notes.append(f"{site}/{provider}: no stream")
-                            continue
-                        good, why = better(detail, new)
-                        if good and fit == "part" and not _same_length(detail, new):
-                            good, why = False, "other length"
-                        if not good:
-                            notes.append(f"{site}/{provider}: {why}")
-                            continue
-                        score = (
-                            min(size_class(new["width"], new["height"]), TARGET_CLASS),
-                            _weight(new),
-                        )
-                        if best is None or score > best[0]:
-                            best = (
-                                score,
-                                {
-                                    "url": url,
-                                    "site": site,
-                                    "provider": provider,
-                                    "facts": new,
-                                },
-                            )
-            except Exception as exc:
-                logger.info("library upgrades: %s failed: %s", site, exc)
-                notes.append(f"{site}: {type(exc).__name__}")
-    return (best[1] if best else None), notes
+                    good, why = _judge_stream(judged, new, stream, provider, fit)
+                    if not good:
+                        note = f"{site}/{provider}: {why}"
+                        notes.append(note)
+                        if why == "bitrate unknown":
+                            missed.append(note)
+                        continue
+                    new.pop("stream", None)
+                    score = (
+                        min(size_class(new["width"], new["height"]), TARGET_CLASS),
+                        _weight(new),
+                    )
+                    hit = {
+                        "url": url,
+                        "site": site,
+                        "provider": provider,
+                        "facts": new,
+                        "page_runtime": judged["page_runtime"],
+                    }
+                    hits.append((score, hit))
+    except Exception as exc:
+        logger.info("library upgrades: %s failed: %s", site, exc)
+        notes.append(f"{site}: {type(exc).__name__}")
+        missed.append(site)
+    return hits, notes, missed
+
+
+def find(detail):
+    """The best measured copy for one film: (hit or None, notes, complete).
+
+    ``complete`` is False when a search, a page or a stream gave no answer, so
+    that nothing better was found but might be there.
+    """
+    with ThreadPoolExecutor(len(SITES)) as pool:
+        answers = list(pool.map(lambda site: _search_site(site, detail), SITES))
+    hits = [hit for found, _notes, _missed in answers for hit in found]
+    notes = [note for _hits, some, _missed in answers for note in some]
+    best = max(hits, key=lambda hit: hit[0], default=(None, None))[1]
+    return best, notes, not any(missed for _hits, _notes, missed in answers)
+
+
+def summary(detail):
+    """The last search in numbers for the page: never the notes themselves."""
+    notes = detail.get("notes")
+    if notes is None:
+        return None
+    streams = [n for n in notes if "/" in n.split(":")[0]]
+    dead = sum(n.endswith(": dead link") for n in streams)
+    silent = sum(n.endswith((": no answer", ": bitrate unknown")) for n in streams)
+    return {
+        "measured": len(streams) - dead - silent,
+        "dead": dead,
+        "cinema": sum(
+            "/" not in n.split(":")[0] and not n.endswith(("Error", "Exception"))
+            for n in notes
+        ),
+        "complete": not detail.get("retries"),
+    }
 
 
 def _same_length(detail, new):
@@ -653,13 +841,16 @@ def _due(entry, now):
         return False
     if not entry["checked_at"]:
         return entry["status"] == "watching"
-    reason = detail_of(entry).get("reason")
+    detail = detail_of(entry)
+    hours = RECHECK_HOURS.get(detail.get("reason"), 24)
+    if entry["status"] == "watching" and 0 < detail.get("retries", 0) <= MAX_RETRIES:
+        hours = RETRY_HOURS
     try:
         checked = datetime.strptime(entry["checked_at"], "%Y-%m-%d %H:%M:%S")
     except ValueError:
         return True
     age = now - checked.replace(tzinfo=UTC).timestamp()
-    return age > RECHECK_HOURS.get(reason, 24) * 3600
+    return age > hours * 3600
 
 
 def detail_of(entry):
@@ -696,11 +887,13 @@ def run(limit=PER_RUN):
     for entry in due[:limit]:
         detail = detail_of(entry)
         detail["long_cut"] = bool(_LONGER_CUT_RE.search(Path(entry["path"]).name))
-        hit, notes = find(detail)
+        hit, notes, complete = find(detail)
         values = {"checked_at": upgrades._now()}
-        detail["notes"] = notes[:8]
+        detail["notes"] = notes[:20]
+        detail["retries"] = 0 if hit or complete else detail.get("retries", 0) + 1
         if hit:
             detail["new"] = {**hit["facts"], "site": hit["site"]}
+            detail["page_runtime"] = hit.get("page_runtime") or 0
             new_class = size_class(hit["facts"]["width"], hit["facts"]["height"])
             values.update(
                 status="available",
@@ -731,7 +924,7 @@ def keeps_promise(entry, path):
         return None
     if facts.get("broken"):
         return False
-    good, why = better(detail_of(entry), facts)
+    good, why = better(detail_of(entry), facts, slack=0.85)
     if not good:
         logger.info("library upgrades: %s is not better: %s", path, why)
     return good
