@@ -38,7 +38,7 @@ top. Fixes that fit the original are offered there as pull requests too.
     <td><img src=".github/assets/plus/queue.png" alt="Download queue grouped by what needs doing"><br><b>Queue.</b> Grouped by what needs you: downloading, waiting, needs attention, done. Remaining time and size, pause it or let it run only at night.</td>
   </tr>
   <tr>
-    <td><img src=".github/assets/plus/autosync.png" alt="Auto-Sync with followed series"><br><b>Auto-Sync.</b> A cloud per series decides what gets new episodes on its own. Check first what the next run would queue — nothing is downloaded until you say so. The <b>calendar</b> shows what comes out when on AniWorld and SerienStream, with your own series marked.</td>
+    <td><img src=".github/assets/plus/autosync.png" alt="Auto-Sync with followed series"><br><b>Auto-Sync.</b> A cloud per series decides what gets new episodes on its own. Check first what the next run would queue — nothing is downloaded until you say so. The <b>calendar</b> shows what comes out when on AniWorld and SerienStream, with your own series marked. The library also lists <b>film series</b> with missing parts (compared with Wikidata, only film numbers are sent).</td>
     <td><img src=".github/assets/plus/history.png" alt="History and statistics"><br><b>History.</b> What came in, from which host, in which format, how fast — and how much space HEVC saved you.</td>
   </tr>
   <tr>
