@@ -615,6 +615,50 @@ def test_a_stale_cache_entry_is_refetched(monkeypatch):
     assert len(calls) == 1
 
 
+@pytest.fixture
+def row_view(app, tmp_path, monkeypatch):
+    """Calls a browse row whose fetch the test controls."""
+    monkeypatch.setattr(api_media, "ANIWORLD_CONFIG_DIR", tmp_path)
+
+    def call(fetch):
+        with app.test_request_context("/api/row"):
+            return app.make_response(api_media._make_browse_view("row", fetch)())
+
+    return call
+
+
+def _refused():
+    raise api_media.MoflixError("Moflix requires verification. Please try again later.")
+
+
+def test_a_failing_site_shows_its_last_row_even_after_a_restart(row_view):
+    film = {"title": "Elio", "url": "https://x/1", "poster_url": ""}
+    assert row_view(lambda: [film]).status_code == 200
+    api_media._browse_cache.clear()  # a restart
+
+    response = row_view(_refused)
+    assert response.status_code == 200
+    assert response.get_json()["results"][0]["title"] == "Elio"
+
+    # The kept row stands in for a few minutes only, not for a whole hour.
+    left = api_media._browse_cache["row"][0] + api_media.BROWSE_TTL - time.time()
+    assert 0 < left <= api_media.BROWSE_RETRY
+
+
+def test_a_failing_site_without_a_kept_row_says_why(row_view):
+    response = row_view(_refused)
+    assert response.status_code == 502
+    assert "requires verification" in response.get_json()["error"]
+
+
+@pytest.mark.parametrize("content", ["{broken", "{}", "[1]", "[]"])
+def test_a_damaged_kept_row_is_ignored(row_view, content):
+    path = api_media._row_file("row")
+    path.parent.mkdir()
+    path.write_text(content)
+    assert row_view(_refused).status_code == 502
+
+
 # ---------------------------------------------------------------------------
 # Pages
 # ---------------------------------------------------------------------------

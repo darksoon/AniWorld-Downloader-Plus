@@ -86,6 +86,7 @@
       "common.remove": "Entfernen",
       "common.refresh": "Aktualisieren",
       "common.retry": "Erneut versuchen",
+      "index.row_verification": "Die Seite verlangt gerade eine Prüfung. Bitte später erneut versuchen.",
       "common.cancel": "Abbrechen",
       "common.loading": "Wird geladen...",
       "common.timed_out": "Der Server hat nicht rechtzeitig geantwortet",

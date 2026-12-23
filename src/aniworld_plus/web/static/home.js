@@ -162,6 +162,12 @@
     visibleSections().forEach((section) => loadRow(section));
   }
 
+  function rowError(error) {
+    return /requires verification/.test(error.message)
+      ? t("index.row_verification", "The site is asking for verification right now. Please try again later.")
+      : error.message;
+  }
+
   async function loadRow(section, force) {
     const key = section.dataset.row;
     const state = browseState[key] || (browseState[key] = { loadedAt: 0, pending: null });
@@ -182,7 +188,7 @@
       })
       .catch((error) => {
         grid.innerHTML = `
-          <div class="empty-state" role="alert">${esc(error.message)}</div>
+          <div class="empty-state" role="alert">${esc(rowError(error))}</div>
           <button type="button" class="btn btn-secondary">${t("common.retry", "Try again")}</button>`;
         grid.querySelector("button").addEventListener("click", () => loadRow(section, true));
       })

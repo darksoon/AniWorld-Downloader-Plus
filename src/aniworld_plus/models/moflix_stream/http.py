@@ -110,8 +110,7 @@ def _browser_get(url):
             solver.ready_to_submit(page)
             page.wait_for_timeout(1000)
         page.wait_for_function("window.bootstrapData?.csrf_token", timeout=15000)
-        result = page.evaluate(
-            """async (url) => {
+        script = """async (url) => {
                 const headers = new URL(url).pathname.startsWith('/api/') ? {
                     'Accept': 'application/json',
                     'X-Requested-With': 'XMLHttpRequest',
@@ -129,10 +128,14 @@ def _browser_get(url):
                     headers: Object.fromEntries(response.headers),
                     body: await response.text()
                 };
-            }""",
-            url,
-            isolated_context=False,
-        )
+            }"""
+        for attempt in range(2):
+            result = page.evaluate(script, url, isolated_context=False)
+            challenged = result["headers"].get("cf-mitigated") == "challenge"
+            if not challenged or attempt:
+                break
+            # The site sometimes refuses the first call of a fresh page.
+            page.wait_for_timeout(2000)
         _export_session_cookies(context)
         response = requests.Response()
         response.url = result["url"]

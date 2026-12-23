@@ -3,12 +3,14 @@
 import contextlib
 import hashlib
 import ipaddress
+import json
 import os
 import re
 import socket
 import tempfile
 import threading
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 from curl_cffi.requests.exceptions import HTTPError as CurlHTTPError
@@ -59,6 +61,8 @@ _MAX_PROXY_IMAGE_BYTES = 8 * 1024 * 1024
 # Browse rows change slowly, so cache them for an hour per process.
 BROWSE_TTL = 3600
 _browse_cache = {}
+# How long a kept row stands in before a site that failed is asked again.
+BROWSE_RETRY = 300
 
 # Sites that list one movie per page instead of seasons.
 SINGLE_PAGE_SITES = ("MegaKino", "FilmPalast", "Filmo")
@@ -970,15 +974,60 @@ def _cached(key, fetch, *, raise_errors=False):
     return results
 
 
+def _row_file(key):
+    return Path(ANIWORLD_CONFIG_DIR) / "browse_rows" / f"{key}.json"
+
+
+def _keep_row(key, results):
+    """Remember a good row on disk, so it survives a restart."""
+    path = _row_file(key)
+    tmp = None
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(results, handle)
+        os.replace(tmp, path)
+    except (OSError, TypeError, ValueError) as exc:
+        logger.debug("Browse row '%s' could not be kept: %s", key, exc)
+        if tmp:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
+
+
+def _kept_row(key):
+    """The last good row of a site that does not answer right now, or None."""
+    entry = _browse_cache.get(key)
+    results = entry[1] if entry else None
+    if not results:
+        try:
+            results = json.loads(_row_file(key).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        if not isinstance(results, list) or not all(
+            isinstance(item, dict) for item in results
+        ):
+            return None
+    if results:
+        _browse_cache[key] = (time.time() - BROWSE_TTL + BROWSE_RETRY, results)
+    return results or None
+
+
 def _make_browse_view(key, fetch):
+    def fetch_and_keep():
+        results = fetch()
+        if results:
+            _keep_row(key, results)
+        return results
+
     def view():
         try:
-            results = _cached(key, fetch, raise_errors=True)
-        except MoflixError as exc:
-            return jsonify({"error": str(exc)}), 502
+            results = _cached(key, fetch_and_keep, raise_errors=True)
         except Exception as exc:
             logger.warning("Browse fetch '%s' failed (%s)", key, type(exc).__name__)
-            results = None
+            results = _kept_row(key)
+            if results is None and isinstance(exc, MoflixError):
+                return jsonify({"error": str(exc)}), 502
         if results is None:
             return jsonify({"error": f"Failed to fetch {key.replace('_', ' ')}"}), 500
         return jsonify(

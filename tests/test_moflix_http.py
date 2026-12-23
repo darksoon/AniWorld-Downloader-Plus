@@ -118,7 +118,8 @@ def test_json_preserves_http_errors():
 
 
 @pytest.mark.parametrize(
-    "outcome", ["success", "forbidden", "navigation-error", "challenge-timeout"]
+    "outcome",
+    ["success", "refused-once", "forbidden", "navigation-error", "challenge-timeout"],
 )
 def test_browser_response_and_cleanup(monkeypatch, outcome):
     from patchright import sync_api
@@ -134,6 +135,10 @@ def test_browser_response_and_cleanup(monkeypatch, outcome):
         "headers": {"content-type": "application/json"},
         "body": json.dumps({"pagination": {"data": [{"id": 42}]}}),
     }
+    if outcome == "refused-once":
+        good = page.evaluate.return_value
+        refused = {**good, "status": 403, "headers": {"cf-mitigated": "challenge"}}
+        page.evaluate.side_effect = [refused, good]
     if outcome == "navigation-error":
         page.goto.side_effect = RuntimeError("navigation failed")
     handle = SimpleNamespace(context=Mock(), close=Mock())
@@ -167,6 +172,7 @@ def test_browser_response_and_cleanup(monkeypatch, outcome):
         else:
             result.raise_for_status()
         assert page.evaluate.call_args.args[1] == URL
+        assert page.evaluate.call_count == (2 if outcome == "refused-once" else 1)
         assert page.evaluate.call_args.kwargs["isolated_context"] is False
     handle.close.assert_called_once()
 
