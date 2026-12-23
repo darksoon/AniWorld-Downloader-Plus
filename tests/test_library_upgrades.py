@@ -477,6 +477,8 @@ def _swap(library, monkeypatch, new_facts=FULL, old_probe=GOOD, reason="low"):
     monkeypatch.setattr("aniworld_plus.web.worker.ensure_started", lambda: None)
     monkeypatch.setattr(lib, "measure_file", lambda p: new_facts)
     queue_id = upgrades.start_swap(entry_id)
+    assert path.exists(), "in place until the download starts"
+    upgrades.begin(db.get_queue_item(queue_id), URL)
     assert not path.exists()
     new = library / "Ponyo Das Abenteuer (2008)" / "Ponyo Das Abenteuer (2008).mkv"
     new.parent.mkdir()

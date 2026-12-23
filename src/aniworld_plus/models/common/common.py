@@ -1299,29 +1299,27 @@ def _fetch_hls_byte_range(session, url, headers, timeout, byte_range):
         return data
 
 
+class _SegmentRefused(Exception):
+    """A host asked for fewer requests instead of sending the segment."""
+
+
 def _get_segment(session, url, headers, timeout, check_cancelled):
-    """GET one segment, waiting as long as its host asks for fewer requests."""
-    from .hls import THROTTLE_CODES, THROTTLE_PATIENCE, _retry_after, _throttle_for
+    """GET one segment, keeping to the pace its host allows."""
+    from .hls import THROTTLE_CODES, _retry_after, _throttle_for
 
     throttle = _throttle_for(url)
-    give_up = None
-    while True:
-        throttle.acquire(check_cancelled)
-        try:
-            resp = session.get(url, headers=headers, timeout=timeout)
-            if getattr(resp, "status_code", 200) not in THROTTLE_CODES:
-                resp.raise_for_status()
-                content = resp.content
-                throttle.answered()
-                return content
+    throttle.acquire(check_cancelled)
+    try:
+        resp = session.get(url, headers=headers, timeout=timeout)
+        if getattr(resp, "status_code", 200) in THROTTLE_CODES:
             throttle.refused(_retry_after(resp))
-        finally:
-            throttle.release()
-        now = time.monotonic()
-        give_up = give_up or now + THROTTLE_PATIENCE
-        if now >= give_up:
-            resp.raise_for_status()
-            raise ValueError("The host keeps refusing the segment")
+            raise _SegmentRefused(f"HTTP {resp.status_code}: the host refuses segments")
+        resp.raise_for_status()
+        content = resp.content
+        throttle.answered()
+        return content
+    finally:
+        throttle.release()
 
 
 def _fetch_hls_segment(
@@ -1341,15 +1339,24 @@ def _fetch_hls_segment(
     Cloudflare 522 origin timeout) no longer has to abort the whole download — we
     retry the same path on the other mirrors (two passes, short backoff) before
     giving up. Segments on a single host still just retry that host.
+
+    A host that asks for fewer requests is left alone while another one can
+    answer. Only when all of them refuse does the segment wait, up to
+    THROTTLE_PATIENCE.
     """
     from urllib.parse import urlparse, urlunparse
 
+    from .hls import THROTTLE_PATIENCE, _throttle_for
+
     parsed = urlparse(seg_url)
     ordered = [parsed.netloc] + [h for h in hosts if h and h != parsed.netloc]
-    last_exc = None
-    for attempt in range(2):
-        for host in ordered:
-            url = urlunparse(parsed._replace(netloc=host))
+    urls = [urlunparse(parsed._replace(netloc=host)) for host in ordered]
+    give_up = None
+    failures = 0
+    while True:
+        refused = False
+        last_exc = None
+        for url in sorted(urls, key=lambda url: _throttle_for(url).wait_time()):
             try:
                 if byte_range is not None:
                     return _fetch_hls_byte_range(
@@ -1358,11 +1365,21 @@ def _fetch_hls_segment(
                 return _get_segment(session, url, headers, timeout, check_cancelled)
             except DownloadCancelled:
                 raise
+            except _SegmentRefused as exc:
+                refused = True
+                last_exc = exc
             except Exception as exc:
                 last_exc = exc
-        if attempt == 0:
-            time.sleep(1.0)
-    raise last_exc
+        if refused:
+            now = time.monotonic()
+            give_up = give_up or now + THROTTLE_PATIENCE
+            if now >= give_up:
+                raise last_exc
+            continue
+        failures += 1
+        if failures == 2:
+            raise last_exc
+        time.sleep(1.0)
 
 
 def _manual_segment_data(session, segments, headers, hosts):
@@ -1377,11 +1394,20 @@ def _manual_segment_data(session, segments, headers, hosts):
 
     from .hls import get_concurrency
 
+    def stop_if_forced():
+        if _force_cancel_requested():
+            raise DownloadCancelled("Download cancelled")
+
     workers = min(get_concurrency(), len(segments))
     if workers == 1 or any(byte_range for _, byte_range in segments):
         for url, byte_range in segments:
             yield _fetch_hls_segment(
-                session, url, headers, hosts, byte_range=byte_range
+                session,
+                url,
+                headers,
+                hosts,
+                byte_range=byte_range,
+                check_cancelled=stop_if_forced,
             )
         return
 
@@ -2006,13 +2032,20 @@ def download(self):
                     _remove_episode_dirs(self)
                     raise
 
+                # The same broken data twice: a third full download ends there too
+                corrupt = "Invalid data found when processing input"
+                broken_file = corrupt in str(e) and corrupt in str(
+                    provider_errors.get(provider_name, "")
+                )
                 provider_errors[provider_name] = e
                 logger.warning(
                     f"Download attempt {attempt}/{provider_retries} failed for provider "
                     f"{provider_name}: {e}"
                 )
-                if attempt < provider_retries and not isinstance(
-                    e, (PlayerLinkGone, ProviderUnavailable)
+                if (
+                    attempt < provider_retries
+                    and not broken_file
+                    and not isinstance(e, (PlayerLinkGone, ProviderUnavailable))
                 ):
                     logger.debug(f"Retrying download with provider {provider_name}...")
                     continue

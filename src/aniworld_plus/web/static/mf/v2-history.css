@@ -348,7 +348,7 @@
 
 .hv2-recent td { white-space: nowrap; }
 /* never push the table past its card */
-.hv2-list { overflow-x: auto; }
+.hv2-list { position: relative; overflow-x: auto; }
 
 .hv2-cell-title {
   display: flex;
@@ -553,7 +553,7 @@
 }
 
 @media (max-width: 900px) {
-  .hv2-list { overflow-x: auto; }
+  .hv2-list { position: relative; overflow-x: auto; }
 }
 
 @media (max-width: 720px) {

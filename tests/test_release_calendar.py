@@ -32,9 +32,12 @@ def subbed(**changes):
 
 @pytest.fixture
 def site(monkeypatch):
+    looked_for = set()
+
     def use(aniworld=(), sto=()):
         answers = {"aniworld": {DAY: list(aniworld)}, "sto": {DAY: list(sto)}}
         monkeypatch.setattr(release_calendar, "_cache", {})
+        monkeypatch.setattr(release_calendar, "_looked_for", looked_for)
         monkeypatch.setattr(release_calendar, "_download", answers.__getitem__)
 
     return use
@@ -217,10 +220,60 @@ def test_a_watched_series_is_checked_once_its_dub_is_out(monkeypatch, site):
     assert started == []
     site([raw()])
     release_calendar.check_dubs()
-    assert started == [entry["id"]]
+    release_calendar.check_dubs()
+    assert started == [entry["id"]], "once per episode, not on every round"
     watchlist.remove(entry_id=entry["id"])
 
 
 def test_the_page_and_its_nav_entry(client):
     assert b"calList" in client.get("/calendar").data
     assert b'data-page="calendar"' in client.get("/").data
+
+
+@pytest.mark.parametrize(
+    "site_name, field", [("aniworld", "audio_lang"), ("sto", "language_id")]
+)
+def test_one_broken_entry_does_not_lose_the_others(site, site_name, field):
+    good = raw(url="/serie/x/staffel-1/episode-3") if site_name == "sto" else raw()
+    site(**{site_name: [raw(**{field: ["de"]}), good]})
+    entries, failed = release_calendar.all_entries()
+    assert len(entries) == 1 and failed == []
+
+
+def test_a_loosely_matched_folder_gets_nothing_from_the_calendar(site, downloads):
+    folder = downloads / "Girl Senpai"
+    folder.mkdir()
+    (folder / "Girl Senpai S01E01.mkv").write_bytes(b"x")
+    from aniworld_plus.web.completeness import _cache_key
+
+    db.completeness_store_match(
+        _cache_key("Girl Senpai", "aniworld"), FROST, "Dream of Girl Senpai"
+    )
+    site([raw(title="Dream of Girl Senpai")])
+    assert release_calendar.library_copies({FROST})
+    assert release_calendar.missed_releases() == []
+
+
+def test_the_folder_with_the_gap_is_kept(downloads, monkeypatch):
+    from aniworld_plus.web.autosync import _keep_in_folder
+
+    monkeypatch.setenv("ANIWORLD_REUSE_EXISTING_FOLDER", "0")
+    for name in ("Frost", "Frosty Days"):
+        (downloads / name).mkdir()
+    _keep_in_folder(downloads / "Frosty Days", FROST, "Frost")
+    assert db.get_folder_match("Frosty Days") is None
+    _keep_in_folder(downloads / "Frost", FROST, "Frost")
+    assert db.get_folder_match("Frost")["series_url"] == FROST
+
+
+def test_an_ignored_episode_is_never_announced(monkeypatch):
+    from aniworld_plus.web import ignored_episodes
+
+    urls = [f"{FROST}/staffel-1/episode-{n}" for n in (3, 4)]
+    season = type("Season", (), {"__init__": lambda self, url: None, "episodes": []})
+    episode = type("Episode", (), {"__init__": lambda self, url, season: None})
+    provider = type("P", (), {"season_cls": season, "episode_cls": episode})
+    monkeypatch.setattr(autosync, "resolve_provider", lambda url: provider)
+    monkeypatch.setattr(autosync, "episode_is_downloaded", lambda *a, **k: False)
+    monkeypatch.setattr(ignored_episodes, "load", lambda: {normalize_url(urls[0])})
+    assert autosync._announced_episodes(urls, set()) == urls[1:]

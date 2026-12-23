@@ -197,6 +197,18 @@
     return lost.length ? t("upgrades.losses", "Sound lost in the swap: {what}", { what: lost.join(", ") }) : "";
   }
 
+  const ERRORS_DE = {
+    "The download failed; the old file is back": "Der Download ist gescheitert, die alte Datei ist wieder da",
+    "The new download was not better; the old file is back": "Die neue Fassung war nicht besser, die alte Datei ist wieder da",
+    "The download waited for a captcha too long": "Der Download hat zu lange auf ein Captcha gewartet",
+    "The swap was called off; the old file is in place": "Der Tausch wurde abgebrochen, die alte Datei ist an ihrem Platz",
+  };
+
+  function errorText(entry) {
+    const text = entry.last_error || "";
+    return (window.UI_LANGUAGE === "de" && ERRORS_DE[text]) || text;
+  }
+
   function row(entry) {
     const library = entry.kind === "library";
     const [cls, icon, key, fallback] = (library && entry.status === "watching" && searchState(entry)) ||
@@ -206,7 +218,7 @@
     const from = entry.label || "?";
     // No arrow for a library film without a hit: 1080p would look like an offer
     const to = entry.new_label || (library ? "" : film ? "HD" : "German Dub");
-    const change = to
+    const change = to && to !== from
       ? `${esc(from)} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i> ${esc(to)}`
       : esc(from);
     const actions = [];
@@ -232,7 +244,7 @@
         ${lossText(entry) ? `<span class="up-file up-facts up-loss"><i class="fa-solid fa-volume-xmark" aria-hidden="true"></i> ${esc(lossText(entry))}</span>` : ""}
       </div>
       <span class="up-change">${change}</span>
-      <span class="wl-state wl-${cls}" title="${esc(entry.last_error || "")}"><i class="fa-solid ${icon}" aria-hidden="true"></i>${esc(t(key, fallback))}</span>
+      <span class="wl-state wl-${cls}" title="${esc(errorText(entry))}"><i class="fa-solid ${icon}" aria-hidden="true"></i>${esc(t(key, fallback))}</span>
       <span class="wl-meta">${esc(checked)}</span>
       <span class="up-actions">${actions.join("")}</span>
     </article>`;

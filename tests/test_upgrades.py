@@ -115,6 +115,8 @@ def _swap(tmp_path, monkeypatch, table=lambda p: GOOD):
     item = db.get_queue_item(queue_id)
     assert item["source"] == "upgrade"
     backup = film.with_name(film.name + upgrades.UPGRADE_SUFFIX)
+    assert film.exists() and not backup.exists(), "in place until the download starts"
+    upgrades.begin(item, FILM)
     assert backup.exists() and not film.exists()
     return entry_id, film, backup, queue_id
 
@@ -400,6 +402,53 @@ def test_retrying_a_failed_swap_moves_the_old_file_aside_again(
 
     entry = upgrades.get(entry_id)
     assert entry["status"] == "queued"
-    assert entry["queue_id"] and not old.exists()
+    assert entry["queue_id"] and old.exists()
+    upgrades.begin(db.get_queue_item(entry["queue_id"]), FILM)
+    assert not old.exists()
     items = db.get_queue()
     assert [i["id"] for i in items] == [entry["queue_id"]]
+
+
+def test_a_swap_never_lands_on_a_file_that_was_there_before(tmp_path):
+    import os
+    from datetime import UTC, datetime
+
+    other = tmp_path / "Some Film (2026).mkv"
+    other.write_bytes(b"english")
+    began = datetime(2026, 12, 23, 12, 0, tzinfo=UTC)
+    item = {"source": "upgrade", "created_at": f"{began:%Y-%m-%d %H:%M:%S}"}
+
+    os.utime(other, (began.timestamp() - 60,) * 2)
+    assert upgrades.occupied(item, other)
+    assert not upgrades.occupied({**item, "source": "manual"}, other)
+    os.utime(other, (began.timestamp() + 60,) * 2)
+    assert not upgrades.occupied(item, other), "written by an earlier try"
+    assert not upgrades.occupied(item, tmp_path / "new.mkv")
+    assert not upgrades.occupied(item, None)
+
+
+def test_a_swap_called_off_before_its_download_leaves_the_film(tmp_path, monkeypatch):
+    entry_id, film = _watched(tmp_path)
+    upgrades._update(entry_id, status="available", new_label="HD")
+    _probes(monkeypatch, lambda p: GOOD)
+    queue_id = upgrades.start_swap(entry_id)
+    assert upgrades.settle_swaps() == (0, 0)
+    db.remove_from_queue(queue_id)
+    assert upgrades.settle_swaps() == (0, 1)
+    assert film.read_bytes() == b"old"
+    assert "called off" in upgrades.get(entry_id)["last_error"]
+
+
+def test_an_older_failed_try_starts_a_real_swap(tmp_path, monkeypatch):
+    entry_id, film, _backup, first = _swap(tmp_path, monkeypatch)
+    _finish(first)
+    upgrades.settle_swaps()
+    second = upgrades.start_swap(entry_id)
+    with pytest.raises(LookupError):
+        upgrades.retry_swap(first)  # the second try is still waiting
+    upgrades.begin(db.get_queue_item(second), FILM)
+    _finish(second)
+    upgrades.settle_swaps()
+    third = upgrades.retry_swap(first)
+    assert third and upgrades.get(entry_id)["queue_id"] == third
+    assert film.exists()

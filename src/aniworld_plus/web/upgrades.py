@@ -24,6 +24,7 @@ its series by hand, and only on a button press.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import threading
@@ -750,7 +751,11 @@ def swapping_urls():
 
 
 def start_swap(entry_id):
-    """Move the old file aside and queue the better version. Raises LookupError.
+    """Queue the better version of a file. Raises LookupError.
+
+    A film stays in place until its download starts (``begin``): several swaps
+    wait in line for hours, and it can be watched until then. A subtitled
+    episode moves aside at once, or the queue would call the dub present.
 
     The lock covers only the decision and the rename; queueing (which may load
     the series page) runs outside it so the worker's settle never waits on it.
@@ -794,11 +799,14 @@ def start_swap(entry_id):
             queue_id=None,
             last_error=None,
         )
-        try:
-            os.rename(target, backup)
-        except OSError as exc:
-            _update(entry_id, status=previous, backup=None, last_error=str(exc)[:300])
-            raise LookupError(str(exc)) from exc
+        if entry["kind"] == KIND_DUB:
+            try:
+                os.rename(target, backup)
+            except OSError as exc:
+                _update(
+                    entry_id, status=previous, backup=None, last_error=str(exc)[:300]
+                )
+                raise LookupError(str(exc)) from exc
     try:
         queue_id = _queue(entry)
     except BaseException as exc:
@@ -817,19 +825,64 @@ def start_swap(entry_id):
     return queue_id
 
 
+def begin(item, url):
+    """Move the old film aside, right before its new version is downloaded."""
+    if item.get("source") != "upgrade":
+        return
+    with _swap_lock:
+        for entry in entries(include_finished=False):
+            if entry["status"] != "queued" or not entry.get("backup"):
+                continue
+            # No queue id yet: the worker was faster than start_swap
+            if entry["queue_id"] != item["id"] and not (
+                entry["queue_id"] is None and entry["source_url"] == url
+            ):
+                continue
+            target, backup = Path(entry["path"]), Path(entry["backup"])
+            if target.is_file() and not backup.exists():
+                os.rename(target, backup)
+                _update(entry["id"], swapped_at=_now())
+
+
+def occupied(item, path):
+    """True when a swap's download would land on a file that was there before.
+
+    It would be merged into that file, which then counts as the swap's own
+    copy and is deleted when it turns out to be no better.
+    """
+    if item.get("source") != "upgrade" or path is None:
+        return False
+    try:
+        queued = datetime.strptime(item["created_at"], "%Y-%m-%d %H:%M:%S")
+        written = Path(path).stat().st_mtime
+    except (KeyError, OSError, TypeError, ValueError):
+        return False
+    return written < queued.replace(tzinfo=UTC).timestamp()
+
+
 def retry_swap(queue_id):
     """Swap again when this queue item was a swap that failed.
 
     Its old file is back in place, so running the bare download again would
     leave both copies side by side. None when the item is no such swap, else
-    the id of the new queue item. Raises LookupError like start_swap.
+    the id of the new queue item. Raises LookupError like start_swap. An older
+    failed try of the same film counts too, whatever became of it since.
     """
+    item = db.get_queue_item(queue_id)
     with db.session() as conn:
         _ensure(conn)
         row = conn.execute(
             "SELECT id FROM homelab_upgrades WHERE queue_id = ? AND status = 'failed'",
             (queue_id,),
         ).fetchone()
+        if not row and item and item.get("source") == "upgrade":
+            urls = item["episodes"]
+            urls = json.loads(urls) if isinstance(urls, str) else urls
+            row = conn.execute(
+                "SELECT id FROM homelab_upgrades WHERE source_url = ?"
+                " ORDER BY status = 'done', id DESC",
+                (urls[0] if urls else "",),
+            ).fetchone()
     if not row:
         return None
     new_id = start_swap(row[0])
@@ -1028,7 +1081,10 @@ def _settle(entry):
     if not backup.exists():
         if original.exists():
             _update(
-                entry["id"], status="failed", backup=None, last_error="Put back by hand"
+                entry["id"],
+                status="failed",
+                backup=None,
+                last_error="The swap was called off; the old file is in place",
             )
             return False
         # Gone from sight but not back: maybe a storage branch is missing

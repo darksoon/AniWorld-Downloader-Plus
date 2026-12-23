@@ -303,3 +303,22 @@ def test_an_expired_login_form_goes_back_with_a_note(make_app):
     assert "expired=1" in response.headers["Location"]
     page = client.get(response.headers["Location"]).get_data(as_text=True)
     assert "expired" in page
+
+
+def test_every_changing_endpoint_open_to_users_is_a_known_one(app):
+    """A new one has to be added to ADMIN_ENDPOINTS, or here on purpose."""
+    from aniworld_plus.web.views import ADMIN_ENDPOINTS
+
+    changing = {
+        rule.endpoint
+        for rule in app.url_map.iter_rules()
+        if rule.methods & {"POST", "PUT", "PATCH", "DELETE"}
+    }
+    names = (
+        "cancel_item captcha_click captcha_skip force_cancel_item mark_read "
+        "remove_item requests_withdraw resume_failed retry_item search "
+        "start_download unpark_item"
+    )
+    known = {f"api.{name}" for name in names.split()}
+    found = {name for name in changing - ADMIN_ENDPOINTS if name.startswith("api.")}
+    assert found == known

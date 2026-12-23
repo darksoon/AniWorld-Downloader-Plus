@@ -29,7 +29,7 @@ try:
         watch as episode_watch,
     )
     from ..common.extraction import require_provider_link, resolve_stream_url
-    from ..common.naming import template_path
+    from ..common.naming import template_has_season, template_path
     from ..common.paths import resolve_download_path
     from ..common.provider_map import host_to_provider
 except ImportError:
@@ -61,7 +61,7 @@ except ImportError:
         require_provider_link,
         resolve_stream_url,
     )
-    from aniworld_plus.models.common.naming import template_path
+    from aniworld_plus.models.common.naming import template_has_season, template_path
     from aniworld_plus.models.common.paths import resolve_download_path
     from aniworld_plus.models.common.provider_map import host_to_provider
 
@@ -1063,11 +1063,18 @@ class MegaKinoEpisode:
         # show or none, which would split a show into several folders.
         return self.__show_path(self.season_number)
 
+    @property
+    def __title_names_season(self):
+        return bool(_SEASON_SUFFIX.search(self.title_cleaned or ""))
+
     def __show_path(self, season):
         template = os.getenv("ANIWORLD_NAMING_TEMPLATE", NAMING_TEMPLATE)
-        if not re.search(r"\{season\b|%season%", template):
+        if not template_has_season(template):
             # Only the page's own title and year keep the seasons apart then.
-            return self.__template_path(self.title_cleaned, self.release_year, "")
+            title = self.title_cleaned
+            if season > 1 and not self.__title_names_season:
+                title = f"{title} - {season} Staffel"
+            return self.__template_path(title, self.release_year, "")
         show = _SEASON_SUFFIX.sub("", self.title_cleaned or "")
         return self.__template_path(show, "", f"{season:02d}")
 
@@ -1078,6 +1085,8 @@ class MegaKinoEpisode:
         extension = self.__new_path.suffix
         if not self.is_series:
             return [folder / f"{self.title_cleaned} ({self.release_year}){extension}"]
+        if self.season_number > 1 and not self.__title_names_season:
+            return []  # those names could just as well hold season 1
         number = self.__episode_index or 1
         paths = [folder / f"{self.title_cleaned} - E{number:02d}{extension}"]
         # Every season used to be its own show with a season 01. Without a season

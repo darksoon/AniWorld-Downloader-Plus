@@ -388,7 +388,9 @@ def find_candidates():
         try:
             candidates += [
                 record
-                for record in release_calendar.missed_releases(announced)
+                for record in release_calendar.missed_releases(
+                    {candidate["series_url"] for candidate in candidates}
+                )
                 if db._excl_norm(record["series_url"]) not in excluded
             ]
         except Exception as exc:  # the list above still counts
@@ -540,7 +542,9 @@ def _announced_episodes(episode_urls, have, *, ambiguous_urls=None):
             missing.append(url)
         elif ambiguous_urls is not None:
             ambiguous_urls.add(url)
-    return missing
+    from . import ignored_episodes
+
+    return ignored_episodes.split(missing)[0]
 
 
 def _handle(candidate, provider_name, dry=False):
@@ -724,6 +728,9 @@ def _handle(candidate, provider_name, dry=False):
             "labels": [episode_label(url) for url in missing[:40]],
         }
 
+    if candidate.get("announced_only") or candidate.get("backfill"):
+        _keep_in_folder(candidate["folder"], series_url, series.title or title)
+
     if candidate.get("source") == "repair":
         queue_id = db.add_repair_to_queue(
             series.title or title,
@@ -813,6 +820,20 @@ def _writes_into(folder, series_url, title):
     from ..models.common.titles import existing_series_folder
 
     return existing_series_folder(folder.parent, title or "") == folder
+
+
+def _keep_in_folder(folder, series_url, title):
+    """Tie the folder whose gap is being filled, so the episode lands in it.
+
+    Without the setting to reuse folders the downloader would otherwise start
+    a second one, named by the template, and the gap here would stay open.
+    """
+    from ..models.common.titles import reuse_existing_folder_enabled
+
+    if reuse_existing_folder_enabled() or db.get_folder_match(folder.name):
+        return
+    if _writes_into(folder, series_url, title):
+        db.set_folder_match(folder.name, series_url, title or "")
 
 
 def backfill_candidates(skip_folders=(), limit=BACKFILL_MAX_SERIES):

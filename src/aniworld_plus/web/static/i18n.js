@@ -882,7 +882,22 @@
   };
 
   window.applyTranslations = apply;
+  const TITLES_DE = {
+    Library: "Bibliothek",
+    Queue: "Warteschlange",
+    History: "Verlauf",
+    Calendar: "Kalender",
+    Requests: "Anfragen",
+    Settings: "Einstellungen",
+    "Watch list": "Merkliste",
+    "Sign in": "Anmelden",
+  };
+
   document.addEventListener("DOMContentLoaded", function () {
     apply(document);
+    const page = document.title.split(" - ")[0];
+    if (language === "de" && TITLES_DE[page]) {
+      document.title = TITLES_DE[page] + document.title.slice(page.length);
+    }
   });
 })();

@@ -68,6 +68,7 @@ _cache = {}  # site -> {"at", "entries", "ok_at", "error"}
 _fetch_locks = {site: threading.Lock() for site in SITES}
 _lock = threading.Lock()
 _started = False
+_looked_for = set()  # (watch list id, episode URL) a check was started for
 
 
 # ---------------------------------------------------------------------------
@@ -76,8 +77,11 @@ _started = False
 def _language(site, raw):
     """The app's language name for one entry, None when it is another one."""
     if site == "sto":
-        return {1: DUB, 2: "English Dub"}.get(raw.get("language_id"))
+        number = raw.get("language_id")
+        return {1: DUB, 2: "English Dub"}.get(number if type(number) is int else None)
     audio, subtitle = raw.get("audio_lang"), raw.get("subtitle_lang")
+    if not all(value is None or isinstance(value, str) for value in (audio, subtitle)):
+        return None
     if not subtitle:
         return {"de": DUB, "en": "English Dub"}.get(audio)
     return {"de": SUB, "en": "English Sub"}.get(subtitle)
@@ -358,6 +362,8 @@ def missed_releases(known_series=()):
     ``known_series`` are the ones AutoSync looks at anyway. The records look
     like those of the "newest episodes" list, but name only these episodes.
     """
+    from .autosync import _writes_into
+
     known = {normalize_url(url) for url in known_series}
     entries, _ = all_entries()
     # Season 0 holds films and specials, never loaded on their own
@@ -371,6 +377,9 @@ def missed_releases(known_series=()):
     for series_url, found in copies.items():
         episodes = [e for e in released if e["series_url"] == series_url]
         for copy in found:
+            # Loosely matched: the download would start a second folder
+            if not _writes_into(copy["folder"], series_url, episodes[0]["title"]):
+                continue
             have, languages = _copy_state(copy)
             wanted = {}
             for entry in episodes:
@@ -449,9 +458,13 @@ def check_dubs():
     # Out already and on the watch list: look now, not in a few hours
     for url, entry in watched.items():
         last = (entry.get("checked_at") or "")[:10]
-        if any(
-            e["released"] and e["series_url"] == url and e["date"] >= last for e in dubs
-        ):
+        fresh = {
+            (entry["id"], e["url"])
+            for e in dubs
+            if e["released"] and e["series_url"] == url and e["date"] >= last
+        }
+        if fresh - _looked_for:  # once per episode, not every hour of its day
+            _looked_for.update(fresh)
             watchlist.start_check(entry["id"])
 
     first = {}

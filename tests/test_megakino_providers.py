@@ -290,3 +290,37 @@ def test_web_seasons_show_the_season_number(monkeypatch):
     url = serial(monkeypatch, "Hijack - 2 Staffel")
     seasons = api_media._single_page_seasons(resolve_provider(url), url)
     assert [(s["season_number"], s["episode_count"]) for s in seasons] == [(2, 1)]
+
+
+@pytest.mark.parametrize(
+    "old",
+    [
+        "Severance (2023)/Season 01/Severance S01E001.mkv",
+        "Severance/Severance - E01.mkv",
+    ],
+)
+def test_an_old_season_one_is_not_taken_for_season_two(monkeypatch, tmp_path, old):
+    monkeypatch.setenv(
+        "ANIWORLD_NAMING_TEMPLATE",
+        "{title} ({year})/Season {season}/{title} S{season}E{episode}.mkv",
+    )
+    url = "https://megakino.example/drama/5218-severance-staffel-2.html"
+    serial(monkeypatch, "Severance")
+    path = tmp_path / old
+    path.parent.mkdir(parents=True)
+    path.touch()
+    found = MegaKinoEpisode(url, selected_path=str(tmp_path))._episode_path
+    assert found != path and "S02E001" in found.name
+
+
+def test_a_season_only_the_address_names_gets_its_own_path(monkeypatch, tmp_path):
+    monkeypatch.setenv("ANIWORLD_NAMING_TEMPLATE", "{title}/{title} E{episode}.mkv")
+    serial(monkeypatch, "Severance")
+    paths = {
+        MegaKinoEpisode(
+            f"https://megakino.example/drama/5218-severance{end}.html",
+            selected_path=str(tmp_path),
+        )._episode_path
+        for end in ("", "-staffel-2")
+    }
+    assert len(paths) == 2

@@ -29,7 +29,12 @@ try:
     )
     from ..common.extraction import require_provider_link, resolve_stream_url
     from ..common.http import get_html
-    from ..common.naming import naming_extension, naming_template, template_path
+    from ..common.naming import (
+        naming_extension,
+        naming_template,
+        template_has_season,
+        template_path,
+    )
     from ..common.paths import resolve_download_path
     from ..common.provider_map import host_to_provider
 except ImportError:
@@ -65,6 +70,7 @@ except ImportError:
     from aniworld_plus.models.common.naming import (
         naming_extension,
         naming_template,
+        template_has_season,
         template_path,
     )
     from aniworld_plus.models.common.paths import resolve_download_path
@@ -439,11 +445,15 @@ class FilmPalastEpisode:
         return self.__episode_path
 
     def __series_path(self):
+        title = clean_title(self.series_title)
+        if self.season_number > 1 and not template_has_season(naming_template()):
+            # Nothing else in the path would keep the seasons apart
+            title = f"{title} - Staffel {self.season_number}"
         return template_path(
             self.selected_path,
             naming_template(),
             {
-                "title": clean_title(self.series_title),
+                "title": title,
                 # Episode pages give the year of their season or of the show,
                 # which would split a show into several folders.
                 "year": "",

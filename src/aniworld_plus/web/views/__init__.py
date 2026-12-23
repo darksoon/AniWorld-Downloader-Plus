@@ -94,6 +94,7 @@ ADMIN_ENDPOINTS = {
     "api.upgrades_check",
     "api.upgrades_swap",
     "api.upgrades_dismiss",
+    "api.upgrades_watch",
     "api.upgrades_clear",
 }
 

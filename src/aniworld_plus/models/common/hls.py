@@ -171,6 +171,12 @@ class _Throttle:
                     return
                 self._cond.wait(min(pause, 1) if pause > 0 else 1)
 
+    def wait_time(self):
+        """Seconds until a request may start, 0 when it may right now."""
+        with self._cond:
+            pause = max(0.0, self._not_before - time.monotonic())
+            return pause if self._active < self._limit else max(pause, 1.0)
+
     def release(self):
         with self._cond:
             self._active -= 1

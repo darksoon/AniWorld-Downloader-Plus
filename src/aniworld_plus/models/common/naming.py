@@ -32,6 +32,10 @@ def naming_template():
     return unquote_template(os.getenv("ANIWORLD_NAMING_TEMPLATE", NAMING_TEMPLATE))
 
 
+def template_has_season(template):
+    return bool(re.search(r"\{season\b|%season%", template))
+
+
 def split_template_extension(template):
     stem, dot, extension = template.rpartition(".")
     if dot and "/" not in extension and stem.rpartition("/")[2]:

@@ -107,3 +107,18 @@ def test_web_search_shows_a_series_once():
         "Arcane",
         "Der Dunkle Kristall: Ära des Widerstands",
     ]
+
+
+def test_seasons_stay_apart_without_a_season_in_the_template(
+    page, monkeypatch, tmp_path
+):
+    monkeypatch.setenv("ANIWORLD_NAMING_TEMPLATE", "{title}/{title} E{episode}.mkv")
+    names = []
+    for season in ("S01", "S02"):
+        url = page(f"arcane-{season.lower()}e01", f"Arcane {season}E01")
+        episode = FilmPalastEpisode(url, selected_path=str(tmp_path))
+        names.append(episode._episode_path.relative_to(tmp_path).as_posix())
+    assert names == [
+        "Arcane/Arcane E001.mkv",
+        "Arcane - Staffel 2/Arcane - Staffel 2 E001.mkv",
+    ]

@@ -314,6 +314,13 @@ def _process(item):
             # Tells the captcha module to stream its browser into this queue item
             captcha._local.queue_id = queue_id
             try:
+                from . import upgrades
+
+                upgrades.begin(item, url)
+                if upgrades.occupied(item, episode_path()):
+                    raise RuntimeError(
+                        "Another copy already lies where the new version would go"
+                    )
                 episode.download()
             finally:
                 captcha._local.queue_id = None

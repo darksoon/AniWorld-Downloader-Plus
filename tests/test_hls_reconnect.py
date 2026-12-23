@@ -474,3 +474,55 @@ def test_cancelling_stops_the_side_by_side_download(tmp_path, monkeypatch):
         common._download_hls_manual("https://cdn.example/v.m3u8", {}, target)
     assert len(asked) < 40
     assert not target.exists()
+
+
+def _segment(monkeypatch, status_of, hosts):
+    """Fetch one segment; returns (hosts asked, seconds waited, result)."""
+    clock = _Clock(monkeypatch)
+    asked = []
+
+    def get(url, **_):
+        host = url.split("/")[2]
+        asked.append(host)
+        return _answer(status_of(host))
+
+    session = SimpleNamespace(get=get)
+
+    def fetch():
+        return common._fetch_hls_segment(session, "https://a.example/1.js", {}, hosts)
+
+    return clock, asked, fetch
+
+
+def test_a_refusing_mirror_is_left_for_the_next_one_at_once(monkeypatch):
+    clock, asked, fetch = _segment(
+        monkeypatch, lambda h: 503 if h == "a.example" else 200, ["b.example"]
+    )
+    assert [fetch() for _ in range(5)] == [b"data"] * 5
+    assert clock.now - 1000 < 1
+    # the pause it asked for is kept: later segments start with the good host
+    assert asked.count("a.example") == 1
+
+
+def test_when_every_mirror_refuses_the_wait_is_bounded(monkeypatch):
+    clock, asked, fetch = _segment(monkeypatch, lambda h: 503, ["b.example"])
+    with pytest.raises(Exception, match="503"):
+        fetch()
+    waited = clock.now - 1000
+    limit = hls.THROTTLE_PATIENCE + 2 * hls.THROTTLE_MAX_DELAY + 5
+    assert hls.THROTTLE_PATIENCE <= waited <= limit
+    assert set(asked) == {"a.example", "b.example"}
+
+
+def test_cancelling_ends_the_wait_without_side_by_side_loading(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANIWORLD_HLS_CONCURRENCY", "1")
+    asked = []
+    _disguised(
+        monkeypatch, 3, lambda name: asked.append(name) or _body(b"", status=503)
+    )
+    monkeypatch.setattr(common, "_force_cancel_requested", lambda *a: bool(asked))
+    with pytest.raises(common.DownloadCancelled):
+        common._download_hls_manual(
+            "https://cdn.example/v.m3u8", {}, tmp_path / "out.ts"
+        )
+    assert len(asked) == 1
