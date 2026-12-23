@@ -11,6 +11,9 @@ from ...config import GLOBAL_SESSION, MOFLIX_SERIES_PATTERN
 BASE_URL = "https://moflix-stream.xyz"
 
 
+VERIFICATION_NEEDED = "Moflix requires verification. Please try again later."
+
+
 class MoflixError(RuntimeError):
     """An upstream response the app cannot use, with a public error message."""
 
@@ -32,7 +35,7 @@ def _check_response(response):
         response.text[:4096],
         re.IGNORECASE,
     ):
-        raise MoflixError("Moflix requires verification. Please try again later.")
+        raise MoflixError(VERIFICATION_NEEDED)
     response.raise_for_status()
 
 

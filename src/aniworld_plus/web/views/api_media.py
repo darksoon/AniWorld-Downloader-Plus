@@ -31,7 +31,7 @@ from ...extractors.provider.hanime_tv import fetch_hanime_trending
 from ...logger import get_logger
 from ...models.common import clean_title
 from ...models.mangafire_to.series import _get as get_mangafire
-from ...models.moflix_stream.http import MoflixError
+from ...models.moflix_stream.http import VERIFICATION_NEEDED, MoflixError
 from ...providers import normalize_url, resolve_provider
 from ...search import (
     GENRE_PAGE_SIZE,
@@ -1027,7 +1027,10 @@ def _make_browse_view(key, fetch):
             logger.warning("Browse fetch '%s' failed (%s)", key, type(exc).__name__)
             results = _kept_row(key)
             if results is None and isinstance(exc, MoflixError):
-                return jsonify({"error": str(exc)}), 502
+                # Known texts only, never the text of the exception itself
+                blocked = str(exc) == VERIFICATION_NEEDED
+                text = VERIFICATION_NEEDED if blocked else "Moflix sent no usable list."
+                return jsonify({"error": text}), 502
         if results is None:
             return jsonify({"error": f"Failed to fetch {key.replace('_', ' ')}"}), 500
         return jsonify(

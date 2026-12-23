@@ -423,7 +423,8 @@ def test_fill_formats_is_capped_and_reprobes_changed_files(tmp_path, monkeypatch
     assert history.fill_formats(rows, limit=10) == 5
     rows = history.recent()["items"]
     assert history.fill_formats(rows, limit=10) == 0
-    assert len(calls) == 15
+    # an earlier test's background probe may still land here: count own files
+    assert len([c for c in calls if str(c).startswith(str(tmp_path))]) == 15
 
     # the HEVC conversion rewrote one file: probed again on the next look
     later = os.path.getmtime(files[3]) + 600
