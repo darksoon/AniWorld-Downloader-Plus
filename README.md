@@ -107,8 +107,8 @@ The same features from the command line, talking to the running web UI — with 
   host and the space saved by an external HEVC job.
 
 **Optional notifications**
-- Telegram push when a download waits on a captcha (with a direct link to solve
-  it), configured through `ANIWORLD_TELEGRAM_ENV_FILE`.
+- Telegram messages for waiting captchas, better versions, new German dubs, requests
+  and finished downloads, set up in the settings in a minute.
 
 Settings changed in the web UI are saved to `~/.aniworld/.env` right away and survive a restart
 (`ANIWORLD_SETTINGS_SAVE=0` turns that off).

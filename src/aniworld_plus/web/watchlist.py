@@ -204,11 +204,11 @@ def available_episodes(series_url, language):
     return getattr(series, "title", "") or "", poster, found
 
 
-def _push(text):
+def _push(event, german, english):
     try:
-        from .captcha_push import _send
+        from . import telegram
 
-        _send(text)
+        telegram.push(event, german, english)
     except Exception:  # a push must never break the check
         logger.warning("watchlist: push failed", exc_info=True)
 
@@ -277,7 +277,9 @@ def check_entry(entry, dry=False):
         result["queue_id"] = queue_id
         _update(entry["id"], **updates)  # remember before the push can fail
         updates = {}
-        base = os.getenv("ANIWORLD_PUBLIC_URL", "http://localhost:8080").rstrip("/")
+        from . import telegram
+
+        base = telegram.base_url()
         n = len(news)
         folgen = "1 Folge" if n == 1 else f"{n} Folgen"
         head = (
@@ -286,7 +288,17 @@ def check_entry(entry, dry=False):
             else f"⭐ {title}: neu {_language_text(language)}"
         )
         if news:  # a retry of a failed episode is no news
-            _push(f"{head}\n{folgen} werden geladen.\n{base}/queue")
+            head_en = (
+                f"🎉 {title} is now out: {language}!"
+                if first
+                else f"⭐ {title}: new in {language}"
+            )
+            episodes_en = "1 episode is" if n == 1 else f"{n} episodes are"
+            _push(
+                "dub",
+                f"{head}\n{folgen} werden geladen.\n{base}/queue",
+                f"{head_en}\n{episodes_en} being downloaded.\n{base}/queue",
+            )
         logger.info("watchlist: %s, queued %d episode(s)", title, len(fresh))
     elif not dry:
         updates["found_count"] = len(found)

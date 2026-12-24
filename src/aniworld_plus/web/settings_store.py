@@ -3,7 +3,8 @@
 Settings live in environment variables. Every change made in the web UI applies
 to the running process right away and is written through to the .env as well, so
 nothing resets on restart. Set ANIWORLD_SETTINGS_SAVE=0 to get the old
-session-only behaviour back (the Discord bot and webhook keys are written either way).
+session-only behaviour back (the Discord bot, webhook and Telegram keys are written
+either way).
 """
 
 import os
@@ -24,7 +25,7 @@ from ..models.common.naming import (
     split_template_extension,
     unquote_template,
 )
-from . import paths, schedule, webhook
+from . import paths, schedule, telegram, update_check, webhook
 from .media import SITE_KEYS, SITE_LABELS, SITES_OFF_BY_DEFAULT, WORKING_PROVIDERS
 
 logger = get_logger(__name__)
@@ -59,6 +60,13 @@ WEBHOOK_KEYS = {
     "method": "ANIWORLD_WEBHOOK_METHOD",
     "headers": "ANIWORLD_WEBHOOK_HEADERS",
     "body": "ANIWORLD_WEBHOOK_BODY",
+}
+
+TELEGRAM_KEYS = {
+    "token": "ANIWORLD_TELEGRAM_BOT_TOKEN",
+    "chat_id": "ANIWORLD_TELEGRAM_CHAT_ID",
+    "events": "ANIWORLD_TELEGRAM_EVENTS",
+    "public_url": "ANIWORLD_PUBLIC_URL",
 }
 
 _IP_LOOKUP_URLS = (
@@ -467,7 +475,11 @@ def settings_saved():
 
 def _persist_rest(updates):
     """Write every other setting through to the .env, quoted like the webhook."""
-    special = set(DISCORD_KEYS.values()) | set(WEBHOOK_KEYS.values())
+    special = {
+        *DISCORD_KEYS.values(),
+        *WEBHOOK_KEYS.values(),
+        *TELEGRAM_KEYS.values(),
+    }
     subset = {k: quote_env_value(v) for k, v in updates.items() if k not in special}
     if not subset:
         return
@@ -547,6 +559,69 @@ def _collect_webhook(payload, updates):
 
 
 # ---------------------------------------------------------------------------
+# Telegram (the bot token never goes back to the browser either)
+# ---------------------------------------------------------------------------
+def telegram_settings():
+    cfg = telegram.config()
+    return {
+        "token_set": bool(os.environ.get(TELEGRAM_KEYS["token"], "").strip()),
+        "chat_id": os.environ.get(TELEGRAM_KEYS["chat_id"], "").strip(),
+        "source": cfg["source"] if cfg else "",
+        "events": telegram.events(),
+        "available_events": list(telegram.EVENTS),
+        "public_url": telegram.base_url(),
+    }
+
+
+def _http_url(text):
+    """True for an address like http://host:8080, without login, query or #."""
+    try:
+        parts = urlsplit(text)
+        _ = parts.port  # raises for a port that is none
+    except ValueError:
+        return False
+    return bool(
+        parts.scheme in ("http", "https")
+        and parts.hostname
+        and not (parts.username or parts.query or parts.fragment)
+    )
+
+
+def _collect_telegram(payload, updates):
+    if not isinstance(payload, dict):
+        raise SettingsError("telegram must be an object")
+    if "token" in payload:
+        token = _secret_value("Telegram bot token", payload["token"])
+        if token is not None:
+            if token and not telegram.valid_token(token):
+                raise SettingsError(
+                    "The Telegram bot token must look like 123456789:ABC..."
+                )
+            updates[TELEGRAM_KEYS["token"]] = token
+    if "chat_id" in payload:
+        chat = str(payload["chat_id"] or "").strip()
+        if chat and not telegram.valid_chat(chat):
+            raise SettingsError("The Telegram chat ID must be a number or @channel")
+        updates[TELEGRAM_KEYS["chat_id"]] = chat
+    if "events" in payload:
+        wanted = payload["events"]
+        if not isinstance(wanted, list) or any(
+            event not in telegram.EVENTS for event in wanted
+        ):
+            raise SettingsError("Unknown kind of Telegram message")
+        updates[TELEGRAM_KEYS["events"]] = ",".join(
+            event for event in telegram.EVENTS if event in wanted
+        )
+    if "public_url" in payload:
+        url = str(payload["public_url"] or "").strip().rstrip("/")
+        if url and not _http_url(url):
+            raise SettingsError(
+                "The address of this page must look like http://192.168.1.10:8080"
+            )
+        updates[TELEGRAM_KEYS["public_url"]] = url or telegram.DEFAULT_URL
+
+
+# ---------------------------------------------------------------------------
 # Read / write
 # ---------------------------------------------------------------------------
 def read_settings():
@@ -571,6 +646,7 @@ def read_settings():
         "path_preview": preview_paths(),
         "movie_folder": _flag("ANIWORLD_MOVIE_FOLDER", "1"),
         "mirror_fallback": _flag("ANIWORLD_MIRROR_FALLBACK", "1"),
+        "update_check": update_check.enabled(),
         "reuse_existing_folder": _flag("ANIWORLD_REUSE_EXISTING_FOLDER"),
         # read at the start only, see the hint next to the switch
         "web_auth": _flag("ANIWORLD_WEB_AUTH"),
@@ -592,6 +668,7 @@ def read_settings():
         ],
         "discord": discord_settings(),
         "webhook": webhook_settings(),
+        "telegram": telegram_settings(),
     }
 
 
@@ -611,6 +688,7 @@ _BOOL_SETTINGS = {
     "web_auth": "ANIWORLD_WEB_AUTH",
     "requests_enabled": "ANIWORLD_REQUESTS",
     "jellyfin_admins": "ANIWORLD_JELLYFIN_ADMINS",
+    "update_check": "ANIWORLD_UPDATE_CHECK",
     **{f"enable_{site}": site_env_key(site) for site in SITE_KEYS},
 }
 
@@ -731,6 +809,9 @@ def update_settings(data):
     if "webhook" in data:
         _collect_webhook(data["webhook"], updates)
 
+    if "telegram" in data:
+        _collect_telegram(data["telegram"], updates)
+
     _check_values(updates)
     from ..env import EnvValueError, check_env_entry
 
@@ -747,6 +828,7 @@ def update_settings(data):
         _persist(updates, DISCORD_KEYS, "Discord", quote=True)
     # Quoted, a header or body is full of spaces, quotes and "#"
     _persist(updates, WEBHOOK_KEYS, "webhook", quote=True)
+    _persist(updates, TELEGRAM_KEYS, "Telegram", quote=True)
     if settings_saved():
         _persist_rest(updates)
 
@@ -774,6 +856,7 @@ def _env_sections():
             [
                 ("ANIWORLD_DOWNLOAD_PATH", str(paths.default_download_path())),
                 ("ANIWORLD_UI_LANGUAGE", ui_language()),
+                ("ANIWORLD_UPDATE_CHECK", _one_or_zero(update_check.enabled())),
             ],
         ),
         (
@@ -853,6 +936,17 @@ def _env_sections():
                 (WEBHOOK_KEYS["body"], webhook.webhook_body()),
             ],
         ),
+        (
+            "Telegram (the bot token is not exported)",
+            [
+                (
+                    TELEGRAM_KEYS["chat_id"],
+                    os.environ.get(TELEGRAM_KEYS["chat_id"], "").strip(),
+                ),
+                (TELEGRAM_KEYS["events"], ",".join(telegram.events())),
+                (TELEGRAM_KEYS["public_url"], telegram.base_url()),
+            ],
+        ),
     ]
 
 
@@ -881,8 +975,8 @@ def export_env():
         "# they will be there again after a restart.",
         "#",
         "# Passwords and tokens are deliberately not in here: the Discord bot token,",
-        "# the webhook URL and headers, the OIDC client secret and any admin password",
-        "# stay where they are.",
+        "# the webhook URL and headers, the Telegram bot token, the OIDC client secret",
+        "# and any admin password stay where they are.",
     ]
     for heading, entries in _env_sections():
         lines.append("")

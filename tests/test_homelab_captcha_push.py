@@ -1,19 +1,19 @@
 """Telegram push when a download waits on a captcha."""
 
-from aniworld_plus.web import captcha_push, db
+from aniworld_plus.web import captcha_push, db, telegram
 
 
 def test_message_names_title_and_link(client):
     qid = db.add_to_queue(
         "Alvin", "https://s.to/serie/alvin", ["e1"], "German Dub", "VOE"
     )
-    text = captcha_push.message(qid)
-    assert "Alvin" in text and "/queue" in text
+    for text in captcha_push.message(qid):
+        assert "Alvin" in text and "/queue" in text
 
 
 def test_push_waits_and_is_cancelled_when_solved(client, monkeypatch):
     sent = []
-    monkeypatch.setattr(captcha_push, "_send", sent.append)
+    monkeypatch.setattr(telegram, "send", sent.append)
     monkeypatch.setattr(captcha_push, "_last_push", {})
     monkeypatch.setattr(captcha_push, "_pending", {})
     qid = db.add_to_queue(
@@ -29,7 +29,7 @@ def test_push_waits_and_is_cancelled_when_solved(client, monkeypatch):
 
 def test_push_once_per_item(client, monkeypatch):
     sent = []
-    monkeypatch.setattr(captcha_push, "_send", sent.append)
+    monkeypatch.setattr(telegram, "send", sent.append)
     monkeypatch.setattr(captcha_push, "_last_push", {})
     monkeypatch.setattr(captcha_push, "_pending", {})
     qid = db.add_to_queue(
@@ -44,5 +44,5 @@ def test_push_once_per_item(client, monkeypatch):
 
 def test_missing_config_sends_nothing(tmp_path, monkeypatch):
     monkeypatch.setenv("ANIWORLD_TELEGRAM_ENV_FILE", str(tmp_path / "missing"))
-    assert captcha_push._config() is None
-    captcha_push._send("x")  # must not raise
+    assert telegram.config() is None
+    telegram.send("x")  # must not raise

@@ -30,7 +30,10 @@
     "saveAutosyncScheduleBtn",
     "saveDiscordBtn",
     "saveWebhookBtn",
-    "testWebhookBtn"
+    "testWebhookBtn",
+    "findTelegramChatBtn",
+    "saveTelegramBtn",
+    "testTelegramBtn"
   ];
 
   function setSaveEnabled(enabled) {
@@ -97,6 +100,7 @@
     api: "h-api",
     integrations: "h-webhook",
     webhook: "h-webhook",
+    telegram: "h-telegram",
     discord: "h-discord",
     administration: "h-users",
     window: "h-window"
@@ -210,6 +214,7 @@
     renderProviderOrder();
     applyAutosyncSchedule(settings);
     applyDiscord(settings.discord || {});
+    applyTelegram(settings.telegram || {});
     applyWebhook(settings.webhook || {});
     settingsLoaded = true;
     setSaveEnabled(true);
@@ -914,7 +919,7 @@
   }
 
   // Focusing a masked secret selects it, so typing replaces the mask
-  ["discordToken", "webhookHeaders"].forEach((id) => {
+  ["discordToken", "webhookHeaders", "telegramToken"].forEach((id) => {
     const field = document.getElementById(id);
     if (!field) return;
     field.addEventListener("focus", () => {
@@ -959,6 +964,129 @@
     } finally {
       button.disabled = false;
     }
+  });
+
+  /* ===== Telegram ===== */
+  const TELEGRAM_ERRORS = {
+    not_set: "Enter a token and a chat ID first",
+    no_token: "Enter the bot token first",
+    token: "Telegram does not know this token",
+    chat: "The bot may not write to this chat. Send it a message first.",
+    busy: "Another program reads this bot's messages. Enter the chat ID by hand.",
+    network: "Telegram did not answer",
+    failed: "Telegram refused the request"
+  };
+
+  function applyTelegram(telegram) {
+    el("telegramToken").value = telegram.token_set ? SECRET_PLACEHOLDER : "";
+    el("telegramChat").value = telegram.chat_id || "";
+    // The shipped default points at this computer, a phone cannot open that
+    const stored = telegram.public_url || "";
+    const local = /^https?:\/\/(localhost|127\.)/.test(stored);
+    el("telegramUrl").value = local ? window.location.origin : stored;
+    el("telegramFile").hidden = telegram.source !== "file";
+    const on = telegram.events || [];
+    el("telegramEvents").querySelectorAll("input").forEach((box) => {
+      box.checked = on.includes(box.value);
+    });
+  }
+
+  function telegramPayload() {
+    return {
+      telegram: {
+        token: el("telegramToken").value.trim(),
+        chat_id: el("telegramChat").value.trim(),
+        public_url: el("telegramUrl").value.trim(),
+        events: Array.from(el("telegramEvents").querySelectorAll("input:checked"), (box) => box.value)
+      }
+    };
+  }
+
+  function showTelegram(text, state) {
+    const status = el("telegramStatus");
+    status.textContent = text;
+    status.className = text ? `status-pill status-${state}` : "status-pill";
+  }
+
+  function telegramError(code) {
+    const known = TELEGRAM_ERRORS[code] ? code : "failed";
+    showTelegram(t(`settings.telegram.err_${known}`, TELEGRAM_ERRORS[known]), "failed");
+  }
+
+  function telegramMasked() {
+    if (!maskedSecret(el("telegramToken").value)) return false;
+    showToast(t("settings.secret_masked", "Clear the field first and paste the whole value."));
+    return true;
+  }
+
+  async function saveTelegram() {
+    if (telegramMasked()) return false;
+    showTelegram("");
+    if (!(await save(telegramPayload()))) return false;
+    try {
+      applyTelegram((await apiFetch("/api/settings")).telegram || {});
+    } catch (error) {
+      // the fields keep what was typed, nothing is lost
+    }
+    return true;
+  }
+
+  el("saveTelegramBtn").addEventListener("click", saveTelegram);
+
+  // Saves first, so the message goes where the page says
+  el("testTelegramBtn").addEventListener("click", async () => {
+    const button = el("testTelegramBtn");
+    if (!(await saveTelegram())) return;
+    button.disabled = true;
+    showTelegram(t("settings.webhook.sending", "Sending..."), "queued");
+    try {
+      const result = await apiSend("/api/telegram/test", "POST", {});
+      if (result.ok) showTelegram(t("settings.telegram.sent", "Sent, look at your phone"), "completed");
+      else telegramError(result.error);
+    } catch (error) {
+      telegramError("network");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  function pickTelegramChat(id) {
+    el("telegramChat").value = id;
+    el("telegramChats").hidden = true;
+    showTelegram(t("settings.telegram.found", "Chat found, now save"), "completed");
+  }
+
+  el("findTelegramChatBtn").addEventListener("click", async () => {
+    const button = el("findTelegramChatBtn");
+    if (telegramMasked()) return;
+    const list = el("telegramChats");
+    list.hidden = true;
+    showTelegram("");
+    button.disabled = true;
+    try {
+      const result = await apiSend("/api/telegram/chats", "POST", { token: el("telegramToken").value.trim() });
+      if (!result.ok) {
+        telegramError(result.error);
+      } else if (!result.chats.length) {
+        showTelegram(t("settings.telegram.none", "No message yet. Write to your bot, then try again."), "failed");
+      } else if (result.chats.length === 1) {
+        pickTelegramChat(result.chats[0].id);
+      } else {
+        list.innerHTML = result.chats
+          .map((chat) => `<button type="button" class="btn btn-secondary" data-chat="${esc(chat.id)}">${esc(chat.name || chat.id)}</button>`)
+          .join("");
+        list.hidden = false;
+      }
+    } catch (error) {
+      telegramError("network");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  el("telegramChats").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-chat]");
+    if (button) pickTelegramChat(button.dataset.chat);
   });
 
   /* ===== Users ===== */

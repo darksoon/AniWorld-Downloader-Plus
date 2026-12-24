@@ -95,7 +95,7 @@ Create a shortcut with the target `aniworldplus -w --no-browser` and put it into
 | pipx | `pipx upgrade aniworld-plus` (or `pipx install --force "git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"`) |
 | Docker | `git pull && docker compose up -d --build` |
 
-`aniworldplus version --check` (or the update hint in the Web UI footer) tells you when a new release is out. Release notes: [Releases](https://github.com/darksoon/AniWorld-Downloader-Plus/releases).
+`aniworldplus version --check` tells you when a new release is out. In the web UI, admins then see **Update available** next to the version number at the bottom. A click shows what is new and the right command. Turn it off: **Settings → General → Look for updates**. Release notes: [Releases](https://github.com/darksoon/AniWorld-Downloader-Plus/releases).
 
 ## Check the installation
 

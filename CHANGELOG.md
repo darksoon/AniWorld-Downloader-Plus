@@ -4,6 +4,26 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.18.0
+
+### 🇩🇪 Deutsch
+
+**Neu**
+
+- **Telegram lässt sich in den Einstellungen einrichten** (Benachrichtigungen → Telegram): Token einfügen, **Chat finden** drücken, Test senden. Ein Neustart ist nicht nötig, die bisherige Datei geht weiter.
+- **Hinweis auf neue Versionen:** Unten bei der Versionsnummer steht „Update verfügbar“, ein Klick zeigt, was neu ist und wie du aktualisierst. Die Abfrage bei GitHub lässt sich in den Einstellungen abschalten.
+- Du wählst, was gemeldet wird: Captchas, bessere Versionen, deutsche Synchros, neue Anfragen und fertige Downloads.
+- Die Meldungen kommen in der Sprache der Oberfläche, bisher waren sie immer deutsch.
+
+### 🇬🇧 English
+
+**New**
+
+- **Telegram can be set up in the settings** (Notifications → Telegram): paste the token, press **Find chat**, send a test. No restart needed, the file used so far keeps working.
+- **Notice about new versions:** "Update available" appears next to the version number, a click shows what is new and how to update. The question to GitHub can be switched off in the settings.
+- You choose what is reported: captchas, better versions, German dubs, new requests and finished downloads.
+- Messages use the language of the web UI, so far they were always German.
+
 ## 5.17.0
 
 ### 🇩🇪 Deutsch

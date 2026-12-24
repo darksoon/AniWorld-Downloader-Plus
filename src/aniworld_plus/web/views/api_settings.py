@@ -6,7 +6,7 @@ import sqlite3
 from flask import Response, jsonify, request
 
 from ...logger import get_logger
-from .. import db, schedule, settings_store, theming, webhook
+from .. import db, schedule, settings_store, telegram, theming, update_check, webhook
 from ..media import normalize_default_sites
 
 logger = get_logger(__name__)
@@ -28,6 +28,9 @@ def register(bp):
     bp.add_url_rule("/custom-shader", view_func=update_custom_shader, methods=["PUT"])
     bp.add_url_rule("/discord/status", view_func=discord_status)
     bp.add_url_rule("/webhook/test", view_func=send_test_webhook, methods=["POST"])
+    bp.add_url_rule("/update", view_func=update_state)
+    bp.add_url_rule("/telegram/test", view_func=send_test_telegram, methods=["POST"])
+    bp.add_url_rule("/telegram/chats", view_func=telegram_chats, methods=["POST"])
     bp.add_url_rule("/custom-paths", view_func=list_custom_paths)
     bp.add_url_rule("/custom-paths", view_func=add_custom_path, methods=["POST"])
     bp.add_url_rule(
@@ -151,6 +154,25 @@ def send_test_webhook():
     Always a 200: whether the service liked the request is in the body.
     """
     return jsonify(webhook.test())
+
+
+def update_state():
+    """Is a newer release out, and what is new in it?"""
+    return jsonify(update_check.state())
+
+
+def send_test_telegram():
+    """Send a message to the saved chat. Always a 200, the body says how it went."""
+    return jsonify(telegram.test())
+
+
+def telegram_chats():
+    """Who wrote to the bot lately, so nobody has to look up a chat id by hand."""
+    data = request.get_json(silent=True)
+    token = str((data if isinstance(data, dict) else {}).get("token") or "").strip()
+    if token == settings_store.SECRET_PLACEHOLDER:
+        token = ""  # the saved one
+    return jsonify(telegram.find_chats(token))
 
 
 def _reconcile_discord():

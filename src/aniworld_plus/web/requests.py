@@ -250,8 +250,11 @@ def create(user, data, episodes):
         )
         new_id = cur.lastrowid
     _push(
+        "requests",
         f"📥 Neue Anfrage von {user.get('username', '?')}: {data.get('title', '?')}"
-        f" ({len(episodes)} Folge(n), {data.get('language', '')})\n{_base_url()}/requests"
+        f" ({len(episodes)} Folge(n), {data.get('language', '')})\n{_base_url()}/requests",
+        f"📥 New request from {user.get('username', '?')}: {data.get('title', '?')}"
+        f" ({len(episodes)} episode(s), {data.get('language', '')})\n{_base_url()}/requests",
     )
     return new_id
 
@@ -434,15 +437,15 @@ def refresh():
                 )
 
 
-def _push(text):
+def _push(event, german, english):
     """Tell the admin, without making the user's request wait for Telegram."""
     import threading
 
     def send():
         try:
-            from .captcha_push import _send
+            from . import telegram
 
-            _send(text)
+            telegram.push(event, german, english)
         except Exception:
             logger.warning("requests: push failed", exc_info=True)
 
@@ -450,7 +453,9 @@ def _push(text):
 
 
 def _base_url():
-    return os.getenv("ANIWORLD_PUBLIC_URL", "http://localhost:8080").rstrip("/")
+    from . import telegram
+
+    return telegram.base_url()
 
 
 def remove(request_id):

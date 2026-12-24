@@ -15,7 +15,8 @@ def test_waits_then_queues_once(monkeypatch):
     queued, pushes = [], []
     monkeypatch.setattr("aniworld_plus.web.completeness._pace", lambda *a: None)
     monkeypatch.setattr("aniworld_plus.web.autosync._default_provider", lambda: "VOE")
-    monkeypatch.setattr("aniworld_plus.web.captcha_push._send", pushes.append)
+    monkeypatch.setattr("aniworld_plus.web.telegram.send", pushes.append)
+    monkeypatch.setenv("ANIWORLD_UI_LANGUAGE", "de")
     monkeypatch.setattr(db, "add_to_queue", lambda **kw: queued.append(kw) or 7)
     monkeypatch.setattr(db, "active_episode_urls", lambda *a, **k: set())
 

@@ -4,27 +4,28 @@
 
 ## Telegram
 
-Plus sends a push when a captcha waits for you, when a watch-list series is out in German, and (with the bell switch on a series) when its new episodes are in.
+<img src="../images/en/settings-telegram.webp" width="560">
 
-1. Create a bot with [@BotFather](https://t.me/BotFather) and copy its token.
-2. Send your bot any message, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy `chat.id`.
-3. Write both into a small file, e.g. `~/.aniworld/telegram.env`:
+**Settings → Notifications → Telegram.** Plus writes to your phone when something waits for you or something new is out.
 
-   ```ini
-   BOT_TOKEN=123456:ABC...
-   CHAT_ID=123456789
-   ```
+1. Open [@BotFather](https://t.me/BotFather) in Telegram, send `/newbot` and copy the token into **Bot token**.
+2. Send your new bot any message and press **Find chat**. The chat ID fills itself in. For a group, add the bot to the group and write `/start` there.
+3. Check the **address of this page**, the links in the messages use it.
+4. **Save and send test**. No restart needed.
 
-4. Point Plus at it in `~/.aniworld/.env` and set the address you open Plus with, so the push contains a working link:
+| Message | When |
+| --- | --- |
+| Captchas | A download waits for a captcha |
+| Better versions | A better copy of a film is out or was swapped in |
+| German dubs | Episodes are out in German or announced (watch list, library, calendar). The bell of a series turns its announcements off |
+| New requests | A user asked for something |
+| Finished downloads | The queue ran dry (off at first) |
 
-   ```ini
-   ANIWORLD_TELEGRAM_ENV_FILE=/home/me/.aniworld/telegram.env
-   ANIWORLD_PUBLIC_URL=http://192.168.1.10:8080
-   ```
+There is one chat for the whole installation, messages use the language of the web UI. The token is kept in the `.env`, is not shown again after saving and is left out of the settings export.
 
-5. Restart Plus.
+**Find chat** does not work while another program reads the messages of the same bot (n8n, for example). Enter the chat ID by hand then, or create a bot just for Plus.
 
-The file is kept separate so the token never ends up in exports of your settings.
+A file with the lines `BOT_TOKEN=` and `CHAT_ID=` works as well, `ANIWORLD_TELEGRAM_ENV_FILE` points at it. Token and chat ID from the settings come first.
 
 ## Webhook (Jellyfin, Plex, ntfy, Discord …)
 

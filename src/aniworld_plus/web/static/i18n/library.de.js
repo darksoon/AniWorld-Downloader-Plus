@@ -45,7 +45,6 @@ window.addTranslations("de", {
   "library.check_cancel": "Prüfung abbrechen",
   "library.check_stopping": "Wird nach dem aktuellen Titel gestoppt …",
   "library.check_cancelled": "Prüfung abgebrochen, die bisher geprüften Titel bleiben erhalten",
-  "common.close": "Schließen",
   "library.v2.folder": "Ordner",
   "library.v2.all_folders": "Alle Ordner",
   "library.v2.filter": "Filter",

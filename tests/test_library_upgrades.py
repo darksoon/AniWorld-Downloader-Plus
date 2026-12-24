@@ -34,7 +34,7 @@ def _quiet(monkeypatch):
     db.init_db()
     monkeypatch.setattr(lib, "RETRY_PAUSE", 0)
     monkeypatch.setattr(lib, "BROKEN_PAUSE", 0)
-    monkeypatch.setattr(upgrades, "_push", lambda text: None)
+    monkeypatch.setattr(upgrades, "_push", lambda *texts: None)
     monkeypatch.setattr("aniworld_plus.web.completeness._pace", lambda *a: None)
 
 

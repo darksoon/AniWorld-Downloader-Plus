@@ -34,7 +34,7 @@ def people(auth_client):
 
 def test_a_user_download_becomes_a_request(people, monkeypatch):
     client, _admin, user = people
-    monkeypatch.setattr(download_requests, "_push", lambda text: None)
+    monkeypatch.setattr(download_requests, "_push", lambda *texts: None)
     _login(client, user, "amy", "user")
     res = client.post("/api/download", json=BODY)
     assert res.status_code == 202 and res.get_json()["requested"]
@@ -47,7 +47,7 @@ def test_a_user_download_becomes_a_request(people, monkeypatch):
 
 def test_a_second_request_for_the_same_series_is_merged(people, monkeypatch):
     client, _admin, user = people
-    monkeypatch.setattr(download_requests, "_push", lambda text: None)
+    monkeypatch.setattr(download_requests, "_push", lambda *texts: None)
     _login(client, user, "amy", "user")
     client.post("/api/download", json=BODY)
     more = {
@@ -61,7 +61,7 @@ def test_a_second_request_for_the_same_series_is_merged(people, monkeypatch):
 
 def test_an_admin_approves_and_the_request_follows_the_queue(people, monkeypatch):
     client, admin, user = people
-    monkeypatch.setattr(download_requests, "_push", lambda text: None)
+    monkeypatch.setattr(download_requests, "_push", lambda *texts: None)
     _login(client, user, "amy", "user")
     request_id = client.post("/api/download", json=BODY).get_json()["requested"]
     # a user cannot decide
@@ -82,7 +82,7 @@ def test_an_admin_approves_and_the_request_follows_the_queue(people, monkeypatch
 
 def test_a_declined_request_keeps_its_reason(people, monkeypatch):
     client, admin, user = people
-    monkeypatch.setattr(download_requests, "_push", lambda text: None)
+    monkeypatch.setattr(download_requests, "_push", lambda *texts: None)
     _login(client, user, "amy", "user")
     request_id = client.post("/api/download", json=BODY).get_json()["requested"]
     _login(client, admin, "chef", "admin")
@@ -100,7 +100,7 @@ def test_a_declined_request_keeps_its_reason(people, monkeypatch):
 def test_users_see_only_their_own_requests(people, monkeypatch):
     client, _admin, user = people
     other = db.create_user("bob", "geheim1234", "user")
-    monkeypatch.setattr(download_requests, "_push", lambda text: None)
+    monkeypatch.setattr(download_requests, "_push", lambda *texts: None)
     _login(client, other, "bob", "user")
     client.post("/api/download", json=BODY)
     _login(client, user, "amy", "user")
@@ -124,7 +124,7 @@ def test_auto_approve_queues_directly(people, monkeypatch):
 
 def test_the_weekly_limit(people, monkeypatch):
     client, _admin, user = people
-    monkeypatch.setattr(download_requests, "_push", lambda text: None)
+    monkeypatch.setattr(download_requests, "_push", lambda *texts: None)
     monkeypatch.setenv("ANIWORLD_REQUEST_LIMIT", "1")
     _login(client, user, "amy", "user")
     assert client.post("/api/download", json=BODY).status_code == 202
@@ -138,7 +138,7 @@ def test_the_weekly_limit(people, monkeypatch):
 
 def test_a_user_withdraws_an_open_request(people, monkeypatch):
     client, _admin, user = people
-    monkeypatch.setattr(download_requests, "_push", lambda text: None)
+    monkeypatch.setattr(download_requests, "_push", lambda *texts: None)
     _login(client, user, "amy", "user")
     request_id = client.post("/api/download", json=BODY).get_json()["requested"]
     assert client.delete(f"/api/requests/{request_id}").status_code == 200
@@ -222,7 +222,7 @@ def test_episodes_of_another_series_are_refused(people):
 
 def test_a_foreign_poster_is_dropped(people, monkeypatch):
     client, admin, user = people
-    monkeypatch.setattr(download_requests, "_push", lambda text: None)
+    monkeypatch.setattr(download_requests, "_push", lambda *texts: None)
     _login(client, user, "amy", "user")
     client.post("/api/download", json={**BODY, "poster": "/logout"})
     _login(client, admin, "chef", "admin")
@@ -231,7 +231,7 @@ def test_a_foreign_poster_is_dropped(people, monkeypatch):
 
 def test_a_retried_request_shows_loading_again(people, monkeypatch):
     client, admin, user = people
-    monkeypatch.setattr(download_requests, "_push", lambda text: None)
+    monkeypatch.setattr(download_requests, "_push", lambda *texts: None)
     _login(client, user, "amy", "user")
     request_id = client.post("/api/download", json=BODY).get_json()["requested"]
     _login(client, admin, "chef", "admin")
@@ -248,7 +248,7 @@ def test_a_retried_request_shows_loading_again(people, monkeypatch):
 
 def test_a_removed_queue_item_is_not_called_available(people, monkeypatch):
     client, admin, user = people
-    monkeypatch.setattr(download_requests, "_push", lambda text: None)
+    monkeypatch.setattr(download_requests, "_push", lambda *texts: None)
     _login(client, user, "amy", "user")
     request_id = client.post("/api/download", json=BODY).get_json()["requested"]
     _login(client, admin, "chef", "admin")
@@ -262,7 +262,7 @@ def test_a_removed_queue_item_is_not_called_available(people, monkeypatch):
 
 def test_a_decided_request_cannot_be_approved_twice(people, monkeypatch):
     client, admin, user = people
-    monkeypatch.setattr(download_requests, "_push", lambda text: None)
+    monkeypatch.setattr(download_requests, "_push", lambda *texts: None)
     _login(client, user, "amy", "user")
     request_id = client.post("/api/download", json=BODY).get_json()["requested"]
     _login(client, admin, "chef", "admin")
@@ -426,7 +426,7 @@ def test_which_episodes_belong_to_a_series(series, episode, ok):
 
 def test_a_half_done_approval_opens_again(people, monkeypatch):
     client, _admin, user = people
-    monkeypatch.setattr(download_requests, "_push", lambda text: None)
+    monkeypatch.setattr(download_requests, "_push", lambda *texts: None)
     _login(client, user, "amy", "user")
     request_id = client.post("/api/download", json=BODY).get_json()["requested"]
     with db.session() as conn:

@@ -4,27 +4,28 @@
 
 ## Telegram
 
-Plus schickt einen Push, wenn ein Captcha auf dich wartet, wenn eine Serie der Merkliste auf Deutsch da ist und (mit eingeschalteter Glocke an der Serie) wenn neue Folgen angekommen sind.
+<img src="../images/de/settings-telegram.webp" width="560">
 
-1. Leg mit [@BotFather](https://t.me/BotFather) einen Bot an und kopier den Token.
-2. Schick deinem Bot irgendeine Nachricht, öffne `https://api.telegram.org/bot<TOKEN>/getUpdates` und kopier `chat.id`.
-3. Schreib beides in eine kleine Datei, z. B. `~/.aniworld/telegram.env`:
+**Einstellungen → Benachrichtigungen → Telegram.** Plus schreibt dir aufs Handy, wenn etwas auf dich wartet oder es etwas Neues gibt.
 
-   ```ini
-   BOT_TOKEN=123456:ABC...
-   CHAT_ID=123456789
-   ```
+1. Öffne [@BotFather](https://t.me/BotFather) in Telegram, schick ihm `/newbot` und kopier den Token in **Bot-Token**.
+2. Schick deinem neuen Bot irgendeine Nachricht und drück **Chat finden**. Die Chat-ID trägt sich ein. Für eine Gruppe nimmst du den Bot in die Gruppe auf und schreibst dort `/start`.
+3. Prüf die **Adresse dieser Seite**, sie steht in den Links der Meldungen.
+4. **Speichern und Test senden**. Ein Neustart ist nicht nötig.
 
-4. Verweis in `~/.aniworld/.env` darauf und trag die Adresse ein, unter der du Plus öffnest, damit der Link im Push funktioniert:
+| Meldung | Wann |
+| --- | --- |
+| Captchas | Ein Download wartet auf ein Captcha |
+| Bessere Versionen | Für einen Film gibt es eine bessere Fassung oder sie wurde getauscht |
+| Deutsche Synchros | Folgen sind auf Deutsch erschienen oder angekündigt (Merkliste, Bibliothek, Kalender). Mit der Glocke an einer Serie schaltest du die Ankündigungen für diese Serie ab |
+| Neue Anfragen | Ein Benutzer hat etwas angefragt |
+| Fertige Downloads | Die Warteschlange ist leer gelaufen (anfangs aus) |
 
-   ```ini
-   ANIWORLD_TELEGRAM_ENV_FILE=/home/ich/.aniworld/telegram.env
-   ANIWORLD_PUBLIC_URL=http://192.168.1.10:8080
-   ```
+Es gibt einen Chat für die ganze Installation, die Meldungen kommen in der Sprache der Oberfläche. Der Token steht in der `.env`, wird nach dem Speichern nicht mehr angezeigt und fehlt im Export der Einstellungen.
 
-5. Plus neu starten.
+**Chat finden** klappt nicht, wenn ein anderes Programm die Nachrichten desselben Bots liest (z. B. n8n). Trag die Chat-ID dann von Hand ein oder leg für Plus einen eigenen Bot an.
 
-Die eigene Datei sorgt dafür, dass der Token nie in einem Export deiner Einstellungen landet.
+Statt über die Seite geht es auch mit einer Datei mit den Zeilen `BOT_TOKEN=` und `CHAT_ID=`, auf die `ANIWORLD_TELEGRAM_ENV_FILE` zeigt. Token und Chat-ID aus den Einstellungen haben Vorrang.
 
 ## Webhook (Jellyfin, Plex, ntfy, Discord …)
 

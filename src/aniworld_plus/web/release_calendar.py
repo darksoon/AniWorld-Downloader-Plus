@@ -16,7 +16,6 @@ It feeds three things:
 
 from __future__ import annotations
 
-import os
 import re
 import threading
 import time
@@ -541,17 +540,23 @@ def check_dubs():
         waiting.append(entry)
     fresh = _remember(waiting)
     if fresh:
+        from . import telegram
+
+        rest = len(fresh) - 15
         lines = [
             f"• {e['title']}, Staffel {e['season']} Folge {e['episode']} {_when(e)}"
             for e in fresh[:15]
-        ]
-        if len(fresh) > 15:
-            lines.append(f"• und {len(fresh) - 15} weitere")
-        base = os.getenv("ANIWORLD_PUBLIC_URL", "http://localhost:8080").rstrip("/")
+        ] + ([f"• und {rest} weitere"] if rest > 0 else [])
+        lines_en = [
+            f"• {e['title']}, season {e['season']} episode {e['episode']}, "
+            f"{e['date']} {e['time'] or ''}".rstrip()
+            for e in fresh[:15]
+        ] + ([f"• and {rest} more"] if rest > 0 else [])
+        link = f"\n{telegram.base_url()}/calendar"
         watchlist._push(
-            "📅 Deutsche Synchro angekündigt:\n"
-            + "\n".join(lines)
-            + f"\n{base}/calendar"
+            "dub",
+            "📅 Deutsche Synchro angekündigt:\n" + "\n".join(lines) + link,
+            "📅 German dub announced:\n" + "\n".join(lines_en) + link,
         )
     return fresh
 

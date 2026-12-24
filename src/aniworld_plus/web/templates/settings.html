@@ -82,6 +82,15 @@
           <option value="de">Deutsch</option>
         </select>
       </label>
+      <div class="sv3-toggles">
+        <label class="sv3-toggle">
+          <input type="checkbox" class="sv3-switch" role="switch" id="updateCheck" data-setting="update_check" aria-describedby="updateCheckHint" />
+          <span class="sv3-toggle-text">
+            <span class="sv3-toggle-title" data-i18n="settings.update_check">Look for updates</span>
+            <span class="sv3-toggle-hint" id="updateCheckHint" data-i18n="settings.update_check_hint">Asks GitHub twice a day whether a new version is out.</span>
+          </span>
+        </label>
+      </div>
       {% endcall %}
 
       {% call card("h-sites", "fa-globe", "settings.sites", "Sites", "settings.sites_hint", "Every site you switch off loses its tab on the home page, along with the rows it fills there. Nothing you have already downloaded is touched.", wide=True) %}
@@ -609,6 +618,56 @@
           <p class="hint" id="webhookTestBody" hidden></p>
       {% endcall %}
 
+      {% call card("h-telegram", "fa-brands fa-telegram", "settings.telegram", "Telegram", "settings.telegram.hint", "Sends you a message on your phone when something needs you or something new is out.") %}
+          <ol class="hint tg-steps">
+            <li data-i18n="settings.telegram.step1">Open @BotFather in Telegram, send /newbot and paste the token here.</li>
+            <li data-i18n="settings.telegram.step2">Send your new bot any message, then press "Find chat".</li>
+            <li data-i18n="settings.telegram.step3">Save and send a test.</li>
+          </ol>
+          <div class="control-row">
+            <label class="field">
+              <span class="field-label" data-i18n="settings.telegram.token">Bot token</span>
+              <input type="password" id="telegramToken" autocomplete="new-password" spellcheck="false" placeholder="123456789:ABC..." />
+            </label>
+            <label class="field">
+              <span class="field-label" data-i18n="settings.telegram.chat">Chat ID</span>
+              <input type="text" id="telegramChat" autocomplete="off" spellcheck="false" placeholder="123456789" />
+            </label>
+          </div>
+          <div class="action-row">
+            <button class="btn btn-secondary" id="findTelegramChatBtn" type="button" data-i18n="settings.telegram.find">Find chat</button>
+          </div>
+          <div class="tg-chats" id="telegramChats" role="group" hidden></div>
+          <div class="control-row">
+            <label class="field">
+              <span class="field-label" data-i18n="settings.telegram.url">Address of this page (for the links)</span>
+              <input type="text" id="telegramUrl" autocomplete="off" spellcheck="false" placeholder="http://192.168.1.10:8080" />
+            </label>
+          </div>
+          <fieldset class="tg-events" id="telegramEvents">
+            <legend class="field-label" data-i18n="settings.telegram.events">Tell me about</legend>
+            {% for key, text in [
+              ("captcha", "Captchas a download waits for"),
+              ("better", "Better versions of films"),
+              ("dub", "German dubs that are out or announced"),
+              ("requests", "New requests from users"),
+              ("done", "Finished downloads"),
+            ] %}
+            <label class="toggle-inline">
+              <input type="checkbox" value="{{ key }}" />
+              <span data-i18n="settings.telegram.event_{{ key }}">{{ text }}</span>
+            </label>
+            {% endfor %}
+          </fieldset>
+          <p class="hint" id="telegramFile" data-i18n="settings.telegram.file_hint" hidden>Set up through the file in ANIWORLD_TELEGRAM_ENV_FILE. A token and chat ID entered here take its place.</p>
+          <p class="hint" data-i18n="settings.telegram.secret_hint">The token is stored in your .env and never shown again.</p>
+          <div class="action-row">
+            <button class="btn btn-primary" id="saveTelegramBtn" type="button" data-i18n="common.save">Save</button>
+            <button class="btn btn-secondary" id="testTelegramBtn" type="button" data-i18n="settings.telegram.test">Save and send test</button>
+            <span id="telegramStatus" class="status-pill" role="status"></span>
+          </div>
+      {% endcall %}
+
       {% call card("h-discord", "fa-brands fa-discord", "settings.discord", "Discord Request Bot", "settings.discord.enable_hint", "Let users request movies and series from Discord. Requests are sent to you for approval.") %}
         <div class="sv3-toggles">
           <label class="sv3-toggle">
@@ -960,7 +1019,7 @@
           </p>
           <p class="hint" data-i18n="settings.export_secrets">
             Passwords and tokens are left out on purpose: the Discord bot token, the webhook URL and headers,
-            the OIDC client secret and any admin password stay where they are.
+            the Telegram bot token, the OIDC client secret and any admin password stay where they are.
           </p>
           <div class="sv3-actions">
             <a class="btn btn-primary" href="{{ url_for('api.export_env') }}">

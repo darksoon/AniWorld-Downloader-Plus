@@ -591,3 +591,12 @@
     border-radius: var(--radius-md);
   }
 }
+
+/* Telegram card */
+.tg-steps { margin: 0 0 14px; padding-left: 20px; display: grid; gap: 4px; }
+.tg-chats { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.tg-chats[hidden] { display: none; }
+.tg-events { border: 0; margin: 14px 0; padding: 0; display: grid; gap: 10px; }
+.tg-events input { width: 18px; height: 18px; accent-color: var(--accent); }
+.tg-events .toggle-inline { display: flex; align-items: center; gap: 10px; min-height: 28px; }
+#telegramStatus { white-space: normal; text-transform: none; letter-spacing: 0; }

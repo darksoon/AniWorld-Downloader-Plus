@@ -188,7 +188,7 @@ def test_a_folder_that_only_shares_the_name_is_not_synced(monkeypatch, site, dow
 
 def test_a_dub_date_is_reported_once_for_a_subbed_copy(monkeypatch, site, frost):
     pushes = []
-    monkeypatch.setattr(watchlist, "_push", pushes.append)
+    monkeypatch.setattr(watchlist, "_push", lambda *a: pushes.append(a[1]))
     site([raw(released=False), raw(episode=4, released=False)])
 
     assert release_calendar.check_dubs() == []  # the copy is dubbed already
@@ -218,7 +218,7 @@ def test_a_watched_series_is_checked_once_its_dub_is_out(monkeypatch, site):
     monkeypatch.setattr(watchlist, "start_check", started.append)
     entry = watchlist.add(FROST, title="Frost")
     site([raw(released=False)])
-    monkeypatch.setattr(watchlist, "_push", lambda text: None)
+    monkeypatch.setattr(watchlist, "_push", lambda *texts: None)
     release_calendar.check_dubs()
     assert started == []
     site([raw()])

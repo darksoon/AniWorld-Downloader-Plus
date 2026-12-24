@@ -34,6 +34,7 @@ Schalter: `1` = an, `0` = aus. Geheimnisse (Tokens, Passwörter, API-Schlüssel)
 | --- | --- | --- |
 | `ANIWORLD_SETTINGS_SAVE` | `1` | Changes made in the web UI settings are written to this file right away (1). Set 0 to keep them only until the next restart. |
 | `ANIWORLD_UI_LANGUAGE` | `en` | Interface language: en or de. |
+| `ANIWORLD_UPDATE_CHECK` | `1` | Ask GitHub twice a day whether a new version is out (web UI only). |
 | `ANIWORLD_ENABLE_LIBRARY` | `1` | Show the Library tab for browsing and deleting downloads. |
 | `ANIWORLD_COMPLETENESS_CACHE_TTL` | `86400` | Library completeness check: how long (seconds) a series' online episode list is reused before it is fetched again. 0 disables the time limit; the folder->series match is always cached. Default 86400 (24h). |
 | `ANIWORLD_COMPLETENESS_DAYS` | `7` | Days between two automatic checks of the whole library, at night when possible. Starts only after a first check by hand. 0 = only by hand. |
@@ -173,8 +174,16 @@ Erklärt unter [Benutzer & Anfragen](10-users-requests.md).
 | `ANIWORLD_CAPTCHA_MANUAL` | `0` | 1 leaves widgets and AniWorld or SerienStream player selection to you. With 0, the downloader tries to select the provider and language and complete verification. Embedded checks may still require your input in the browser or the Web UI queue. |
 | `ANIWORLD_CAPTCHA_DEBUG_LOG` | `0` | Log browser console warnings, errors, and failed requests. |
 | `ANIWORLD_CAPTCHA_WEB_TIMEOUT` | `30` | Max seconds a captcha outside a download may hold the browser (nobody can solve it there) |
-| `ANIWORLD_TELEGRAM_ENV_FILE` | – | Telegram push when a download waits on a captcha: a file with BOT_TOKEN= and CHAT_ID= lines. Empty = no push. |
-| `ANIWORLD_PUBLIC_URL` | `http://localhost:8080` | Link in that push |
+
+## Telegram messages
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `ANIWORLD_TELEGRAM_BOT_TOKEN` | – | Easier on the settings page: Notifications, Telegram. Token of your bot (from @BotFather). Empty = no messages. |
+| `ANIWORLD_TELEGRAM_CHAT_ID` | – | The chat the bot writes to. |
+| `ANIWORLD_TELEGRAM_EVENTS` | `captcha,better,dub,requests` | What to report, separated by commas: captcha, better, dub, requests, done |
+| `ANIWORLD_TELEGRAM_ENV_FILE` | – | Instead of the two above: a file with BOT_TOKEN= and CHAT_ID= lines. |
+| `ANIWORLD_PUBLIC_URL` | `http://localhost:8080` | Address you open the web UI with, for the links in the messages |
 
 ## Laufzeit und Diagnose
 

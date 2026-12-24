@@ -2911,16 +2911,6 @@ details.advanced summary:hover {
   white-space: nowrap;
 }
 
-.update-available-badge {
-  background: var(--accent);
-  color: var(--text-strong);
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-size: 0.7rem;
-  margin-left: 6px;
-  text-transform: uppercase;
-}
-
 /* Completeness report: actions per row (match, download missing, cloud) */
 .check-row {
   align-items: flex-start;

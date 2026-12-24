@@ -183,6 +183,17 @@ def _after_item(status, finished):
         logger.exception("Could not check whether the queue is empty")
         return finished
     webhook.queue_finished(finished)
+    try:
+        from . import telegram
+
+        link = f"\n{telegram.base_url()}/history"
+        telegram.push(
+            "done",
+            f"✅ Warteschlange fertig: {finished} Download(s) geladen.{link}",
+            f"✅ Queue finished: {finished} download(s) done.{link}",
+        )
+    except Exception:
+        logger.exception("Telegram message failed")
     return 0
 
 

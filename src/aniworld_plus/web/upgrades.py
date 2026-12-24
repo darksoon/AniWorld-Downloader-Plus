@@ -580,17 +580,19 @@ def _folder_path(folder_name, where):
 # ---------------------------------------------------------------------------
 # The periodic check
 # ---------------------------------------------------------------------------
-def _push(text):
+def _push(event, german, english):
     try:
-        from .captcha_push import _send
+        from . import telegram
 
-        _send(text)
+        telegram.push(event, german, english)
     except Exception:
         logger.warning("upgrades: push failed", exc_info=True)
 
 
 def _base_url():
-    return os.getenv("ANIWORLD_PUBLIC_URL", "http://localhost:8080").rstrip("/")
+    from . import telegram
+
+    return telegram.base_url()
 
 
 def check_films():
@@ -632,8 +634,11 @@ def run_check():
         better = check_films()
         for entry in better:
             _push(
+                "better",
                 f"🎬 {entry['title']} gibt es jetzt in {entry['new_label']} "
-                f"(bisher {entry['label']}).\n{_base_url()}/improve#better"
+                f"(bisher {entry['label']}).\n{_base_url()}/improve#better",
+                f"🎬 {entry['title']} is now out in {entry['new_label']} "
+                f"(so far {entry['label']}).\n{_base_url()}/improve#better",
             )
         dubs = 0
         if dub_watch_enabled():
@@ -643,8 +648,11 @@ def run_check():
                 logger.exception("upgrades: dub scan failed")
         if dubs:
             _push(
+                "dub",
                 f"🎙️ {dubs} Folge(n) aus deiner Bibliothek gibt es jetzt auf Deutsch."
-                f"\n{_base_url()}/improve#better"
+                f"\n{_base_url()}/improve#better",
+                f"🎙️ {dubs} episode(s) of your library are now out in German."
+                f"\n{_base_url()}/improve#better",
             )
         found = []
         try:
@@ -655,10 +663,15 @@ def run_check():
             logger.exception("upgrades: library check failed")
         if found:
             names = ", ".join(e["title"] for e in found[:5])
-            more = f" und {len(found) - 5} weitere" if len(found) > 5 else ""
+            rest = len(found) - 5
+            more = f" und {rest} weitere" if rest > 0 else ""
+            more_en = f" and {rest} more" if rest > 0 else ""
             _push(
+                "better",
                 f"🎬 Bessere Fassung gefunden: {names}{more}."
-                f"\nTauschen: {_base_url()}/improve#better"
+                f"\nTauschen: {_base_url()}/improve#better",
+                f"🎬 Better version found: {names}{more_en}."
+                f"\nSwap: {_base_url()}/improve#better",
             )
         swapped = 0
         from . import queue_pause
@@ -1160,7 +1173,9 @@ def _settle(entry):
             _prune_old_folder(original, path)
         logger.info("upgrades: %s replaced by %s", backup, path)
         _push(
-            f"✅ {entry['title']}: bessere Version ist da, die alte Datei ist gelöscht."
+            "better",
+            f"✅ {entry['title']}: bessere Version ist da, die alte Datei ist gelöscht.",
+            f"✅ {entry['title']}: the better version is in, the old file is deleted.",
         )
         return True
     reason = (

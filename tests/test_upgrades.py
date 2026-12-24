@@ -12,7 +12,7 @@ FILM = "https://megakino33.com/films/1-some-film.html"
 @pytest.fixture(autouse=True)
 def _quiet(monkeypatch):
     db.init_db()
-    monkeypatch.setattr(upgrades, "_push", lambda text: None)
+    monkeypatch.setattr(upgrades, "_push", lambda *texts: None)
     monkeypatch.setattr("aniworld_plus.web.completeness._pace", lambda *a: None)
 
 
