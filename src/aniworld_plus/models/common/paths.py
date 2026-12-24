@@ -85,3 +85,12 @@ def move_into_place(source: str | Path, target: str | Path) -> None:
         part.unlink(missing_ok=True)
         raise
     Path(source).unlink(missing_ok=True)
+
+
+def stream_language(stream) -> str:
+    """The language tag of an ffprobe stream, "" without one.
+
+    Matroska files tagged by some tools carry it as ``LANGUAGE``.
+    """
+    tags = stream.get("tags") or {}
+    return str(tags.get("language") or tags.get("LANGUAGE") or "").lower()

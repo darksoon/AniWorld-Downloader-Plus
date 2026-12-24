@@ -4,6 +4,22 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.19.1
+
+### 🇩🇪 Deutsch
+
+**Behoben**
+
+- Bei manchen MKV-Dateien übersah die App eine vorhandene Sprachangabe (`LANGUAGE` in Großbuchstaben). Sie standen deshalb unter **Tonsprache**, und beim Herunterladen galt ihre Sprache als unbekannt.
+- **Tonsprache:** Noch nicht angehörte Dateien heißen jetzt „noch nicht geprüft“ statt „unsicher“.
+
+### 🇬🇧 English
+
+**Fixed**
+
+- The app missed an existing language entry in some MKV files (`LANGUAGE` in capital letters). They were listed under **Audio language**, and downloads treated their language as unknown.
+- **Audio language:** files that were not listened to yet are now called "not checked yet" instead of "not certain".
+
 ## 5.19.0
 
 ### 🇩🇪 Deutsch

@@ -419,6 +419,29 @@ def test_the_newer_matroska_field_counts(library):
     assert not tags.report()["titles"]
 
 
+@pytest.mark.skipif(
+    not (shutil.which("mkvpropedit") and shutil.which("ffmpeg")), reason="needs both"
+)
+def test_a_language_in_capital_letters_counts(library):
+    from aniworld_plus.models.common.common import check_downloaded
+    from aniworld_plus.web import library_upgrades
+
+    path = put(library, "a.mkv")
+    _make(path)
+    xml = library / "tags.xml"
+    xml.write_text(
+        "<Tags><Tag><Targets/><Simple><Name>LANGUAGE</Name>"
+        "<String>ger</String></Simple></Tag></Tags>"
+    )
+    done = tags._call(["mkvpropedit", str(path), "--tags", f"track:a1:{xml}"], 30)
+    assert done.returncode in (0, 1)
+    tags._check()
+    assert not tags.report()["titles"]
+    assert check_downloaded(path)["audio_langs"] == {"deu"}
+    data, _error = library_upgrades._ffprobe(path)
+    assert library_upgrades._facts(data)["audio"][0][0] in ("ger", "deu")
+
+
 class Model:
     def __init__(self, *answers):
         self.answers = list(answers)

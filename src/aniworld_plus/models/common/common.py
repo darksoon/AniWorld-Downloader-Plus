@@ -20,7 +20,12 @@ from ...autodeps import DependencyManager
 from ...extractors.common import ProviderUnavailable
 from .http import PlayerLinkGone, PlayerVerificationTimeout
 from .numbering import EPISODE_URL_PREFIX
-from .paths import move_into_place, remove_staging_folder, staging_path
+from .paths import (
+    move_into_place,
+    remove_staging_folder,
+    staging_path,
+    stream_language,
+)
 
 try:
     from ...autodeps import get_player_path, get_syncplay_path
@@ -309,7 +314,7 @@ def check_downloaded(episode_path):
     streams = probe.get("streams", [])
 
     for s in streams:
-        lang = s.get("tags", {}).get("language", "und")
+        lang = stream_language(s) or "und"
         lang = _ISO639_B_TO_T.get(lang, lang)  # mkvmerge writes "ger" for "deu"
         if s.get("codec_type") == "video":
             result["video_langs"].add(lang)

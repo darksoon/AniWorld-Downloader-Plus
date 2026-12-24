@@ -34,6 +34,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from ..logger import get_logger
+from ..models.common.paths import stream_language
 from . import db
 
 logger = get_logger(__name__)
@@ -105,7 +106,7 @@ def _number(value):
 
 _PROBE_FIELDS = (
     "format=duration,bit_rate:stream=index,codec_type,codec_name,width,height,channels"
-    ":stream_tags=language:stream_disposition=attached_pic"
+    ":stream_tags=language,LANGUAGE:stream_disposition=attached_pic"
 )
 
 
@@ -173,7 +174,7 @@ def _facts(data):
     audio = []
     for stream in streams:
         if stream.get("codec_type") == "audio":
-            language = (stream.get("tags") or {}).get("language") or "und"
+            language = stream_language(stream) or "und"
             sound = [language, int(stream.get("channels") or 0)]
             if sound not in audio:
                 audio.append(sound)

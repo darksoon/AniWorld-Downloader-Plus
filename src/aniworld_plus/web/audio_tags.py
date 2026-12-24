@@ -100,12 +100,13 @@ def speech_available():
 def _probe(path):
     """(languages of the audio tracks, seconds), None when it cannot be read."""
     from ..models.common.common import _ISO639_B_TO_T
+    from ..models.common.paths import stream_language
 
     try:
         done = subprocess.run(
             [
                 *("ffprobe", "-v", "error", "-select_streams", "a", "-show_entries"),
-                "format=duration:stream=index:stream_tags=language",
+                "format=duration:stream=index:stream_tags=language,LANGUAGE",
                 *("-of", "json", str(path)),
             ],
             capture_output=True,
@@ -120,7 +121,7 @@ def _probe(path):
         return None
     languages = []
     for stream in data.get("streams") or []:
-        code = str((stream.get("tags") or {}).get("language") or "").lower()
+        code = stream_language(stream)
         languages.append("" if code in _NONE else _ISO639_B_TO_T.get(code, code))
     try:
         seconds = float((data.get("format") or {}).get("duration") or 0)
@@ -544,6 +545,8 @@ _VOLATILE = re.compile(
 
 def _contents(path):
     """Every stream with its format and side data, plus chapters and length."""
+    from ..models.common.paths import stream_language
+
     try:
         done = _call(
             [
@@ -564,7 +567,7 @@ def _contents(path):
         kept["title"] = (stream.get("tags") or {}).get("title")
         kept["flags"] = sorted(k for k, v in stream["disposition"].items() if v)
         if stream.get("codec_type") != "audio":
-            kept["language"] = (stream.get("tags") or {}).get("language", "und")
+            kept["language"] = stream_language(stream) or "und"
         streams.append(kept)
     return streams, len(data.get("chapters") or []), seconds
 
