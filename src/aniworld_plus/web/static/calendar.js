@@ -154,6 +154,33 @@
     if (jump && active) days.scrollLeft = active.offsetLeft - days.offsetLeft - 8;
   }
 
+  // The server answers at once with what it holds and says when a newer list is on its way
+  const REFRESH_MS = [1500, 3000, 6000, 12000];
+
+  async function refresh(attempt) {
+    let next;
+    try {
+      next = await apiFetch("/api/calendar");
+    } catch (error) {
+      return; // what is on screen stays
+    }
+    const seen = (answer) => JSON.stringify([answer.today, answer.items, answer.failed]);
+    if (seen(next) !== seen(data)) {
+      const left = days.scrollLeft;
+      const focused = days.contains(document.activeElement);
+      data = next;
+      render();
+      days.scrollLeft = left;
+      const active = days.querySelector('[aria-pressed="true"]');
+      if (focused && active) active.focus({ preventScroll: true });
+    }
+    if (next.refreshing) refreshLater(attempt + 1);
+  }
+
+  function refreshLater(attempt) {
+    if (attempt < REFRESH_MS.length) setTimeout(() => refresh(attempt), REFRESH_MS[attempt]);
+  }
+
   async function load() {
     try {
       data = await apiFetch("/api/calendar");
@@ -165,6 +192,7 @@
     lang.value = view.lang;
     site.value = view.site;
     render(true);
+    if (data.refreshing) refreshLater(0);
   }
 
   scopes.forEach((button) =>

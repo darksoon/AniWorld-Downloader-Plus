@@ -4,6 +4,20 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.16.1
+
+### 🇩🇪 Deutsch
+
+**Verbessert**
+
+- Der Kalender ist sofort da: Plus zeigt den zuletzt gelesenen Stand und frischt ihn im Hintergrund auf. Bisher wartete die Seite auf aniworld.to, s.to und das Durchsuchen der Bibliothek. Ändert sich etwas, erneuert sich die offene Seite von selbst.
+
+### 🇬🇧 English
+
+**Improved**
+
+- The calendar opens at once: Plus shows what it read last and refreshes it in the background. Until now the page waited for aniworld.to, s.to and a scan of the library. If something changed, the open page updates itself.
+
 ## 5.16.0
 
 ### 🇩🇪 Deutsch

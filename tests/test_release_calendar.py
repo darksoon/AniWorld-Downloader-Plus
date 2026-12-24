@@ -1,5 +1,7 @@
 """The release calendars of aniworld.to and s.to, with made-up answers."""
 
+import threading
+
 import pytest
 
 from aniworld_plus.providers import normalize_url
@@ -37,6 +39,7 @@ def site(monkeypatch):
     def use(aniworld=(), sto=()):
         answers = {"aniworld": {DAY: list(aniworld)}, "sto": {DAY: list(sto)}}
         monkeypatch.setattr(release_calendar, "_cache", {})
+        monkeypatch.setattr(release_calendar, "_page", {})
         monkeypatch.setattr(release_calendar, "_looked_for", looked_for)
         monkeypatch.setattr(release_calendar, "_download", answers.__getitem__)
 
@@ -277,3 +280,61 @@ def test_an_ignored_episode_is_never_announced(monkeypatch):
     monkeypatch.setattr(autosync, "episode_is_downloaded", lambda *a, **k: False)
     monkeypatch.setattr(ignored_episodes, "load", lambda: {normalize_url(urls[0])})
     assert autosync._announced_episodes(urls, set()) == urls[1:]
+
+
+def test_an_old_page_is_shown_at_once_and_rebuilt_behind_it(monkeypatch, site):
+    site(aniworld=[raw(episode=3)])
+    assert release_calendar.overview()["refreshing"] is False
+
+    # The site has more by now and takes its time to say so
+    release_calendar._page["at"] -= release_calendar.PAGE_SECONDS + 1
+    release_calendar._cache.clear()
+    gate = threading.Event()
+
+    def slow(name):
+        assert gate.wait(10)
+        rows = [raw(episode=3), raw(episode=4)] if name == "aniworld" else []
+        return {"2026-12-23": rows}
+
+    monkeypatch.setattr(release_calendar, "_download", slow)
+    for _ in range(2):  # a second visitor starts no second build
+        old = release_calendar.overview()
+        assert old["refreshing"] is True
+        assert [item["episode"] for item in old["items"]] == [3]
+    gate.set()
+    with release_calendar._page_lock:  # free once the build is through
+        pass
+    new = release_calendar.overview()
+    assert new["refreshing"] is False
+    assert [item["episode"] for item in new["items"]] == [3, 4]
+
+
+def test_a_failed_rebuild_keeps_the_page_and_frees_the_lock(monkeypatch, site):
+    site(aniworld=[raw()])
+    release_calendar.overview()
+    release_calendar._page["at"] -= release_calendar.PAGE_SECONDS + 1
+
+    def broken():
+        raise OSError("gone")
+
+    monkeypatch.setattr(release_calendar, "all_entries", broken)
+    for _ in range(2):
+        assert len(release_calendar.overview()["items"]) == 1
+        assert release_calendar._page_lock.acquire(timeout=10)
+        release_calendar._page_lock.release()
+
+
+def test_the_held_page_is_not_changed_by_a_visitor(client, site):
+    site(aniworld=[raw()])
+    first = client.get("/api/calendar").get_json()
+    second = client.get("/api/calendar").get_json()
+    assert first == second
+
+
+def test_switching_the_library_off_does_not_show_the_held_marks(
+    monkeypatch, site, frost
+):
+    site(aniworld=[raw()])
+    assert release_calendar.overview()["items"][0]["mine"] is True
+    monkeypatch.setenv("ANIWORLD_ENABLE_LIBRARY", "0")
+    assert release_calendar.overview()["items"][0]["mine"] is False

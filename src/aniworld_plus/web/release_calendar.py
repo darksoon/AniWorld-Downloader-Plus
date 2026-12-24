@@ -38,6 +38,7 @@ FETCH_SECONDS = 15 * 60  # the sites cache their answer for five minutes
 RETRY_SECONDS = 2 * 60  # after a failed request
 STALE_SECONDS = 24 * 3600  # an older answer is better than none, up to a day
 CHECK_SECONDS = 3600
+PAGE_SECONDS = 30  # an older page is shown at once and rebuilt behind it
 NEWS_DAYS = 7
 
 DUB = "German Dub"
@@ -68,6 +69,8 @@ _cache = {}  # site -> {"at", "entries", "ok_at", "error"}
 _fetch_locks = {site: threading.Lock() for site in SITES}
 _lock = threading.Lock()
 _started = False
+_page = {}  # {"at", "library", "items", "failed"}, the page as last built
+_page_lock = threading.Lock()  # one build at a time
 _looked_for = set()  # (watch list id, episode URL) a check was started for
 
 
@@ -317,14 +320,16 @@ def _status(item, copies):
     return "coming"
 
 
-def overview(admin=True):
-    """Everything the calendar page shows."""
+def _build_page():
+    """Read both sites and the library; keeps and returns the result."""
     from .settings_store import library_enabled
 
+    global _page
+    library = library_enabled()
     entries, failed = all_entries()
     items = _group(entries)
     copies, states = {}, {}
-    if library_enabled():
+    if library:
         try:
             copies = library_copies({item["series_url"] for item in items})
             states = {
@@ -334,22 +339,74 @@ def overview(admin=True):
         except Exception:  # the calendar is worth showing without the marks
             logger.warning("calendar: could not read the library", exc_info=True)
             copies, states = {}, {}
-    watched = _watched() if admin else {}
     for item in items:
         held = copies.get(item["series_url"])
         item["status"] = _status(item, states.get(item["series_url"]))
         item["mine"] = bool(held)
-        item["watched"] = item["series_url"] in watched
         if held:
             first = held[0]
             item["folder"] = first["folder"].name
             item["where"] = " / ".join(
                 part for part in (first["root_name"], first["lang_folder"]) if part
             )
+    _page = {"at": time.time(), "library": library, "items": items, "failed": failed}
+    return _page
+
+
+def _rebuild_page():
+    """Build the page behind the visitor's back; the lock is already held."""
+    try:
+        _build_page()
+    except Exception:
+        logger.exception("calendar: could not refresh the page")
+    finally:
+        _page_lock.release()
+
+
+def _current_page():
+    """(page, refreshing): the held page at once, a new one only without it."""
+    from .settings_store import library_enabled
+
+    def usable(page):
+        return (
+            page
+            and page["library"] == library_enabled()
+            and time.time() - page["at"] < STALE_SECONDS
+        )
+
+    page = _page
+    if not usable(page):
+        with _page_lock:
+            page = _page  # another visitor may have built it meanwhile
+            return (page if usable(page) else _build_page()), False
+    if time.time() - page["at"] < PAGE_SECONDS:
+        return page, False
+    if _page_lock.acquire(blocking=False):
+        try:
+            threading.Thread(
+                target=_rebuild_page, name="aniworld-calendar-page", daemon=True
+            ).start()
+        except RuntimeError:  # no thread to be had, the old page will do
+            _page_lock.release()
+            return page, False
+    return page, True
+
+
+def overview(admin=True):
+    """Everything the calendar page shows.
+
+    ``refreshing`` tells the page that a newer answer is on its way.
+    """
+    page, refreshing = _current_page()
+    watched = _watched() if admin else {}
     return {
         "today": _today(),
-        "items": items,
-        "failed": failed,
+        # Copies: the held page is shared between visitors
+        "items": [
+            {**item, "watched": item["series_url"] in watched} for item in page["items"]
+        ],
+        "failed": page["failed"],
+        "refreshing": refreshing,
     }
 
 
@@ -500,7 +557,12 @@ def check_dubs():
 
 
 def _loop():
-    time.sleep(180)  # let the app and the worker settle first
+    time.sleep(10)
+    try:
+        _current_page()  # so the first visitor after a restart does not wait
+    except Exception:
+        logger.exception("calendar: could not prepare the page")
+    time.sleep(170)  # let the app and the worker settle first
     while True:
         try:
             check_dubs()
