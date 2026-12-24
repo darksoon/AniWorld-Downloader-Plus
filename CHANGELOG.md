@@ -4,6 +4,38 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.18.1
+
+### 🇩🇪 Deutsch
+
+**Behoben**
+
+- Die AniWorld-Suche zeigt wieder **alle** Treffer. Seit dem Umbau der Seite kamen höchstens 6 an.
+- Alle 31 Genres von AniWorld stehen zur Auswahl, bisher waren es 11.
+- Auto-Sync erkennt neue **Filme** und Specials einer Serie, die du schon hast.
+- SerienStream: Folgen mit **Ger-Sub** werden erkannt und als „German Sub“ geladen. Staffeln, die es nur so gibt, waren bisher leer.
+- Bild und Ton laufen nicht mehr auseinander, wenn ein Hoster ein Teilstück abgebrochen liefert: Es wird neu geladen. Getrennt gelieferte Tonspuren behalten ihren Abstand zum Bild.
+- Eine zweite Sprache kommt nur noch in die vorhandene Datei, wenn beide Fassungen ungefähr gleich lang sind (höchstens 5 Sekunden Unterschied). Sonst versucht die App den nächsten Hoster und sagt am Ende, woran es lag. Deine Datei bleibt unverändert.
+- Folgentitel stimmen auch, wenn es keinen deutschen Titel gibt, und Vidmoly antwortet wieder lesbar.
+- Fehlermeldungen beim Webhook-Test und beim Einreihen verraten keine internen Einzelheiten mehr.
+
+Danke an **Yezun-hikari** (Suche, Genres, Filme, Ger-Sub, Folgentitel, Vidmoly) und **HaiNick** (Ideen zum Tonversatz), deren Änderungen hier eingeflossen sind.
+
+### 🇬🇧 English
+
+**Fixed**
+
+- The AniWorld search shows **all** results again. Since the site was rebuilt, at most 6 arrived.
+- All 31 AniWorld genres can be picked, so far there were 11.
+- Auto-Sync recognises new **movies** and specials of a series you already have.
+- SerienStream: episodes with **Ger-Sub** are recognised and downloaded as "German Sub". Seasons available only that way used to be empty.
+- Picture and sound no longer drift apart when a hoster cuts a segment short: it is downloaded again. Audio delivered separately keeps its distance to the picture.
+- A second language is only added to an existing file when both versions are about the same length (at most 5 seconds apart). Otherwise the app tries the next hoster and finally says what went wrong. Your file stays unchanged.
+- Episode titles are right even without a German title, and Vidmoly answers are readable again.
+- Error messages of the webhook test and of queueing no longer reveal internal details.
+
+Thanks to **Yezun-hikari** (search, genres, movies, Ger-Sub, episode titles, Vidmoly) and **HaiNick** (ideas on audio sync), whose changes went into this.
+
 ## 5.18.0
 
 ### 🇩🇪 Deutsch

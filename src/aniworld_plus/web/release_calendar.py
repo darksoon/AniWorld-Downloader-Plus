@@ -80,7 +80,9 @@ def _language(site, raw):
     """The app's language name for one entry, None when it is another one."""
     if site == "sto":
         number = raw.get("language_id")
-        return {1: DUB, 2: "English Dub"}.get(number if type(number) is int else None)
+        return {1: DUB, 2: "English Dub", 3: SUB}.get(
+            number if type(number) is int else None
+        )
     audio, subtitle = raw.get("audio_lang"), raw.get("subtitle_lang")
     if not all(value is None or isinstance(value, str) for value in (audio, subtitle)):
         return None

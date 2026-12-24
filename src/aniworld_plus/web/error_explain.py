@@ -42,6 +42,7 @@ _RULES: list[tuple[str, object]] = [
     ("hoster_maintenance", "maintenance mode"),
     # Language first: "Nicht verfügbar in: Deutsch" would otherwise be eaten
     # by the German hoster_dead rule further down.
+    ("cut_differs", "audio does not fit the existing file"),
     ("language_missing", "nicht verfügbar in"),
     ("language_missing", "no provider data found for language"),
     ("language_missing", "audio track in the stream"),
@@ -140,6 +141,7 @@ CAUSES: dict[str, tuple[str, str, bool, str]] = {
     ),
     "not_implemented": ("err_not_implemented", "fix_not_implemented", False, "info"),
     "episode_missing": ("err_episode_missing", "fix_episode_missing", False, "info"),
+    "cut_differs": ("err_cut_differs", "fix_cut_differs", False, "info"),
     "language_missing": ("err_language_missing", "fix_language_missing", False, "info"),
     "provider_layout": ("err_provider_layout", "fix_provider_layout", False, "warning"),
     "dns": ("err_dns", "fix_dns", True, "warning"),

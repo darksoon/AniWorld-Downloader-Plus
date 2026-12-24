@@ -226,6 +226,23 @@ def _retry_after(resp):
         return 0
 
 
+def check_complete(response, content):
+    """Raise when fewer bytes arrived than the server announced.
+
+    A segment cut short loses frames, and not the same amount of picture and
+    sound, so the two slip apart from there on.
+    """
+    headers = getattr(response, "headers", None) or {}
+    if (headers.get("Content-Encoding") or "identity").lower() != "identity":
+        return  # the header counts the compressed bytes
+    try:
+        expected = int(headers["Content-Length"])
+    except (KeyError, TypeError, ValueError):
+        return
+    if len(content) != expected:
+        raise ValueError(f"truncated segment: {len(content)} of {expected} bytes")
+
+
 def _fetch_bytes(url, headers):
     """Fetch a URL, retrying transient failures and waiting out throttling."""
     throttle = _throttle_for(url)
@@ -245,6 +262,7 @@ def _fetch_bytes(url, headers):
             content = resp.content
             if not content:
                 raise ValueError("empty response body")
+            check_complete(resp, content)
             throttle.answered()
             return content
         except Exception as err:
@@ -386,6 +404,7 @@ def _parse_media_playlist(text, base_url):
 
     segments = []
     init_uri = None
+    spliced = False
     current_key = None
     sequence = 0
 
@@ -410,7 +429,14 @@ def _parse_media_playlist(text, base_url):
                 raise HLSUnsupported("EXT-X-MAP without URI")
             if "BYTERANGE" in attrs:
                 raise HLSUnsupported("byte-range init segment")
-            init_uri = urljoin(base_url, uri)
+            uri = urljoin(base_url, uri)
+            if init_uri not in (None, uri):
+                # Only one init segment ends up in the joined file
+                raise HLSUnsupported("playlist switches its init segment")
+            init_uri = uri
+
+        elif line == "#EXT-X-DISCONTINUITY":
+            spliced = True
 
         elif line.startswith("#EXT-X-KEY:"):
             attrs = _parse_attributes(line)
@@ -431,6 +457,9 @@ def _parse_media_playlist(text, base_url):
 
     if not segments:
         raise HLSUnsupported("playlist contains no segments")
+    if spliced and init_uri:
+        # FFmpeg evens out such timestamp jumps in MPEG-TS, but not in MP4
+        raise HLSUnsupported("fMP4 playlist splices timelines")
 
     return segments, init_uri
 

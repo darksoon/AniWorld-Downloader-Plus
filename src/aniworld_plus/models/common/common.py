@@ -1122,10 +1122,61 @@ def _download_direct_http(episode_path, stream_url, file_name):
         _reset_ffmpeg_progress(active=False)
 
 
+# Parts of one stream never start further apart than this. A larger difference
+# means their clocks have nothing to do with each other.
+MAX_START_OFFSET = 2.0
+
+# Two versions of an episode whose lengths differ by more than this were cut
+# differently, so the sound of one does not fit the picture of the other.
+MAX_LENGTH_DIFFERENCE = 5.0
+
+
+def _media_time(path, field):
+    """`start_time` or `duration` of a local file in seconds, None if unknown."""
+    try:
+        return float(ffmpeg.probe(str(path))["format"][field])
+    except (ffmpeg.Error, OSError, KeyError, TypeError, ValueError):
+        return None
+
+
+def _start_offset(video_path, audio_path):
+    """Seconds the audio file starts after the video file.
+
+    FFmpeg moves the start of every input to zero, so an offset between two
+    files of the same stream is lost unless it is handed over.
+    """
+    video_start = _media_time(video_path, "start_time")
+    audio_start = _media_time(audio_path, "start_time")
+    if video_start is None or audio_start is None:
+        return 0.0
+    offset = audio_start - video_start
+    return offset if abs(offset) <= MAX_START_OFFSET else 0.0
+
+
+def _audio_input(path, offset):
+    """Open an audio file, moved by `offset` seconds when that matters."""
+    if abs(offset) < 0.001:
+        return ffmpeg.input(str(path))
+    return ffmpeg.input(str(path), itsoffset=round(offset, 3))
+
+
+def _check_same_cut(episode_path, audio_path):
+    """Refuse to add audio that belongs to a differently cut version."""
+    have = _media_time(episode_path, "duration")
+    new = _media_time(audio_path, "duration")
+    if have is None or new is None or abs(have - new) <= MAX_LENGTH_DIFFERENCE:
+        return
+    raise ProviderUnavailable(
+        f"audio does not fit the existing file: it is {abs(have - new):.0f}s "
+        f"{'longer' if new > have else 'shorter'}"
+    )
+
+
 def _local_hls_inputs(video_path, audio_path):
     video = ffmpeg.input(str(video_path))
     if audio_path is not None:
-        return video.video, ffmpeg.input(str(audio_path)).audio
+        offset = _start_offset(video_path, audio_path)
+        return video.video, _audio_input(audio_path, offset).audio
     return (video,)
 
 
@@ -1305,7 +1356,7 @@ class _SegmentRefused(Exception):
 
 def _get_segment(session, url, headers, timeout, check_cancelled):
     """GET one segment, keeping to the pace its host allows."""
-    from .hls import THROTTLE_CODES, _retry_after, _throttle_for
+    from .hls import THROTTLE_CODES, _retry_after, _throttle_for, check_complete
 
     throttle = _throttle_for(url)
     throttle.acquire(check_cancelled)
@@ -1316,6 +1367,7 @@ def _get_segment(session, url, headers, timeout, check_cancelled):
             raise _SegmentRefused(f"HTTP {resp.status_code}: the host refuses segments")
         resp.raise_for_status()
         content = resp.content
+        check_complete(resp, content)
         throttle.answered()
         return content
     finally:
@@ -1794,15 +1846,20 @@ def download(self):
                     audio_enum, sub_enum = self._normalize_language(
                         self.selected_language
                     )
-                    audio_code = {"German": "deu", "English": "eng"}.get(
-                        getattr(audio_enum, "value", None)
-                    )
+                    audio_code = {
+                        "German": "deu",
+                        "English": "eng",
+                        "Japanese": "jpn",
+                    }.get(getattr(audio_enum, "value", None))
                     if not audio_code:
                         raise ValueError(
                             f"Unsupported audio language for serienstream.to: {audio_enum}"
                         )
-                    wants_clean_video = True
-                    sub_video_code = None
+                    # German Sub burns German subtitles into the video track
+                    sub_video_code = {"German": "deu"}.get(
+                        getattr(sub_enum, "value", None)
+                    )
+                    wants_clean_video = sub_video_code is None
                 else:
                     selected_key = INVERSE_LANG_LABELS[self.selected_language]
                     audio_enum, sub_enum = LANG_KEY_MAP[selected_key]
@@ -1940,6 +1997,7 @@ def download(self):
                 if need_audio:
                     logger.debug(f"[DOWNLOADING] audio stream via {provider_name}")
                     audio_done = False
+                    audio_offset = 0.0
                     if select_rendition:
                         # Pull just the wanted audio rendition (e.g. the German
                         # dub) rather than the master's default track.
@@ -1950,8 +2008,10 @@ def download(self):
                             stream_url, temp_prefix, headers, audio_code, ep_label
                         )
                         if result is not None:
-                            _, audio_path = result
-                            audio_src = audio_path or result[0]
+                            video_path, audio_path = result
+                            audio_src = audio_path or video_path
+                            if audio_path is not None:
+                                audio_offset = _start_offset(video_path, audio_path)
                             try:
                                 _run_ffmpeg_with_progress(
                                     ffmpeg.input(str(audio_src)).output(
@@ -1975,6 +2035,10 @@ def download(self):
                             ),
                             label=ep_label,
                         )
+                        # The sound may start a little after the picture
+                        start = _media_time(temp_audio, "start_time") or 0.0
+                        if 0 < start <= MAX_START_OFFSET:
+                            audio_offset = start
 
                 if need_video:
                     logger.debug(f"[DOWNLOADING] video stream via {provider_name}")
@@ -2001,7 +2065,9 @@ def download(self):
                 )
 
                 if need_audio:
-                    inputs.append(ffmpeg.input(str(temp_audio)))
+                    if self._episode_path.exists() and not need_video:
+                        _check_same_cut(self._episode_path, temp_audio)
+                    inputs.append(_audio_input(temp_audio, audio_offset))
                 if need_video:
                     inputs.append(ffmpeg.input(str(temp_video)))
 

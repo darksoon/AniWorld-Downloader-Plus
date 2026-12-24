@@ -227,6 +227,7 @@
     hoster_maintenance: ["Hoster in maintenance", "Retry later."],
     not_implemented: ["Hoster not supported", "Pick another hoster."],
     episode_missing: ["Episode not online", "Nothing to do until the site adds it."],
+    cut_differs: ["The audio does not fit the picture", "The other language was cut differently and would be out of sync. Your file stays as it is."],
     language_missing: ["Language not available", "This episode is not out in that language yet."],
     provider_layout: ["Site changed its layout", "Needs a fix in AniWorld itself."],
     dns: ["Name lookup failed", "Check the network or VPN, then retry."],

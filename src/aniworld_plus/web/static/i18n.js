@@ -315,6 +315,8 @@
       "queue.fix.not_implemented": "Anderen Hoster wählen.",
       "queue.err.episode_missing": "Folge nicht online",
       "queue.fix.episode_missing": "Nichts zu tun, bis die Seite sie hat.",
+      "queue.err.cut_differs": "Tonspur passt nicht zum Bild",
+      "queue.fix.cut_differs": "Die andere Sprache ist anders geschnitten und wäre versetzt. Deine Datei bleibt, wie sie ist.",
       "queue.err.language_missing": "Sprache nicht verfügbar",
       "queue.fix.language_missing": "Die Folge gibt es in dieser Sprache noch nicht.",
       "queue.err.provider_layout": "Seite hat ihren Aufbau geändert",

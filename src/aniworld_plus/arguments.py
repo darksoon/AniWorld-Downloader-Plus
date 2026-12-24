@@ -360,7 +360,7 @@ def build_parser():
         "-r",
         "--random-anime",
         action="store_true",
-        help="Open a random anime from aniworld_plus.to",
+        help="Open a random anime from aniworld.to",
     )
     discovery.add_argument(
         "--use-sto-search",
