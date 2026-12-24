@@ -728,6 +728,11 @@
         "Schickt eine Anfrage, sobald die Warteschlange leer ist und mindestens ein Download fertig wurde, z. B. um einen Bibliotheks-Scan in Jellyfin oder Plex zu starten oder eine Nachricht an ntfy oder Discord zu senden. Ohne URL ist er aus.",
       "settings.webhook.url": "URL",
       "settings.webhook.method": "Methode",
+      "settings.webhook.when": "Wann",
+      "settings.webhook.when_end": "Am Ende der Warteschlange",
+      "settings.webhook.when_10": "Auch beim Laden, alle 10 Min.",
+      "settings.webhook.when_30": "Auch beim Laden, alle 30 Min.",
+      "settings.webhook.when_60": "Auch beim Laden, stündlich",
       "settings.webhook.headers": "Header (optional)",
       "settings.webhook.headers_hint":
         'Als "Name: Wert", mehrere durch "|" getrennt. Jellyfin will seinen API-Schlüssel (Dashboard, API-Schlüssel) genau so:',

@@ -99,6 +99,7 @@ window.addTranslations("de", {
   "sync.fix_title": "{title} korrigieren",
   "sync.moved": "Korrigiert ({n})",
   "sync.moved_by": "{track} um {n} s verschoben",
+  "sync.e_start": "nicht geändert, der Anfang der Tonspur ginge verloren",
   "sync.undo_title": "Korrektur von {title} zurücknehmen",
   "sync.p_compare": "Tonspuren werden verglichen … {done}/{total}",
   "sync.p_move": "Tonspuren werden verschoben … {done}/{total}",
@@ -109,7 +110,7 @@ window.addTranslations("de", {
   "sync.e_mkv": "nur MKV-Dateien lassen sich ändern, dafür muss MKVToolNix installiert sein",
   "sync.e_time": "nicht geändert, die verschobene Tonspur passte danach nicht",
   "sync.how": "So funktioniert das",
-  "sync.how_text": "Alle Sprachen eines Films haben dieselbe Musik und dieselben Geräusche. Der Vergleich zeigt, ob eine Tonspur zu spät oder zu früh läuft. Beim Verschieben wird die Datei nur umkopiert, nichts neu umgewandelt, und es lässt sich zurücknehmen. Welche der beiden Spuren zum Bild passt, lässt sich nicht messen: Schau vorher kurz in beide hinein. Titel, deren Tonspuren zu wenig gemeinsam haben, stehen nicht in der Liste. Geprüft wird jede Datei mit mehreren Tonspuren, das kann beim ersten Mal Stunden dauern.",
+  "sync.how_text": "Alle Sprachen eines Films haben dieselbe Musik und dieselben Geräusche. Der Vergleich zeigt, ob eine Tonspur zu spät oder zu früh läuft. Beim Verschieben wird die Datei nur umkopiert, nichts neu umgewandelt, und es lässt sich zurücknehmen. Nur vom allerersten Moment (höchstens eine halbe Sekunde) kann Ton fehlen, sonst bleibt die Datei unverändert. Welche der beiden Spuren zum Bild passt, lässt sich nicht messen: Schau vorher kurz in beide hinein. Titel, deren Tonspuren zu wenig gemeinsam haben, stehen nicht in der Liste. Geprüft wird jede Datei mit mehreren Tonspuren, das kann beim ersten Mal Stunden dauern.",
   "sound.how": "Wofür das gut ist",
   "sound.how_text": "Player wie Jellyfin wählen die Tonspur nach ihrer Sprachangabe. Fehlt sie, läuft einfach die erste, und die App weiß nicht, was du schon hast. Hier wird die Angabe nachgetragen. Bild und Ton bleiben, wie sie sind, und jede Änderung lässt sich zurücknehmen.",
 });

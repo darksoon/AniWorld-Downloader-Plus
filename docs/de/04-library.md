@@ -75,6 +75,7 @@ Hat eine Datei mehrere Sprachen, kann eine davon etwas zu spät oder zu früh la
 - **Korrigieren** verschiebt die Tonspur. Nichts wird neu umgewandelt, die Datei wird einmal umkopiert und danach noch einmal gemessen. Passt es dann nicht, bleibt das Original.
 - **Welche Spur zum Bild passt, kann die App nicht messen.** Schau vorher kurz in beide hinein und wähl die falsche aus.
 - **Rückgängig** unter *Korrigiert* schiebt sie wieder zurück.
+- Muss eine Spur nach vorn, fällt der Moment vor dem Bildanfang weg. Mehr als eine halbe Sekunde hörbaren Ton opfert die App dafür nicht, dann bleibt die Datei unverändert.
 - Sind zwei Spuren unterschiedlich geschnitten, hilft Verschieben nicht. Die App sagt das dazu und lässt die Datei in Ruhe.
 
 Die Prüfung liest jede Datei mit mehreren Tonspuren, beim ersten Mal kann das Stunden dauern. Danach kommen nur neue und geänderte dran. Nötig sind das Zusatzpaket `align` und zum Korrigieren `mkvtoolnix`, geändert werden nur MKV-Dateien.

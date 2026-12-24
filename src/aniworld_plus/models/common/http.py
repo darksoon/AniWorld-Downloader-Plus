@@ -13,8 +13,10 @@ import socket
 import threading
 import time
 from urllib.parse import urljoin, urlsplit
+from urllib.request import getproxies
 
 import niquests
+from niquests.packages.urllib3 import ResolverDescription
 
 try:
     from ...config import GLOBAL_SESSION, new_http_session
@@ -165,6 +167,20 @@ def public_addresses(host):
     return addresses
 
 
+def _pinned_session(host, addresses):
+    """A session that connects to the checked addresses only.
+
+    The system's own lookup could give another answer. With a proxy set it is
+    the proxy that looks the name up.
+    """
+    if getproxies():
+        return niquests.Session()
+    resolver = ResolverDescription.from_url("in-memory://default").new()
+    for address in addresses:
+        resolver.register(host, address)
+    return niquests.Session(resolver=resolver)
+
+
 def get_public(url, *, timeout=30, cookies=None, hops=5):
     """GET a page of a site whose domain is not fixed.
 
@@ -175,11 +191,13 @@ def get_public(url, *, timeout=30, cookies=None, hops=5):
         target = urlsplit(url)
         if target.scheme not in {"http", "https"} or not target.hostname:
             break
-        if not public_addresses(target.hostname):
+        addresses = public_addresses(target.hostname)
+        if not addresses:
             break
-        response = niquests.get(
-            url, timeout=timeout, cookies=cookies, allow_redirects=False
-        )
+        with _pinned_session(target.hostname, addresses) as session:
+            response = session.get(
+                url, timeout=timeout, cookies=cookies, allow_redirects=False
+            )
         location = response.headers.get("Location") if response.is_redirect else None
         if not location:
             return response

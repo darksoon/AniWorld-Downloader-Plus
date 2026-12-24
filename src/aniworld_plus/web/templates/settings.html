@@ -590,6 +590,15 @@
                 <option value="PATCH">PATCH</option>
               </select>
             </label>
+            <label class="field">
+              <span class="field-label" data-i18n="settings.webhook.when">When</span>
+              <select id="webhookEvery">
+                <option value="0" data-i18n="settings.webhook.when_end">At the end of the queue</option>
+                <option value="10" data-i18n="settings.webhook.when_10">While loading, every 10 min</option>
+                <option value="30" data-i18n="settings.webhook.when_30">While loading, every 30 min</option>
+                <option value="60" data-i18n="settings.webhook.when_60">While loading, hourly</option>
+              </select>
+            </label>
           </div>
 
           <div class="control-row">

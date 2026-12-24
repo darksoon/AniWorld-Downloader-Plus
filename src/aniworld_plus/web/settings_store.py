@@ -60,6 +60,7 @@ WEBHOOK_KEYS = {
     "method": "ANIWORLD_WEBHOOK_METHOD",
     "headers": "ANIWORLD_WEBHOOK_HEADERS",
     "body": "ANIWORLD_WEBHOOK_BODY",
+    "every": "ANIWORLD_WEBHOOK_EVERY_MINUTES",
 }
 
 TELEGRAM_KEYS = {
@@ -521,6 +522,7 @@ def webhook_settings():
         "headers_set": bool(os.environ.get(WEBHOOK_KEYS["headers"], "").strip()),
         "body": webhook.webhook_body(),
         "methods": list(webhook.METHODS),
+        "every": webhook.every_minutes(),
     }
 
 
@@ -572,6 +574,12 @@ def _collect_webhook(payload, updates):
         updates[WEBHOOK_KEYS["body"]] = _webhook_text(
             "body", str(payload["body"]).strip()
         )
+
+    if "every" in payload:
+        every = str(payload["every"]).strip()
+        if every not in {str(minutes) for minutes in webhook.INTERVALS}:
+            raise SettingsError("Invalid webhook interval")
+        updates[WEBHOOK_KEYS["every"]] = every
 
 
 # ---------------------------------------------------------------------------
@@ -950,6 +958,7 @@ def _env_sections():
             [
                 (WEBHOOK_KEYS["method"], webhook.webhook_method()),
                 (WEBHOOK_KEYS["body"], webhook.webhook_body()),
+                (WEBHOOK_KEYS["every"], str(webhook.every_minutes())),
             ],
         ),
         (

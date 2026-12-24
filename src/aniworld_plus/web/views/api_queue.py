@@ -1,5 +1,6 @@
 """Download queue and captcha endpoints."""
 
+import json
 import re
 import threading
 from functools import wraps
@@ -264,9 +265,9 @@ def list_queue():
 
     args = request.args
     if not any(arg in args for arg in _PAGE_ARGS):
-        return jsonify(
-            {"items": db.get_queue(), "ffmpeg_progress": get_ffmpeg_progress()}
-        )
+        items = db.get_queue()
+        _hide_folders(items)
+        return jsonify({"items": items, "ffmpeg_progress": get_ffmpeg_progress()})
 
     status = args.get("status") or None
     if status and status not in _STATUS_FILTERS:
@@ -296,6 +297,7 @@ def list_queue():
         limit=limit,
         offset=offset,
     )
+    _hide_folders(items)
     links = _library_links()
     viewer = _viewer()
     for item in items:
@@ -313,6 +315,28 @@ def list_queue():
             "ffmpeg_progress": get_ffmpeg_progress(),
         }
     )
+
+
+def _hide_folders(items):
+    """Where the libraries lie on the disk is for admins only. In the error
+    texts everybody else reads the last part of the path instead."""
+    if _is_admin() or not any(item.get("errors") for item in items):
+        return
+    from .. import paths
+
+    folders = set()
+    for _name, _path_id, root in paths.download_roots():
+        folders.update((root, *root.parents))
+    names = [
+        (json.dumps(str(folder))[1:-1], json.dumps(folder.name)[1:-1])
+        for folder in folders
+        if folder.name
+    ]
+    names.sort(key=lambda pair: len(pair[0]), reverse=True)
+    for item in items:
+        for folder, name in names:
+            if item.get("errors"):
+                item["errors"] = item["errors"].replace(folder, name)
 
 
 _library_cache = {"key": None, "links": {}}

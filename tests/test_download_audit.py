@@ -1,11 +1,15 @@
 """What the audit of downloads and AutoSync found: nothing good may get lost."""
 
+import json
 import os
 import shutil
+import socket
 import subprocess
+import time
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
+import niquests
 import pytest
 
 from aniworld_plus.extractors.common import ProviderUnavailable
@@ -39,13 +43,14 @@ def _tables():
 PLAYLIST = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n{}#EXT-X-ENDLIST\n"
 
 
-def _segments(monkeypatch, tmp_path, lost):
+def _segments(monkeypatch, tmp_path, lost, status=404):
     text = PLAYLIST.format("".join(f"#EXTINF:4,\n{n}.ts\n" for n in range(4)))
     monkeypatch.setattr(hls, "_fetch_text", lambda url, headers: text)
 
     def fetch(url, headers):
         if url.endswith(f"/{lost}.ts"):
-            raise RuntimeError("404")
+            response = SimpleNamespace(status_code=status)
+            raise RuntimeError("x") from niquests.HTTPError(response=response)
         return b"x"
 
     monkeypatch.setattr(hls, "_fetch_bytes", fetch)
@@ -64,6 +69,11 @@ def test_a_lost_segment_is_told_apart_from_a_failing_downloader(monkeypatch, tmp
     with pytest.raises(RuntimeError) as first:
         _segments(monkeypatch, tmp_path, 0)()
     assert not isinstance(first.value, hls.SegmentMissing)
+    # a refusal or a dropped connection says nothing about the part
+    for status in (403, 503, None):
+        with pytest.raises(RuntimeError) as refused:
+            _segments(monkeypatch, tmp_path, 2, status)()
+        assert not isinstance(refused.value, hls.SegmentMissing)
 
 
 def test_ffmpeg_is_not_asked_for_a_stream_with_a_lost_segment(monkeypatch, tmp_path):
@@ -201,12 +211,19 @@ def test_a_folder_that_cannot_be_read_is_not_empty(monkeypatch, tmp_path):
 def test_the_disk_guard_does_not_create_a_lost_library(monkeypatch, tmp_path):
     root = tmp_path / "nas"
     monkeypatch.setattr(paths, "download_roots", lambda: [("NAS", 1, root)])
-    monkeypatch.setattr(history, "used_folder", lambda folder: False)
+    monkeypatch.setattr(history, "last_saved", lambda folder: None)
     assert disk_guard._lost_root(root / "german-dub") is None  # brand new
-    monkeypatch.setattr(history, "used_folder", lambda folder: folder == root)
+    monkeypatch.setattr(history, "last_saved", {root: 2e9}.get)
     assert disk_guard._lost_root(root / "german-dub") == root
     assert "not reachable" in disk_guard.check(root / "german-dub")
-    root.mkdir()
+    root.mkdir()  # only the empty mount point is left
+    os.utime(root, (1e9, 1e9))
+    assert disk_guard._lost_root(root / "german-dub") == root
+    os.utime(root, (3e9, 3e9))  # emptied by hand after the last download
+    assert disk_guard._lost_root(root / "german-dub") is None
+    os.utime(root, (1e9, 1e9))
+    (root / "Show").mkdir()
+    os.utime(root, (1e9, 1e9))
     assert disk_guard._lost_root(root / "german-dub") is None
 
 
@@ -216,8 +233,8 @@ def test_which_folders_were_used(tmp_path):
     file.parent.mkdir(parents=True)
     file.write_bytes(b"x")
     history.record(queue_id=1, item=item, episode_url="u", status="ok", path=file)
-    assert history.used_folder(tmp_path / "nas")
-    assert not history.used_folder(tmp_path / "na")
+    assert abs(history.last_saved(tmp_path / "nas") - time.time()) < 60
+    assert history.last_saved(tmp_path / "na") is None
 
 
 # --- files set aside -------------------------------------------------------------
@@ -330,3 +347,100 @@ def test_every_site_can_be_told_from_its_pages(monkeypatch):
         assert key in settings_store.SITE_KEYS or provider.name == "HentaiHaven", key
     assert not settings_store.url_enabled("https://aniworld.to/anime/stream/show")
     assert settings_store.url_enabled("https://example.com/")
+
+
+# --- found by the second audit ---------------------------------------------------
+@needs_ffmpeg
+def test_a_hole_in_the_sound_alone_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(hls, "playlist_seconds", lambda url, headers: 30.0)
+    whole, hole = tmp_path / "whole.mka", tmp_path / "hole.mka"
+    _video(whole, 30, "-vn")
+    common._refuse_holes("https://h/i.m3u8", {}, whole)
+    subprocess.run(
+        [
+            *("ffmpeg", "-v", "error", "-y", "-i", str(whole), "-c", "copy"),
+            *("-bsf:a", "noise=drop='between(n,430,780)'", str(hole)),
+        ],
+        check=True,
+    )
+    with pytest.raises(ProviderUnavailable, match="no sound"):
+        common._refuse_holes("https://h/i.m3u8", {}, hole)
+
+
+def test_a_mirror_download_knows_its_renamed_file(monkeypatch, tmp_path):
+    from aniworld_plus.models.common import naming
+
+    old, new = tmp_path / "Show unknown.mkv", tmp_path / "Show 1080p.mkv"
+    old.write_bytes(b"x")
+
+    class Twin:
+        season_episode_number = episode_number = 1
+        _mirror_source_url = "https://s.to/serie/show/staffel-1/episode-1"
+        _resolution = "unknown"
+
+        def __init__(self):
+            self.__episode_path = old
+
+        @property
+        def _episode_path(self):
+            return self.__episode_path
+
+    monkeypatch.setenv("ANIWORLD_NAMING_TEMPLATE", "{title} {resolution}")
+    monkeypatch.setattr(common, "_read_container_resolution", lambda path: "1080p")
+    monkeypatch.setattr(
+        naming,
+        "numbered_episode_path",
+        lambda ep, *a, **k: (tmp_path, tmp_path / f"Show {ep._resolution}.mkv"),
+    )
+    twin = Twin()
+    common._finalize_resolution_naming(twin)
+    assert new.exists() and twin._episode_path == new
+
+
+@pytest.mark.parametrize("unread", [False, True])
+def test_a_site_that_is_down_is_not_a_missing_library(monkeypatch, tmp_path, unread):
+    show = tmp_path / "Show"
+    show.mkdir()
+    old = {"folder": "Show", "where": "", "status": "incomplete", "missing": 1}
+    fresh = {"folder": "Show", "where": "", "status": "error", "reason": "down"}
+    if unread:
+        fresh["unread"] = True
+    monkeypatch.setitem(completeness._state, "report", {"results": [old]})
+    monkeypatch.setattr(completeness, "_save_report", lambda report: None)
+    monkeypatch.setattr(paths, "download_roots", lambda: [("L", 1, tmp_path)])
+    monkeypatch.setattr(
+        completeness, "_title_folders", lambda roots=None: [(show, "", 1)]
+    )
+    monkeypatch.setattr(completeness, "_check_folder", lambda *a, **k: dict(fresh))
+    row = completeness.run_check()["results"][0]
+    assert (row["status"], bool(row.get("unavailable"))) == (
+        ("incomplete", True) if unread else ("error", False)
+    )
+
+
+def test_a_checked_address_is_the_one_connected_to(monkeypatch):
+    from aniworld_plus.models.common import http
+
+    monkeypatch.setattr(http, "getproxies", dict)
+    with http._pinned_session("megakino.example", ["203.0.113.7"]) as session:
+        found = session.resolver.getaddrinfo(
+            "megakino.example", 443, socket.AF_INET, socket.SOCK_STREAM
+        )
+    assert {info[4][0] for info in found} == {"203.0.113.7"}
+
+
+def test_only_admins_read_where_the_libraries_lie(app, monkeypatch, tmp_path):
+    from aniworld_plus.web.views import api_queue
+
+    root = tmp_path / "pool" / "Anime"
+    monkeypatch.setattr(paths, "download_roots", lambda: [("Anime", 1, root)])
+    error = f"cannot write {root / 'Show'}, no room in {root.parent}"
+    for admin in (True, False):
+        monkeypatch.setattr(api_queue, "_is_admin", lambda admin=admin: admin)
+        items = [{"errors": json.dumps([{"error": error}])}, {"errors": None}]
+        api_queue._hide_folders(items)
+        text = json.loads(items[0]["errors"])[0]["error"]
+        if admin:
+            assert text == error
+        else:
+            assert str(tmp_path) not in text and "Anime" in text

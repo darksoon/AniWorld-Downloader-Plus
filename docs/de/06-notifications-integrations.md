@@ -48,6 +48,8 @@ Beispiel Jellyfin:
 
 Den Jellyfin-API-Schlüssel legst du unter *Dashboard → API-Schlüssel* an. Für Plex nimmst du `http://plex:32400/library/sections/all/refresh?X-Plex-Token=...` mit `GET`. Für ntfy oder einen Discord-Kanal-Webhook kommt die Nachricht in **Body**.
 
+Mit **Wann → Auch beim Laden** meldet Plus schon die erste fertige Folge und danach höchstens alle 10, 30 oder 60 Minuten. So kannst du anfangen zu schauen, während der Rest der Staffel noch lädt.
+
 **Speichern und Test senden** prüft das Ganze sofort. Header-Werte werden in der `.env` gespeichert und nach dem Speichern nicht mehr angezeigt.
 
 ## Discord-Bot für Wünsche

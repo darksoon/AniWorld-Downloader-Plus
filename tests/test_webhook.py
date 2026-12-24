@@ -5,6 +5,7 @@ recorder that answers with whatever status the test asks for.
 """
 
 import logging
+from types import SimpleNamespace
 
 import niquests
 import pytest
@@ -375,3 +376,45 @@ def test_a_failed_test_says_what_to_look_at(sent, monkeypatch, log, text, hint):
     assert text not in result["detail"]
     assert text in log.text, "the log keeps the whole error"
     assert "SECRET" not in log.text
+
+
+# ---------------------------------------------------------------------------
+# While the queue is still loading
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def clock(monkeypatch):
+    """A clock to turn by hand, and the background thread run on the spot."""
+    now = [1000.0]
+
+    class Now:
+        def __init__(self, target, args, **_):
+            self.start = lambda: target(*args)
+
+    monkeypatch.setattr(webhook, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(webhook, "threading", SimpleNamespace(Thread=Now))
+    monkeypatch.setattr(webhook, "_last_early", None)
+    monkeypatch.setenv("ANIWORLD_WEBHOOK_URL", JELLYFIN)
+    return now
+
+
+@pytest.mark.parametrize("value", ["", "0", "7", "often"])
+def test_episodes_are_not_reported_unless_wanted(sent, clock, monkeypatch, value):
+    monkeypatch.setenv("ANIWORLD_WEBHOOK_EVERY_MINUTES", value)
+    webhook.episode_finished()
+    assert sent == []
+
+
+def test_the_first_episode_at_once_and_then_now_and_again(sent, clock, monkeypatch):
+    monkeypatch.setenv("ANIWORLD_WEBHOOK_EVERY_MINUTES", "10")
+    webhook.episode_finished()
+    assert len(sent) == 1
+    clock[0] += 599
+    webhook.episode_finished()
+    assert len(sent) == 1
+    clock[0] += 1
+    webhook.episode_finished()
+    assert len(sent) == 2
+    webhook.queue_finished(1)
+    assert len(sent) == 3
+    webhook.episode_finished()  # a new batch starts over
+    assert len(sent) == 4

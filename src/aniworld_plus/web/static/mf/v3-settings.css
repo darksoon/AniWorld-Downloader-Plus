@@ -614,3 +614,4 @@
   .users-table td > .muted { display: none; }
   .users-table .btn { min-height: 38px; }
 }
+.sv3-card .action-row { flex-wrap: wrap; }

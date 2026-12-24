@@ -191,6 +191,9 @@ def _finalize_resolution_naming(self):
             raise ValueError(f"Resolution output path already exists: {new_path}")
         new_path.parent.mkdir(parents=True, exist_ok=True)
         os.replace(old_path, new_path)
+        if getattr(self, "_mirror_source_url", None):
+            # Its path was set from outside and is not worked out again
+            setattr(self, f"_{type(self).__name__}__episode_path", new_path)
 
 
 def _media_title(self):
@@ -1893,19 +1896,20 @@ def _refuse_holes(stream_url, headers, path):
     if ".m3u8" not in stream_url.split("?", 1)[0].lower():
         return
     _refuse_short(stream_url, headers, path)
-    still = _longest_still(path)
-    if still > LONGEST_STILL:
-        raise ProviderUnavailable(
-            f"part of the video is missing: no picture for {still:.0f} seconds"
-        )
+    for stream, what in (("v:0", "picture"), ("a:0", "sound")):
+        still = _longest_still(path, stream)
+        if still > LONGEST_STILL:
+            raise ProviderUnavailable(
+                f"part of the video is missing: no {what} for {still:.0f} seconds"
+            )
 
 
-def _longest_still(path):
-    """The longest time between two pictures of a file, 0 when unknown."""
+def _longest_still(path, stream="v:0"):
+    """The longest time between two packets of a stream, 0 when unknown."""
     try:
         done = subprocess.run(
             [
-                *("ffprobe", "-v", "error", "-select_streams", "v:0"),
+                *("ffprobe", "-v", "error", "-select_streams", stream),
                 *("-show_entries", "packet=pts_time", "-of", "csv=p=0", str(path)),
             ],
             capture_output=True,
@@ -2161,7 +2165,7 @@ def download(self):
                             ),
                             label=ep_label,
                         )
-                        _refuse_short(stream_url, headers, temp_audio)
+                        _refuse_holes(stream_url, headers, temp_audio)
                         # The sound may start a little after the picture
                         start = _media_time(temp_audio, "start_time") or 0.0
                         if 0 < start <= MAX_START_OFFSET:

@@ -161,6 +161,7 @@ Erklärt unter [Benutzer & Anfragen](10-users-requests.md).
 | `ANIWORLD_WEBHOOK_METHOD` | `POST` | POST, GET, PUT, or PATCH. |
 | `ANIWORLD_WEBHOOK_HEADERS` | – | Use Name: value pairs separated by \|. |
 | `ANIWORLD_WEBHOOK_BODY` | – | Optional request body. JSON objects and arrays get a JSON content type by default. |
+| `ANIWORLD_WEBHOOK_EVERY_MINUTES` | `0` | Also send it while the queue is still loading, at most every 10, 30 or 60 minutes. 0 waits for the end. |
 
 ## Browser und Captcha
 

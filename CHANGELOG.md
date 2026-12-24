@@ -4,6 +4,44 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.24.0
+
+### 🇩🇪 Deutsch
+
+**Neu**
+
+- **Früher schauen:** Der Webhook meldet auf Wunsch schon die erste fertige Folge und danach höchstens alle 10, 30 oder 60 Minuten. Jellyfin oder Plex zeigt sie dann, während der Rest der Staffel noch lädt. Zu finden unter Einstellungen → Benachrichtigungen → Webhook → Wann.
+
+**Behoben**
+
+- **Versetzter Ton:** Eine Korrektur schneidet keinen hörbaren Ton mehr am Anfang ab. Bisher kam er auch mit „Rückgängig“ nicht zurück. Verschiebungen über 2 Sekunden klappen jetzt. „Rückgängig“ bleibt außerdem erhalten, wenn sich nur die Sprachangabe ändert.
+- **Laufwerk weg:** Bleibt nur der leere Ordner eines Laufwerks übrig, lädt die App nicht mehr auf die Systemplatte.
+- Eine zusätzliche Tonspur mit einer Lücke wird abgelehnt und beim nächsten Anbieter geladen.
+- Kurze Aussetzer oder ein Verbindungslimit beim Hoster gelten nicht mehr als fehlender Videoteil.
+- Ist AniWorld oder s.to nicht erreichbar, steht das in der Bibliothek, statt dass der alte Stand ohne Hinweis stehen bleibt.
+- Downloads von der Schwesterseite finden ihre Datei auch mit der Auflösung im Dateinamen.
+- Ordnerpfade in Fehlertexten der Warteschlange sehen nur noch Admins.
+- MegaKino-Adressen können nicht mehr ins eigene Netz zeigen, auch nicht über das DNS.
+- Die Einstellungen für Benachrichtigungen passen auf den Handy-Bildschirm.
+
+### 🇬🇧 English
+
+**New**
+
+- **Watch earlier:** the webhook can report the first finished episode at once, and then every 10, 30 or 60 minutes at most. Jellyfin or Plex shows it while the rest of the season is still loading. Find it under Settings → Notifications → Webhook → When.
+
+**Fixed**
+
+- **Tracks out of time:** a correction no longer cuts off audible sound at the start. So far even "Undo" could not bring it back. Shifts of more than 2 seconds work now. "Undo" also stays available when only the language tag changes.
+- **Drive gone:** when only the empty folder of a drive is left, the app no longer downloads to the system disk.
+- An additional audio track with a gap is refused and loaded from the next provider.
+- Short dropouts or a connection limit of the hoster no longer count as a missing part of the video.
+- When AniWorld or s.to cannot be reached, the library says so instead of silently keeping the old state.
+- Downloads from the sister site find their file with the resolution in the file name as well.
+- Only admins see folder paths in the error texts of the queue.
+- MegaKino addresses can no longer point into your own network, not even through DNS.
+- The notification settings fit the phone screen.
+
 ## 5.23.0
 
 ### 🇩🇪 Deutsch

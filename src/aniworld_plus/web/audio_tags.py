@@ -584,10 +584,11 @@ def _rewrite(path, codes, info):
     replace_by_copy(path, info, lambda fresh: [*command, str(fresh)])
 
 
-def replace_by_copy(path, info, command, good=(0,), proof=None):
+def replace_by_copy(path, info, command, good=(0,), proof=None, drift=0):
     """Let ``command(new file)`` copy the file and put the copy in its place.
 
     Only when every stream arrived and ``proof(new file)``, if given, agrees.
+    ``drift``: seconds the length may change on purpose.
     """
     if shutil.disk_usage(path.parent).free < info.st_size * 1.1:
         logger.warning("audio tags: no room to rewrite %s", path)
@@ -604,7 +605,7 @@ def replace_by_copy(path, info, command, good=(0,), proof=None):
             old is None
             or new is None
             or old[:2] != new[:2]
-            or abs(old[2] - new[2]) > 2
+            or abs(old[2] - new[2]) > 2 + drift
             or fresh.stat().st_size < info.st_size * 0.9
             or (proof is not None and not proof(fresh))
         ):

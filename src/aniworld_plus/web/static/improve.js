@@ -814,7 +814,8 @@
       "The file could not be changed": t("sound.e_failed", "could not be changed"),
       "Copying would lose something of the picture or sound": t("sound.e_loss", "left alone, copying would lose something"),
       "Only MKV files can be changed, and MKVToolNix has to be installed": t("sync.e_mkv", "only MKV files can be changed, with MKVToolNix installed"),
-      "The moved track did not end up in time": t("sync.e_time", "left alone, the moved track was still out of time")
+      "The moved track did not end up in time": t("sync.e_time", "left alone, the moved track was still out of time"),
+      "The start of the track would be cut off": t("sync.e_start", "left alone, the start of the track would be lost")
     };
     const files = (n) => (n === 1 ? t("sound.file_one", "1 file") : t("sound.file_n", "{n} files", { n }));
     const name = (code) => NAMES[code] || code || t("sync.unnamed", "Track without a language");

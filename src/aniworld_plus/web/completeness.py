@@ -882,6 +882,7 @@ def _check_folder(folder, where, refresh=False, sites=None, cached_files=False):
             **row,
             "status": "error",
             "reason": "Could not read this folder (see log).",
+            "unread": True,
         }
     row["have"] = len(have)
     if not have:
@@ -1117,7 +1118,7 @@ def run_check(limit=None, refresh=False, path_ids=None, wait=0):
                 folder, where, refresh=refresh, sites=sites_for_path(path_id, sites)
             )
             checked_keys.add((_name(folder), where or ""))
-            if row is not None and row["status"] == "error":
+            if row is not None and row.pop("unread", False):
                 # What could not be read now still counts with its last state
                 held = previous.get((_name(folder), where or ""))
                 row = {**held, "unavailable": True} if held else row

@@ -11,6 +11,8 @@ The settings page can also send it on demand, to try a setup out.
 import json
 import os
 import re
+import threading
+import time
 from urllib.parse import urlsplit
 
 import niquests
@@ -19,8 +21,11 @@ from ..logger import get_logger
 
 logger = get_logger(__name__)
 
+_last_early = None  # when episode_finished() last sent it
+
 METHODS = ("POST", "GET", "PUT", "PATCH")
 TIMEOUT_SECONDS = 10
+INTERVALS = (0, 10, 30, 60)  # minutes, see every_minutes()
 
 # Several headers share one setting. A "|" is very unlikely inside a header.
 HEADER_SEPARATOR = "|"
@@ -158,23 +163,59 @@ def _status(response):
     return f"{response.status_code} {response.reason or ''}".strip()
 
 
+def every_minutes():
+    """How often the webhook may go out while the queue is still loading.
+
+    0 is the default: only once the queue has run dry.
+    """
+    try:
+        minutes = int(os.environ.get("ANIWORLD_WEBHOOK_EVERY_MINUTES", "").strip() or 0)
+    except ValueError:
+        return 0
+    return minutes if minutes in INTERVALS else 0
+
+
+def episode_finished():
+    """Send the webhook for an episode that just landed, if that is wanted.
+
+    The first one goes out at once, the next no sooner than the interval
+    allows. Sent in the background, the next download does not wait for it.
+    """
+    global _last_early
+    minutes = every_minutes()
+    now = time.monotonic()
+    if not minutes or not webhook_url():
+        return
+    if _last_early is not None and now - _last_early < minutes * 60:
+        return
+    _last_early = now
+    threading.Thread(
+        target=_call,
+        args=("An episode is ready",),
+        name="aniworld-webhook",
+        daemon=True,
+    ).start()
+
+
 def queue_finished(finished):
     """Send the webhook, if one is set, for a queue that just ran dry.
 
     `finished` is how many queue items finished since the queue was last
     empty. It only goes into the log. Never raises.
     """
+    global _last_early
+    _last_early = None  # the next batch reports its first episode at once
+    _call(f"Queue is empty after {finished} finished download(s)")
+
+
+def _call(reason):
+    """Send the webhook, if one is set, and log how it went. Never raises."""
     url = webhook_url()
     if not url:
         return
     try:
         check_url(url)
-        logger.info(
-            "Queue is empty after %s finished download(s), calling webhook %s %s",
-            finished,
-            webhook_method(),
-            where(url),
-        )
+        logger.info("%s, calling webhook %s %s", reason, webhook_method(), where(url))
         response = send()
     except WebhookError as exc:
         logger.warning("Webhook skipped: %s", exc)

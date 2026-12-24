@@ -10,7 +10,7 @@
 <div class="container acc-page">
   <h1 data-i18n="account.title">My account</h1>
   <p class="acc-name">{{ account.username }}</p>
-  {% if changed %}<p class="acc-note is-ok" role="status" data-i18n="account.changed">The password is changed. All other devices are signed out.</p>{% endif %}
+  {% if changed %}<p class="acc-note is-ok" role="status" data-i18n="account.changed">The password is changed. All other devices are signed out within a minute.</p>{% endif %}
   {% if error %}<p class="acc-note is-bad" role="alert" data-error>{{ error }}</p>{% endif %}
   {% if account.auth_method == 'local' %}
   <form method="post" class="acc-card">

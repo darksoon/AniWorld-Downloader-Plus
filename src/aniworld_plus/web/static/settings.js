@@ -888,6 +888,7 @@
     el("webhookMethod").value = webhook.method || "POST";
     el("webhookHeaders").value = webhook.headers_set ? SECRET_PLACEHOLDER : "";
     el("webhookBody").value = webhook.body || "";
+    el("webhookEvery").value = String(webhook.every || 0);
   }
 
   function webhookPayload() {
@@ -896,7 +897,8 @@
         url: el("webhookUrl").value.trim(),
         method: el("webhookMethod").value,
         headers: el("webhookHeaders").value.trim(),
-        body: el("webhookBody").value.trim()
+        body: el("webhookBody").value.trim(),
+        every: el("webhookEvery").value
       }
     };
   }

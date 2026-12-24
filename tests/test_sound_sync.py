@@ -165,6 +165,45 @@ def test_a_copy_that_is_still_off_is_thrown_away(library, monkeypatch):
     assert [p.name for p in path.parent.iterdir()] == ["a.mkv"]
 
 
+@needs_tools
+@pytest.mark.parametrize("silent", [False, True])
+def test_sound_at_the_start_is_not_cut_off(library, silent):
+    path = library / "Show" / "a.mkv"
+    _film(path, 3)
+    sync._check()
+    key = sync.report()["titles"][0]["key"]
+    before = path.read_bytes()
+    # its own first 3 seconds are silent, those of the first track are not
+    sync._apply({key: False})
+    assert not sync._rows([key])[0]["error"]
+    assert sync.report()["moved"] and path.read_bytes() != before
+    row = sync._rows([key])[0]
+    if silent:
+        sync._undo([key])
+        assert sync._lateness(path, 1, 240) == pytest.approx(3, abs=0.05)
+        return
+    before = path.read_bytes()
+    with pytest.raises(tags.TagError, match="cut off"):
+        sync._move(row, {"0": -3.0})
+    assert path.read_bytes() == before
+
+
+def test_a_correction_outlives_new_language_tags(library, monkeypatch):
+    path = put(library)
+    heard(monkeypatch, ["deu", "und"], {1: align.Fit(True, 0.0)})
+    sync._check()
+    sync._save(str(path), moved='{"1": -0.3}', moved_at="2026-01-01 00:00:00")
+    os.utime(path, (OLD + 60, OLD + 60))
+    heard(monkeypatch, ["deu", "jpn"], {1: align.Fit(True, 0.01)})
+    sync._check()
+    assert sync.report()["moved"][0]["files"] == 1
+    # another file under the same name was never moved
+    os.utime(path, (OLD + 120, OLD + 120))
+    heard(monkeypatch, ["deu", "jpn"], {1: align.Fit(True, 0.3)})
+    sync._check()
+    assert sync.report()["moved"] == []
+
+
 def test_endpoints(client, monkeypatch):
     calls = []
     monkeypatch.setattr(sync, "apply", lambda titles: calls.append(titles) or True)

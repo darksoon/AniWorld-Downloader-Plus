@@ -322,6 +322,7 @@ def _process(item):
                 seconds=time.monotonic() - started_mono,
             )
             if status == "ok":
+                webhook.episode_finished()
                 # A film taken in cinema quality is watched for the HD copy
                 try:
                     from . import upgrades

@@ -67,6 +67,9 @@ _NEUTRAL_LANGUAGES = {"", "und", "mis", "mul", "zxx", "unk", "default"}
 _ATTR_RE = re.compile(r'([A-Z0-9-]+)=("[^"]*"|[^,]*)')
 
 
+GONE_CODES = (404, 410)
+
+
 class SegmentMissing(RuntimeError):
     """The hoster lost a part of the video. FFmpeg would just leave a hole."""
 
@@ -637,8 +640,14 @@ def _download_playlist(
         try:
             data = _fetch_bytes(uri, headers)
         except RuntimeError as exc:
-            # The first one failing may as well be this downloader's own fault
-            if uri == segments[0][0]:
+            # Only a "not found" says the part is gone. A dropped connection or
+            # a refusal passes, and FFmpeg may get through. The first one failing
+            # may as well be this downloader's own fault.
+            answer = getattr(exc.__cause__, "response", None)
+            if (
+                uri == segments[0][0]
+                or getattr(answer, "status_code", None) not in GONE_CODES
+            ):
                 raise
             raise SegmentMissing(str(exc)) from exc
         if key is None:

@@ -45,6 +45,7 @@ def test_an_unset_webhook_reads_as_off(client):
         "headers_set": False,
         "body": "",
         "methods": list(webhook.METHODS),
+        "every": 0,
     }
 
 
@@ -154,6 +155,8 @@ def test_other_settings_leave_the_env_file_alone_when_saving_is_off(
         ({"body": "line one\nline two"}, "one line"),
         ({"url": "http://host/x\r\nX-Evil: 1"}, "one line"),
         ({"body": "Hello ${USER}"}, "variable"),
+        ({"every": "7"}, "interval"),
+        ({"every": None}, "interval"),
     ],
 )
 def test_a_webhook_that_cannot_work_is_refused(client, env_file, fields, reason):

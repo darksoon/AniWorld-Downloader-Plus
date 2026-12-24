@@ -48,6 +48,8 @@ Jellyfin example:
 
 Create the Jellyfin API key under *Dashboard → API Keys*. For Plex use `http://plex:32400/library/sections/all/refresh?X-Plex-Token=...` with `GET`. For ntfy or a Discord channel webhook, put the message into **Body**.
 
+With **When → While loading** Plus reports the first finished episode at once, and then every 10, 30 or 60 minutes at most. That way you can start watching while the rest of the season is still loading.
+
 **Save and send test** checks the setup right away. Header values are stored in the `.env` and not shown again after saving.
 
 ## Discord request bot

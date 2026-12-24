@@ -378,17 +378,18 @@ def usual_size(series_url):
     return None
 
 
-def used_folder(folder):
-    """Whether a download was ever saved below this folder."""
+def last_saved(folder):
+    """When a download was last saved below this folder (Unix time), or None."""
     _ensure()
     start = str(folder).rstrip("/\\") + os.sep
     with db.session() as conn:
         row = conn.execute(
-            "SELECT 1 FROM homelab_download_history"
-            " WHERE status = 'ok' AND substr(path, 1, ?) = ? LIMIT 1",
+            "SELECT CAST(strftime('%s', MAX(finished_at)) AS INTEGER)"
+            " FROM homelab_download_history"
+            " WHERE status = 'ok' AND substr(path, 1, ?) = ?",
             (len(start), start),
         ).fetchone()
-    return row is not None
+    return row[0]
 
 
 def file_status(path, started_wall):

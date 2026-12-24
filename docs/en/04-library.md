@@ -75,6 +75,7 @@ In a file with several languages one of them may run a little late or early. All
 - **Correct** moves the track. Nothing is encoded again, the file is copied once and measured again afterwards. When it still does not fit, the original stays.
 - **The app cannot measure which track fits the picture.** Watch a moment of both first and choose the wrong one.
 - **Undo** under *Corrected* moves it back.
+- When a track has to move forward, the moment before the start of the picture is dropped. The app does not give up more than half a second of audible sound for that and leaves the file alone instead.
 - When two tracks are cut differently, moving does not help. The app says so and leaves the file alone.
 
 The check reads every file with several audio tracks, which can take hours the first time. After that only new and changed files are read. It needs the `align` extra, and `mkvtoolnix` for correcting; only MKV files are changed.

@@ -12,6 +12,7 @@ the first one is only a suggestion and nothing changes without a button press.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import threading
@@ -28,6 +29,8 @@ logger = get_logger(__name__)
 NOTICED = 0.15  # seconds from which lips and voice are visibly apart
 EXACT = 0.06  # how closely a moved track has to end up where it should
 READERS = 2
+LOST_AT_MOST = 0.5  # seconds of sound at the very start a track may lose
+SILENT = -45  # dB, the loudest a start may be that counts as silent
 APART = "apart"  # cut differently: the shift changes within the file
 
 _SCHEMA = """
@@ -49,6 +52,7 @@ ERRORS = (
     *tags.ERRORS,
     "Only MKV files can be changed, and MKVToolNix has to be installed",
     "The moved track did not end up in time",
+    "The start of the track would be cut off",
 )
 
 _lock = threading.Lock()
@@ -176,11 +180,22 @@ def _lateness(path, track, seconds):
 
 
 def _remember(path, title, info, languages, seconds, late):
+    """Store a result. A correction made here can still be taken back when only
+    something else about the file changed, such as its language tags."""
     with db.session() as conn:
+        old = conn.execute(
+            "SELECT * FROM homelab_sound_sync WHERE path = ?", (str(path),)
+        ).fetchone()
+        keep = (
+            old is not None
+            and len(json.loads(old["tracks"])) == len(languages)
+            and abs(old["seconds"] - seconds) < 0.01
+            and _alike(json.loads(old["late"]), late)
+        )
         conn.execute(
             "INSERT OR REPLACE INTO homelab_sound_sync"
-            " (path, title, size, mtime, seconds, tracks, late)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            " (path, title, size, mtime, seconds, tracks, late, moved, moved_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 str(path),
                 str(title),
@@ -189,8 +204,21 @@ def _remember(path, title, info, languages, seconds, late):
                 seconds,
                 json.dumps(languages),
                 json.dumps(late),
+                old["moved"] if keep else "{}",
+                old["moved_at"] if keep else None,
             ),
         )
+
+
+def _alike(before, now):
+    """Whether two measurements of the tracks say the same."""
+
+    def same(a, b):
+        if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+            return abs(a - b) <= EXACT
+        return a == b
+
+    return before.keys() == now.keys() and all(same(before[k], now[k]) for k in now)
 
 
 def _forget(missing):
@@ -307,6 +335,30 @@ def _track_ids(path):
     return [track["id"] for track in found], audio
 
 
+def _start_is_silent(path, track, seconds):
+    """Whether nothing can be heard in the first seconds of a track."""
+    try:
+        done = subprocess.run(
+            [
+                *("ffmpeg", "-hide_banner", "-nostdin", "-i", str(path)),
+                *("-map", f"0:a:{track}", "-t", f"{seconds:.3f}"),
+                *("-af", "volumedetect", "-f", "null", "-"),
+            ],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=tags.PROBE_TIMEOUT,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise tags.TagError(ERRORS[4]) from exc
+    if done.returncode:
+        raise tags.TagError(ERRORS[4])
+    loudest = re.search(r"max_volume: (-?[\d.]+|-inf) dB", done.stderr or "")
+    # No figure at all: the track only starts later, there is nothing to lose
+    return loudest is None or float(loudest.group(1)) <= SILENT
+
+
 def _move(row, moves):
     if not can_write(row["path"]):
         raise tags.TagError(ERRORS[6])
@@ -315,6 +367,12 @@ def _move(row, moves):
     order, audio = _track_ids(path)
     if len(audio) != len(languages):
         raise tags.TagError(ERRORS[0])
+    # What is moved ahead of the start is gone for good, taking the move back
+    # would only bring silence
+    for track, seconds in moves.items():
+        cut = -seconds - 0.15  # the encoder lets sound ring a little early
+        if cut > LOST_AT_MOST and not _start_is_silent(path, int(track), cut):
+            raise tags.TagError(ERRORS[8])
     # Where every track has to be afterwards, measured against the first one
     ahead = moves.get("0", 0)
     wanted = {
@@ -343,6 +401,7 @@ def _move(row, moves):
         lambda fresh: ["mkvmerge", "-o", str(fresh), *keep_order, *sync, str(path)],
         good=(0, 1),  # 1 is a warning
         proof=in_time,
+        drift=max(map(abs, moves.values())),
     )
     moved = json.loads(row["moved"])
     for track, seconds in moves.items():

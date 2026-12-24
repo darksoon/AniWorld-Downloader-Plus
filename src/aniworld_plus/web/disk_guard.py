@@ -41,15 +41,29 @@ def free_bytes(path) -> int | None:
 
 
 def _lost_root(path):
-    """The library ``path`` lies in when it is missing but was used before.
+    """The library ``path`` lies in when it is gone but was used before.
 
-    Creating it again would fill the system disk underneath the mount point.
+    Downloading anyway would fill the system disk underneath the mount point,
+    which usually stays behind as an empty folder.
     """
     from . import history, paths
 
     for _name, _path_id, root in paths.download_roots():
-        if Path(path).is_relative_to(root) and not root.exists():
-            return root if history.used_folder(root) else None
+        if not Path(path).is_relative_to(root):
+            continue
+        try:
+            if any(root.iterdir()):
+                return None
+            changed = root.stat().st_mtime
+        except FileNotFoundError:
+            changed = None
+        except OSError:  # its free space cannot be read either, see check()
+            return None
+        saved = history.last_saved(root)
+        if saved is None:
+            return None
+        # Emptied by hand, the folder changed after the last download
+        return root if changed is None or changed < saved else None
     return None
 
 
