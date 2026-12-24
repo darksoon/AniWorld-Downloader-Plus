@@ -17,7 +17,8 @@
     ["megakino", "MegaKino"],
     ["filmpalast", "FilmPalast"],
     ["filmo", "filmo"],
-    ["kinox", "KinoX"]
+    ["kinox", "KinoX"],
+    ["mediathek", "Mediathek"]
   ];
   const FILTERS = {
     missing: (s) => !s.hidden && s.missing > 0,

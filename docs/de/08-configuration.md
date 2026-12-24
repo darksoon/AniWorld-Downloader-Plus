@@ -52,6 +52,7 @@ Schalter: `1` = an, `0` = aus. Geheimnisse (Tokens, Passwörter, API-Schlüssel)
 | `ANIWORLD_ENABLE_KINOX` | `0` |  |
 | `ANIWORLD_ENABLE_FILMPALAST` | `1` |  |
 | `ANIWORLD_ENABLE_FILMO` | `1` |  |
+| `ANIWORLD_ENABLE_MEDIATHEK` | `1` | ARD, ZDF, ARTE, KiKA and the other public broadcasters. |
 | `ANIWORLD_ENABLE_HTV` | `0` | Adult sites are off by default. |
 | `ANIWORLD_ENABLE_HENTAITV` | `0` |  |
 | `ANIWORLD_ENABLE_HENTAIHAVEN` | `0` |  |

@@ -68,7 +68,7 @@
 
   /* {season, episode} of an episode URL: "1".."n", "0" for specials, "films" */
   function parseUrl(url) {
-    const episode = /staffel-(\d+)\/episode-(\d+)/.exec(url || "");
+    const episode = /staffel[-=](\d+)(?:\/episode-|&folge=)(\d+)/.exec(url || "");
     if (episode) return { season: String(Number(episode[1])), episode: Number(episode[2]) };
     const film = /filme\/film-(\d+)/.exec(url || "");
     if (film) return { season: "films", episode: Number(film[1]) };
@@ -76,7 +76,7 @@
   }
 
   function episodeLabel(url) {
-    const episode = /staffel-(\d+)\/episode-(\d+)/.exec(url);
+    const episode = /staffel[-=](\d+)(?:\/episode-|&folge=)(\d+)/.exec(url);
     if (episode) return `S${episode[1].padStart(2, "0")}E${episode[2].padStart(2, "0")}`;
     const film = /filme\/film-(\d+)/.exec(url);
     if (film) return t("library.film_n", "Film {n}").replace("{n}", film[1]);

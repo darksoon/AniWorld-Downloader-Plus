@@ -42,6 +42,7 @@ SITE_LABELS = {
     "burningseries": "BurningSeries",
     "filmpalast": "FilmPalast",
     "filmo": "Filmo",
+    "mediathek": "Mediathek",
     "moflix": "Moflix",
 }
 
@@ -59,6 +60,7 @@ SITE_ORDER = (
     "kinox",
     "filmpalast",
     "filmo",
+    "mediathek",
     "htv",
     "hentaitv",
     "hentaihaven",

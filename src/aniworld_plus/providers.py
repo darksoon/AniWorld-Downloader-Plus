@@ -20,6 +20,10 @@ from .config import (
     KINOX_SERIES_PATTERN,
     MANGA_FIRE_CHAPTER_PATTERN,
     MANGA_FIRE_SERIES_PATTERN,
+    MEDIATHEK_EPISODE_PATTERN,
+    MEDIATHEK_PATTERN,
+    MEDIATHEK_SEASON_PATTERN,
+    MEDIATHEK_SERIES_PATTERN,
     MEGAKINO_SERIES_PATTERN,
     MOFLIX_SERIES_PATTERN,
     SERIENSTREAM_EPISODE_PATTERN,
@@ -48,6 +52,9 @@ from .models import (
     KinoxSeries,
     MangaFireToChapter,
     MangaFireToSeries,
+    MediathekEpisode,
+    MediathekSeason,
+    MediathekSeries,
     MegaKinoEpisode,
     MoflixEpisode,
     MoflixSeason,
@@ -174,6 +181,15 @@ PROVIDERS = [
         season_cls=MoflixSeason,
         episode_cls=MoflixEpisode,
     ),
+    Provider(
+        name="Mediathek",
+        series_pattern=MEDIATHEK_SERIES_PATTERN,
+        season_pattern=MEDIATHEK_SEASON_PATTERN,
+        episode_pattern=MEDIATHEK_EPISODE_PATTERN,
+        series_cls=MediathekSeries,
+        season_cls=MediathekSeason,
+        episode_cls=MediathekEpisode,
+    ),
 ]
 
 
@@ -193,6 +209,9 @@ def normalize_url(url: str) -> str:
         return normalize_aniworld_url(url)
     if MOFLIX_SERIES_PATTERN.fullmatch(url):
         return normalize_moflix_url(url)
+
+    if MEDIATHEK_PATTERN.fullmatch(url):
+        return url
 
     parsed = urlparse(url)
     path = parsed.path

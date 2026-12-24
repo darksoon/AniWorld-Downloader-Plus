@@ -183,6 +183,7 @@ def test_a_cinema_label_or_a_silent_page_is_refused():
     assert not lib._label_ok("megakino", "HD/MD", low())
     assert lib._label_ok("megakino", "HD", now)
     assert not lib._label_ok("filmo", "", now)
+    assert lib._label_ok("mediathek", "", now)  # no cinema copies there
     assert lib._label_ok("filmo", "", low())
     assert not lib._label_ok("filmpalast", "Ponyo.2008.1080p.WEB.x264-X", low())
     assert lib._label_ok("filmpalast", "Ponyo.2008.German.1080p.WEB.x264-X", now)

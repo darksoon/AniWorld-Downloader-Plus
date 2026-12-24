@@ -8,6 +8,11 @@ import re
 import time
 from urllib.parse import urlsplit
 
+from ...config import (
+    MEDIATHEK_EPISODE_PATTERN,
+    MEDIATHEK_PATTERN,
+    MEDIATHEK_SEASON_PATTERN,
+)
 from ...constants import SUPPORTED_PROVIDERS
 from . import EXIT_OK, EXIT_PROBLEM, UsageError
 
@@ -834,12 +839,27 @@ def language_from(value, default=DEFAULT_LANGUAGE):
 
 
 def _series_of(url: str) -> str:
-    """The series page of an AniWorld/SerienStream season or episode URL."""
+    """The series page of a season or episode URL."""
+    if MEDIATHEK_PATTERN.fullmatch(url):
+        return re.sub(r"&staffel=\d+(?:&folge=\d+)?$", "", url)
     path = urlsplit(url).path
     match = re.search(r"/(staffel-\d+|filme)(/|$)", path, re.IGNORECASE)
     if not match:
         return url.rstrip("/")
     return url[: url.index(path) + match.start()].rstrip("/") if path else url
+
+
+def _is_episode(url):
+    return bool(
+        MEDIATHEK_EPISODE_PATTERN.fullmatch(url)
+        or _EPISODE_RE.search(urlsplit(url).path)
+    )
+
+
+def _is_season(url):
+    return bool(
+        MEDIATHEK_SEASON_PATTERN.fullmatch(url) or _SEASON_RE.search(urlsplit(url).path)
+    )
 
 
 def _slug_title(url):
@@ -851,9 +871,9 @@ def expand(ctx, url, *, movies=False, language=None, new_only=False):
     """(series_url, [episode urls], skipped) for one URL, using the web UI."""
     client = ctx.client
     url = url.strip()
-    if _EPISODE_RE.search(urlsplit(url).path):
+    if _is_episode(url):
         return _series_of(url), [url], 0
-    if _SEASON_RE.search(urlsplit(url).path):
+    if _is_season(url):
         series_url = _series_of(url)
         seasons = [{"url": url}]
     else:
@@ -903,8 +923,7 @@ def cmd_add(ctx):
     if args.title:
         series = {
             _series_of(u.strip())
-            if _EPISODE_RE.search(urlsplit(u.strip()).path)
-            or _SEASON_RE.search(urlsplit(u.strip()).path)
+            if _is_episode(u.strip()) or _is_season(u.strip())
             else u.strip().rstrip("/")
             for u in args.urls
         }

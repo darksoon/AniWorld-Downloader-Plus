@@ -20,7 +20,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, timedelta
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import unquote, urlencode
 
 from ..logger import get_logger
 from . import db
@@ -283,12 +283,15 @@ def fill_formats(rows, limit=FILL_LIMIT, budget=FILL_BUDGET):
 
 def episode_label(url: str) -> str:
     """S01E05, Film 2 or the last URL segment."""
-    m = re.search(r"staffel-(\d+)/episode-(\d+)", url or "")
+    m = re.search(r"staffel[-=](\d+)(?:/episode-|&folge=)(\d+)", url or "")
     if m:
         return f"S{int(m.group(1)):02d}E{int(m.group(2)):02d}"
     m = re.search(r"/filme?/film-(\d+)", url or "")
     if m:
         return f"Film {m.group(1)}"
+    m = re.search(r"[#&]titel=([^&]+)", url or "")
+    if m:
+        return unquote(m.group(1))
     return (url or "?").rstrip("/").rsplit("/", 1)[-1]
 
 

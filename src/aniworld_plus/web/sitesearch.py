@@ -16,6 +16,7 @@ from ..search import (
     fetch_hanime_genres,
     fetch_kinox_genres,
     fetch_mangafire_genres,
+    fetch_mediathek_genres,
     fetch_megakino_genres,
     fetch_moflix_genres,
     fetch_s_to_genres,
@@ -28,6 +29,7 @@ from ..search import (
     query_hentaihaven,
     query_kinox,
     query_mangafire,
+    query_mediathek,
     query_megakino,
     query_moflix,
     query_s_to,
@@ -43,6 +45,7 @@ SITE_SEARCH = {
     "kinox": query_kinox,
     "filmpalast": query_filmpalast,
     "filmo": query_filmo,
+    "mediathek": query_mediathek,
     "burningseries": query_burningseries,
     "mangafire": query_mangafire,
     "htv": query_hanime,
@@ -70,8 +73,8 @@ _SLUG_URLS = {"htv": "https://hanime.tv/videos/hentai/{slug}"}
 
 # Sites checked for a Discord request, in priority order. Kinox carries both
 # movies and series, so it appears in both lists.
-SERIES_SITES = ("sto", "burningseries", "aniworld", "kinox", "moflix")
-MOVIE_SITES = ("megakino", "filmpalast", "filmo", "kinox", "moflix")
+SERIES_SITES = ("sto", "burningseries", "aniworld", "kinox", "moflix", "mediathek")
+MOVIE_SITES = ("megakino", "filmpalast", "filmo", "kinox", "moflix", "mediathek")
 
 
 def sites_for(media_type):
@@ -164,6 +167,7 @@ GENRE_LISTS = {
     "kinox": fetch_kinox_genres,
     "filmpalast": fetch_filmpalast_genres,
     "filmo": fetch_filmo_genres,
+    "mediathek": fetch_mediathek_genres,
     "htv": fetch_hanime_genres,
     "mangafire": fetch_mangafire_genres,
     "moflix": fetch_moflix_genres,
@@ -181,6 +185,7 @@ GENRE_QUERIES = {
     "kinox": lambda genre, limit: query_kinox(genre=genre, limit=limit),
     "filmpalast": lambda genre, limit: query_filmpalast(genre=genre, limit=limit),
     "filmo": lambda genre, limit: query_filmo(genre=genre, limit=limit),
+    "mediathek": lambda genre, limit: query_mediathek(genre=genre, limit=limit),
     "htv": lambda genre, limit: query_hanime(genre=genre, limit=limit),
     "mangafire": lambda genre, limit: query_mangafire(genre=genre, limit=limit),
     "moflix": lambda genre, limit: query_moflix(genre=genre, limit=limit),
@@ -217,7 +222,11 @@ def aggregate(title, media_type, per_site=8, limit=25):
     """Search every site of a media type and return combined, site-tagged hits."""
     combined = []
     for site in sites_for(media_type):
-        for item in search(site, title)[:per_site]:
+        found = search(site, title)
+        if site == "mediathek":  # its search lists both kinds at once
+            kind = "&titel=" if media_type == "movie" else "&sendung="
+            found = [item for item in found if kind in item["url"]]
+        for item in found[:per_site]:
             combined.append({**item, "site": site})
             if len(combined) >= limit:
                 return combined

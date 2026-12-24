@@ -41,7 +41,7 @@ logger = get_logger(__name__)
 
 KIND_LIBRARY = "library"
 TARGET_CLASS = 1080
-SITES = ("megakino", "filmpalast", "moflix", "filmo")
+SITES = ("megakino", "filmpalast", "moflix", "filmo", "mediathek")
 PER_RUN = 200  # films searched per run; each one is saved as it is done
 RECHECK_HOURS = {"cam": 24, "sound": 24, "broken": 24, "low": 7 * 24}
 # Something gave no answer: again at the next runs, but not forever that often
@@ -537,6 +537,8 @@ def _label_ok(site, label, detail):
     """Whether the page rules out a cinema copy."""
     from .upgrades import RANK_HD, quality_rank
 
+    if site == "mediathek":  # the broadcaster's own copy
+        return True
     if site == "filmpalast" and label:
         if not re.search(r"(?i)(?<![a-z])german(?![a-z])", label):
             return False
@@ -695,6 +697,11 @@ def _pages(site, detail, missed):
             if number:
                 fit = "exact"
             else:
+                if site == "mediathek" and not year and fit == "exact":
+                    # ZDF names no year: "part" makes the length settle it
+                    found = True
+                    yield "part", url, episode
+                    continue
                 if not year or not detail.get("year"):
                     continue
                 if abs(year - detail["year"]) > (0 if fit == "part" else 1):

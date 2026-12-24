@@ -503,6 +503,7 @@
       "settings.enable_moflix_hint": "Filme und Serien auf Deutsch.",
       "settings.enable_filmpalast_hint": "Filme auf Deutsch und Englisch.",
       "settings.enable_filmo_hint": "Filme auf Deutsch und Englisch.",
+      "settings.enable_mediathek_hint": "ARD, ZDF, ARTE, KiKA und weitere: Filme, Serien und Dokus, kostenlos und legal.",
       "settings.enable_mangafire_hint":
         "Manga, gespeichert als einzelne Bilder oder als CBZ- oder EPUB-Dateien für verfügbare Bände, sonst Kapitel.",
       "settings.nav.downloads": "Downloads",

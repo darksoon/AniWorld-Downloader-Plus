@@ -23,7 +23,7 @@
     `/series?folder=${encodeURIComponent(row.folder)}&where=${encodeURIComponent(row.where || "")}`;
 
   function numbersOf(url) {
-    const episode = /staffel-(\d+)\/episode-(\d+)/.exec(url);
+    const episode = /staffel[-=](\d+)(?:\/episode-|&folge=)(\d+)/.exec(url);
     if (episode) return [Number(episode[1]), Number(episode[2])];
     const film = /filme\/film-(\d+)/.exec(url);
     return film ? [0, Number(film[1])] : null;

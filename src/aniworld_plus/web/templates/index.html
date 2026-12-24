@@ -61,6 +61,9 @@
         {% if sites.filmo %}
         <button type="button" class="segmented-btn" data-site="filmo" role="radio" aria-checked="false"><span class="v3home-radio" aria-hidden="true"></span>Filmo</button>
         {% endif %}
+        {% if sites.mediathek %}
+        <button type="button" class="segmented-btn" data-site="mediathek" role="radio" aria-checked="false"><span class="v3home-radio" aria-hidden="true"></span>Mediathek</button>
+        {% endif %}
         {% if sites.htv %}
         <button type="button" class="segmented-btn" data-site="htv" role="radio" aria-checked="false"><span class="v3home-radio" aria-hidden="true"></span>Hanime</button>
         {% endif %}
@@ -163,6 +166,12 @@
     {% endif %}
     {% if sites.filmo %}
     <section class="browse-section" data-row="filmo_movies" data-sites="filmo">
+      <h2 class="browse-heading" data-i18n="browse.new_movies">New Movies</h2>
+      <div class="browse-grid"></div>
+    </section>
+    {% endif %}
+    {% if sites.mediathek %}
+    <section class="browse-section" data-row="mediathek_movies" data-sites="mediathek">
       <h2 class="browse-heading" data-i18n="browse.new_movies">New Movies</h2>
       <div class="browse-grid"></div>
     </section>
@@ -332,7 +341,8 @@
       "burningseries": ["German Dub", "German Sub", "English Dub", "English Sub"],
       "filmpalast": ["German Dub", "English Dub"],
       "moflix": ["German Dub"],
-      "filmo": ["German Dub", "English Dub"]
+      "filmo": ["German Dub", "English Dub"],
+      "mediathek": ["German Dub"]
     },
     "DEFAULT_LANGUAGE": default_language,
     "SHOW_ALL_LANGUAGES": show_all_languages,

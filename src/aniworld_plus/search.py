@@ -1602,6 +1602,110 @@ def fetch_filmo_movies():
     return [{**result, "genre": ""} for result in results]
 
 
+# Name, topic to look for, broadcaster, shortest programme in minutes
+MEDIATHEK_GENRES = {
+    "filme": ("Filme", "film", "", 70),
+    "kinderfilme": ("Kinderfilme", "film", "KiKA", 55),
+    "maerchen": ("Märchen", "märchen", "", 50),
+    "krimis": ("Krimis", "krimi", "", 40),
+    "tatort": ("Tatort", "tatort", "", 80),
+    "dokus": ("Dokus", "doku", "", 40),
+    "terra-x": ("Terra X", "terra x", "", 40),
+    "arte": ("ARTE", "", "ARTE.DE", 45),
+    "konzerte": ("Konzerte", "concert", "ARTE.DE", 45),
+}
+
+
+def fetch_mediathek_genres():
+    """What the Mediathek can be browsed by, a fixed list."""
+    return [
+        {"name": name, "slug": slug}
+        for slug, (name, *_rest) in MEDIATHEK_GENRES.items()
+    ]
+
+
+def query_mediathek(keyword="", *, genre=None, limit=None):
+    """Search or browse ARD, ZDF, ARTE, KiKA and the other public broadcasters.
+
+    Programmes with numbered episodes are one hit per series, all others stand
+    alone, films first: they are wanted more often than a report about them.
+    """
+    from .models.mediathek import MediathekSeries, api
+
+    validate_limit(limit)
+    keyword = keyword.strip()
+    if limit == 0 or not (keyword or genre):
+        return []
+    if genre:
+        if keyword:
+            raise ValueError("Use either a keyword or a Mediathek genre, not both.")
+        if genre not in MEDIATHEK_GENRES:
+            raise ValueError(f"Unknown Mediathek genre: {genre}")
+        _name, topic, channel, minutes = MEDIATHEK_GENRES[genre]
+        found = api.query(
+            topic, fields=("topic",), min_seconds=minutes * 60, channel=channel
+        )
+    else:
+        words = [api.key(word) for word in keyword.split()]
+        found = [
+            p
+            for p in api.query(api.searchable(keyword) or keyword)
+            if all(word in api.key(f"{p.topic} {p.title}") for word in words)
+        ]
+
+    shared = api.shared_numbers(found)
+    found = [
+        p._replace(season=None, number=None)
+        if (api.key(p.topic), p.season, p.number) in shared
+        else p
+        for p in found
+    ]
+    several = api.same_names(p for p in found if p.number is None)
+
+    def address(programme):
+        if programme.number is not None:
+            return api.series_url(programme.topic)
+        names = (api.key(programme.topic), api.key(programme.title))
+        date = api.day(programme) if names in several else None
+        return api.single_url(programme.topic, programme.title, date)
+
+    def name(programme):
+        """Broadcasters write "Tatort: X" and "Tatort - X" for the same film."""
+        series = programme.number is not None
+        return series, api.key(MediathekSeries(address(programme)).title)
+
+    hits = api.best(found, name)
+    if keyword:
+        wanted = api.key(keyword)
+        hits.sort(
+            key=lambda p: (
+                wanted not in (api.key(p.topic), api.key(p.title)),
+                p.number is None,
+                -min(p.seconds // 1800, 2),
+            )
+        )
+    hits = hits[: 60 if limit is None else limit]
+    pictures = api.pictures(hits)
+    return [
+        {
+            "title": MediathekSeries(url).title,
+            "url": url,
+            "poster_url": pictures.get(p.page, ""),
+        }
+        for p, url in ((p, address(p)) for p in hits)
+    ]
+
+
+def fetch_mediathek_movies():
+    """Fetch the newest films of the public broadcasters for the browse grid."""
+    try:
+        results = query_mediathek(genre="filme", limit=30)
+    except Exception as exc:
+        logger.debug(f"mediathek browse failed: {exc}")
+        return None
+    return [{**result, "genre": ""} for result in results]
+
+
 def fetch_kinox_movies():
     """Fetch the newest cinema movies from kinox for the browse grid."""
     from .models.kinox.series import KINOX_DOMAIN

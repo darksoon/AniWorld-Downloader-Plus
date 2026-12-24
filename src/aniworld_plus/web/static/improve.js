@@ -369,7 +369,7 @@
         facts.duration ? `${Math.round(facts.duration / 60)} min` : ""].filter(Boolean).join(" · ");
     }
 
-    const SITES = { moflix: "Moflix", megakino: "MegaKino", filmpalast: "FilmPalast", filmo: "filmo", kinox: "KinoX" };
+    const SITES = { moflix: "Moflix", megakino: "MegaKino", filmpalast: "FilmPalast", filmo: "filmo", kinox: "KinoX", mediathek: "Mediathek" };
     const isFilm = (entry) => entry.kind === "library" || entry.kind === "quality";
     const titleOf = (entry) => entry.title || fileName(entry.path);
     const oldText = (entry) => (entry.reason === "broken"

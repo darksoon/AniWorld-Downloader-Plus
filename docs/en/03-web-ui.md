@@ -6,10 +6,19 @@
 
 <img src="../images/en/home.webp" width="820">
 
-- **Search** across the site you pick below the field (AniWorld, SerienStream, MegaKino, FilmPalast, Filmo, MangaFire …). **Random** suggests a title.
+- **Search** across the site you pick below the field (AniWorld, SerienStream, MegaKino, FilmPalast, Filmo, Mediathek, MangaFire …). **Random** suggests a title.
 - The **status line** under the search shows the queue (waiting, needs a look), whether downloads are paused and how much disk space is left. Tap it to open the queue.
 - **Your library** shows titles you already have, with a badge when new episodes are available online.
 - Further down: new this week, genres, and per-site rows.
+
+### Mediathek
+
+**Mediathek** lists films, series, documentaries and concerts of the German-language public broadcasters: ARD, ZDF, ARTE, KiKA, ORF, SRF and the regional channels, free and legal. The list comes from [MediathekViewWeb](https://mediathekviewweb.de), the files straight from the broadcaster, mostly in Full HD.
+
+- Series with numbered episodes appear as one series with seasons, everything else as a single film.
+- Versions with audio description, sign language or in other languages and trailers are left out.
+- Broadcasters take programmes down after a while. The download then says that it is no longer in the Mediathek.
+- ORF and SRF release some programmes in their own country only.
 
 ### Search results
 

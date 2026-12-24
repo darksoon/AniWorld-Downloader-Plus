@@ -44,6 +44,7 @@ from ...search import (
     fetch_filmpalast_movies,
     fetch_genre_animes,
     fetch_kinox_movies,
+    fetch_mediathek_movies,
     fetch_moflix_movies,
     fetch_new_animes,
     fetch_new_series,
@@ -529,12 +530,26 @@ def _season_episodes(provider, url, series_url):
                 "episode_number": episode.episode_number,
                 "title_de": getattr(episode, "title_de", ""),
                 "title_en": getattr(episode, "title_en", ""),
-                "downloaded": episode.url in downloaded_urls,
+                "downloaded": episode.url in downloaded_urls
+                or (provider.name == "Mediathek" and _film_on_disk(episode)),
                 "available_languages": languages,
                 "page_count": 0,
             }
         )
     return results
+
+
+def _film_on_disk(episode):
+    """A film has no SxxExx to go by, only the name it would be saved under."""
+    from .. import paths
+
+    if not episode.is_movie:
+        return False
+    for base in paths.scan_bases():
+        episode.selected_path = str(base)
+        if episode._episode_path.is_file():
+            return True
+    return False
 
 
 def _self_hosted_title(provider, episode):
@@ -1015,6 +1030,7 @@ _BROWSE_ROWS = (
     ("/kinox-movies", "kinox_movies", fetch_kinox_movies),
     ("/filmpalast-movies", "filmpalast_movies", fetch_filmpalast_movies),
     ("/filmo-movies", "filmo_movies", fetch_filmo_movies),
+    ("/mediathek-movies", "mediathek_movies", fetch_mediathek_movies),
     ("/burningseries-series", "burningseries_series", fetch_burningseries_series),
     ("/moflix-movies", "moflix_movies", fetch_moflix_movies),
     ("/htv-trending", "htv_trending", _fetch_hanime_trending),

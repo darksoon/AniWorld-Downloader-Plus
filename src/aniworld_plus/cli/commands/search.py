@@ -5,7 +5,10 @@ from __future__ import annotations
 from . import EXIT_OK, EXIT_PROBLEM, UsageError
 
 DEFAULT_SITES = ("aniworld",)
-ALL_SITES = ("aniworld", "sto", "megakino", "filmpalast", "filmo", "mangafire")
+ALL_SITES = (
+    *("aniworld", "sto", "megakino", "filmpalast", "filmo", "mediathek"),
+    "mangafire",
+)
 SITE_ALIASES = {
     "aw": "aniworld",
     "s.to": "sto",
@@ -33,8 +36,8 @@ def register(add, common):
         "search",
         "search a site for a title",
         description="Search one or more sites from this machine.\n\n"
-        "sites: aniworld, sto, megakino, filmpalast, filmo, mangafire, kinox,\n"
-        "burningseries, moflix, htv, hentaitv, hentaihaven; 'all' = "
+        "sites: aniworld, sto, megakino, filmpalast, filmo, mediathek,\n"
+        "mangafire, kinox, burningseries, moflix, htv, hentaitv, hentaihaven; 'all' = "
         + ", ".join(ALL_SITES),
     )
     p.add_argument("term", nargs="+", metavar="TERM")

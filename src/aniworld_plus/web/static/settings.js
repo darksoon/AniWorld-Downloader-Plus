@@ -12,6 +12,7 @@
     ["kinox", "Kinox"],
     ["filmpalast", "FilmPalast"],
     ["filmo", "Filmo"],
+    ["mediathek", "Mediathek"],
     ["htv", "Hanime"],
     ["hentaitv", "HentaiTV"],
     ["hentaihaven", "HentaiHaven"],

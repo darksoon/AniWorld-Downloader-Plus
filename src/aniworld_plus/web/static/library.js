@@ -512,7 +512,7 @@
   }
 
   function episodeLabel(url) {
-    const episode = /staffel-(\d+)\/episode-(\d+)/.exec(url);
+    const episode = /staffel[-=](\d+)(?:\/episode-|&folge=)(\d+)/.exec(url);
     if (episode) {
       return `S${episode[1].padStart(2, "0")}E${episode[2].padStart(2, "0")}`;
     }

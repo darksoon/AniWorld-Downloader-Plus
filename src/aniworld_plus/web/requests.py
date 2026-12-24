@@ -148,8 +148,13 @@ def _clean_poster(value):
 
 def _place(url):
     """(site name, path in lower case) of a supported page, or None."""
+    from ..config import MEDIATHEK_PATTERN
+    from ..models.mediathek.api import place
     from ..providers import normalize_url, resolve_provider
 
+    # Its title sits behind the "#" and may hold any character
+    if MEDIATHEK_PATTERN.fullmatch(url.strip()):
+        return "Mediathek", place(url.strip())
     # "/a/../b" would show the admin series a and load series b
     if ".." in url or "\\" in url or "%2e" in url.lower() or "%2f" in url.lower():
         return None

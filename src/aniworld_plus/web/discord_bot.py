@@ -14,6 +14,7 @@ import asyncio
 import os
 import threading
 
+from ..config import MEDIATHEK_PATTERN
 from ..logger import get_logger
 from ..providers import normalize_url, resolve_provider
 from . import db
@@ -198,6 +199,8 @@ def _default_provider():
 def _enqueue(title, url, media_type, language, provider, requester, requester_id):
     """Blocking: resolves the series and writes to sqlite, run in an executor."""
     url = normalize_url(url)
+    if MEDIATHEK_PATTERN.fullmatch(url):  # one source, one language
+        language, provider = "German Dub", "Mediathek"
     if media_type == "movie":
         episodes = [url]
     else:

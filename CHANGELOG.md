@@ -4,6 +4,28 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.21.0
+
+### 🇩🇪 Deutsch
+
+**Neu**
+
+- **Mediathek als neue Seite:** ARD, ZDF, ARTE, KiKA, ORF, SRF und die dritten Programme lassen sich durchsuchen und laden, kostenlos und legal, meist in Full HD. Serien wie „Charité“ oder „Babylon Berlin“ kommen mit allen Staffeln, Filme mit Jahr im Namen.
+- Neun Rubriken zum Stöbern: Filme, Kinderfilme, Märchen, Krimis, Tatort, Dokus, Terra X, ARTE und Konzerte.
+- Dieselbe Sendung bei mehreren Sendern erscheint nur einmal, in der besten Fassung. Audiodeskription, Gebärdensprache, andere Sprachen und Trailer werden ausgeblendet.
+- „Verbessern“ sucht bessere Fassungen deiner Filme jetzt auch in der Mediathek, ebenso die Suche nach fehlenden Teilen einer Filmreihe.
+- Abschalten geht unter Einstellungen → Seiten oder mit `ANIWORLD_ENABLE_MEDIATHEK=0`.
+
+### 🇬🇧 English
+
+**New**
+
+- **Mediathek as a new site:** search and download from the German-language public broadcasters ARD, ZDF, ARTE, KiKA, ORF, SRF and the regional channels, free and legal, mostly in Full HD. Series such as “Charité” or “Babylon Berlin” come with all their seasons, films with the year in their name.
+- Nine categories to browse: films, children's films, fairy tales, crime, Tatort, documentaries, Terra X, ARTE and concerts.
+- A programme shown by several broadcasters is listed once, in its best version. Audio description, sign language, other languages and trailers are left out.
+- “Improve” now looks for better versions of your films in the Mediathek too, and so does the search for missing parts of a film series.
+- Turn it off under Settings → Sites or with `ANIWORLD_ENABLE_MEDIATHEK=0`.
+
 ## 5.20.0
 
 ### 🇩🇪 Deutsch

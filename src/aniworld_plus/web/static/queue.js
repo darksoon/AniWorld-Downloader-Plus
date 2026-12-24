@@ -1321,7 +1321,7 @@
 
   // "S01E05" / "Film 2" of the episode the worker is on
   function captchaEpisode(url) {
-    let m = /staffel-(\d+)\/episode-(\d+)/.exec(url || "");
+    let m = /staffel[-=](\d+)(?:\/episode-|&folge=)(\d+)/.exec(url || "");
     if (m) return `S${m[1].padStart(2, "0")}E${m[2].padStart(2, "0")}`;
     m = /\/filme?\/film-(\d+)/.exec(url || "");
     return m ? `Film ${m[1]}` : "";

@@ -24,6 +24,7 @@ import unicodedata
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ..config import MEDIATHEK_PATTERN
 from ..logger import get_logger
 from ..models.common.numbering import downloaded_episode_owners
 from ..providers import normalize_url, resolve_provider
@@ -514,6 +515,8 @@ def _coverage(series_url, have, refresh=False):
 
 def series_orphans(series, have):
     """orphan_episodes for a loaded series, with its source tags read."""
+    if MEDIATHEK_PATTERN.fullmatch(getattr(series, "url", "") or ""):
+        return []  # broadcasters take episodes down, the files outlive them
     season_lists, owned = [], set()
     for season in series.seasons:
         episodes = season.episodes

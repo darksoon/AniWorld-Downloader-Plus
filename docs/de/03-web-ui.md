@@ -6,10 +6,19 @@
 
 <img src="../images/de/home.webp" width="820">
 
-- **Suche** auf der Seite, die du unter dem Feld auswählst (AniWorld, SerienStream, MegaKino, FilmPalast, Filmo, MangaFire …). **Zufall** schlägt einen Titel vor.
+- **Suche** auf der Seite, die du unter dem Feld auswählst (AniWorld, SerienStream, MegaKino, FilmPalast, Filmo, Mediathek, MangaFire …). **Zufall** schlägt einen Titel vor.
 - Die **Statuszeile** unter der Suche zeigt die Warteschlange (wartend, braucht einen Blick), ob Downloads pausiert sind und wie viel Platz frei ist. Ein Tipp darauf öffnet die Warteschlange.
 - **Deine Bibliothek** zeigt Titel, die du schon hast, mit Hinweis, wenn online neue Folgen da sind.
 - Weiter unten: Neu diese Woche, Genres und Reihen pro Seite.
+
+### Mediathek
+
+Unter **Mediathek** findest du Filme, Serien, Dokus und Konzerte von ARD, ZDF, ARTE, KiKA, ORF, SRF und den dritten Programmen, kostenlos und legal. Die Liste stammt von [MediathekViewWeb](https://mediathekviewweb.de), die Dateien kommen direkt vom Sender, meist in Full HD.
+
+- Serien mit nummerierten Folgen erscheinen als eine Serie mit Staffeln, alles andere als einzelner Film.
+- Fassungen mit Audiodeskription, Gebärdensprache oder in anderen Sprachen und Trailer lässt die App weg.
+- Die Sender nehmen Sendungen nach einer Weile wieder heraus. Dann meldet der Download, dass sie nicht mehr in der Mediathek ist.
+- ORF und SRF geben manches nur im eigenen Land frei.
 
 ### Suchergebnisse
 

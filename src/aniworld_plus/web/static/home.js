@@ -51,6 +51,7 @@
     kinox: "Search Kinox...",
     filmpalast: "Search FilmPalast...",
     filmo: "Search Filmo...",
+    mediathek: "Search ARD, ZDF, ARTE...",
     htv: "Search Hanime...",
     hentaitv: "Search HentaiTV...",
     hentaihaven: "Search HentaiHaven...",
@@ -459,6 +460,8 @@
   const posterCache = {};
 
   function loadMissingPosters() {
+    // these come with their pictures; a blank one has none to fetch
+    if (currentSite === "mediathek") return;
     resultsGrid.querySelectorAll(".poster-card").forEach(async (card) => {
       const image = card.querySelector("img");
       if (image.getAttribute("src")) return;
