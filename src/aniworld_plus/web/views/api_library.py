@@ -537,16 +537,41 @@ def library_queue_all_start():
     """The same as library_queue_all_missing, in the background.
 
     Answers at once; /library/queue-all-missing/status shows the progress.
+    ``titles``, a list of {"folder", "where"}, limits it to those.
     """
     _guard()
     if not _sent_as_json():
         return jsonify({"error": "Content-Type must be application/json"}), 415
     if completeness.is_running():
         return jsonify({"error": "A check is running, try again when it is done"}), 409
+    data = request.get_json(silent=True)
+    only = None
+    if data is not None and not isinstance(data, dict):
+        return jsonify({"error": "Send a JSON object"}), 400
+    if data and "titles" in data:
+        # Never fall back to "everything" when the selection is unusable
+        only = _picked_titles(data["titles"])
+        if not only:
+            return jsonify({"error": "titles must name at least one folder"}), 400
     try:
-        return jsonify(completeness.start_queue_all_missing()), 202
+        return jsonify(completeness.start_queue_all_missing(only)), 202
     except RuntimeError as exc:
         return jsonify({"error": str(exc)}), 409
+
+
+def _picked_titles(value):
+    """{(folder, where), ...} of a selection, None when it is not one."""
+    if not isinstance(value, list):
+        return None
+    picked = set()
+    for entry in value:
+        if not isinstance(entry, dict):
+            return None
+        folder, where = entry.get("folder"), entry.get("where") or ""
+        if not isinstance(folder, str) or not folder or not isinstance(where, str):
+            return None
+        picked.add((folder, where))
+    return picked
 
 
 def library_queue_all_status():

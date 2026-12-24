@@ -26,16 +26,33 @@ Downloads/
 
 <img src="../images/de/library-grid.webp" width="820">
 
-- Eine Karte pro Titel mit Poster und Stand (*Vollständig*, *n fehlen*, *kaputte Datei*, *Synchro kommt noch*).
+- Eine Karte pro Titel mit Poster und Balken. Ein Schild trägt nur, wo etwas zu tun ist (*n fehlen*, *kaputte Datei*, *Synchro folgt*).
+- **Kacheln** oben: *Alle*, *Folgen fehlen*, *Synchro folgt* filtern die Liste, *Bessere Version* führt zur Seite [Verbessern](#verbessern).
 - **Poster:** `poster.jpg` / `folder.jpg` im Ordner. Fehlt die Datei, nimmt Plus das Poster der zugeordneten Serie von der Seite (nach der ersten Vollständigkeitsprüfung, im Hintergrund geladen).
-- **Filter:** Alle, Unvollständig, Dateiprobleme, Vollständig – in beiden Ansichten.
+- **Filter** öffnet alle weiteren Filter (auch mehrere zugleich), die Sortierung, die Ansicht und die Wahl, welche Bibliothek geprüft wird.
 - **Aktualisieren** liest die Ordner neu ein. Plus merkt sich den Ordnerscan und liest einen Titel nur neu, wenn sich in seinem Ordner etwas geändert hat. Beim Zurückkommen ist die Liste deshalb sofort da.
+
+### Eine Serie daneben
+
+<img src="../images/de/library-series.webp" width="820">
+
+Ein Klick auf eine geprüfte Serie öffnet sie neben der Liste, am Handy als Blatt von unten: jede Staffel mit Balken und Folgen. **n fehlende laden** reiht alles Fehlende ein. Tippst du vorher Folgen an, werden nur diese geladen. Gestrichelt sind Filme und Specials, die kommen nur auf Antippen mit. **Alles zur Serie** führt zur Serienseite mit Zuordnung, Dateiproblemen und Ignorieren.
 
 ### Liste / Ordneransicht
 
 <img src="../images/de/library-list.webp" width="820">
 
 Der Ordnerbaum mit denselben Filtern. Ein Klick auf einen Titel öffnet seine Serienseite.
+
+## Verbessern
+
+<img src="../images/de/improve.webp" width="820">
+
+Die Seite **Verbessern** (Seitenleiste, nur für Admins) sammelt, was deiner Sammlung noch fehlt:
+
+- **Fehlende Folgen** – alle Serien mit Lücken. **Laden** nimmt eine Serie, mit den Häkchen lädst du mehrere auf einmal. Das Einreihen läuft auf dem Server weiter, auch wenn du die Seite schließt.
+- **Bessere Versionen** – Filme, für die es eine bessere Fassung gibt, mit *Jetzt* und *Neu* nebeneinander. Was besser wird, ist grün. **Jetzt tauschen** nimmt einen Film, **Alle tauschen** alle. Die alte Datei bleibt, bis die neue läuft.
+- **Wartet** – die [Merkliste](05-autosync-watchlist.md#merkliste) und die Serien deiner Bibliothek, deren Synchro noch nicht komplett ist.
 
 ## Vollständigkeitsprüfung
 

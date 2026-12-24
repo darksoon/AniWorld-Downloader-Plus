@@ -4,6 +4,42 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.17.0
+
+### 🇩🇪 Deutsch
+
+**Neu**
+
+- Neue Seite **Verbessern**: fehlende Folgen, bessere Versionen und alles, was noch auf die Synchro wartet, in drei Reitern. Fehlende Folgen lassen sich für mehrere Serien auf einmal laden, bessere Versionen zeigen *Jetzt* und *Neu* nebeneinander.
+- Ein Klick auf eine Serie in der Bibliothek öffnet sie neben der Liste, mit allen Staffeln und Folgen. Du kannst alles Fehlende laden oder nur einzelne Folgen antippen.
+
+**Verbessert**
+
+- Die Bibliothek ist aufgeräumt: vier Kacheln, eine Suche und ein Knopf **Filter** ersetzen die vielen Knöpfe. Schilder tragen nur noch Titel, bei denen etwas zu tun ist.
+- Die Merkliste ist jetzt der Reiter **Wartet** auf der Seite **Verbessern**. Alte Links führen dorthin.
+- Neue Installationen zeigen zuerst alle Ordner der Bibliothek.
+
+**Behoben**
+
+- Ein gewählter Filter der Bibliothek war nach dem Neuladen der Seite wieder weg.
+
+### 🇬🇧 English
+
+**New**
+
+- New page **Improve**: missing episodes, better versions and everything that still waits for its dub, in three tabs. Missing episodes can be loaded for several series at once, better versions show *Now* and *New* side by side.
+- A click on a series in the library opens it beside the list, with all seasons and episodes. Load all that is missing or tap single episodes.
+
+**Improved**
+
+- The library is tidier: four tiles, one search and a **Filter** button replace the many buttons. Only titles that need something carry a label.
+- The watch list is now the **Waiting** tab of the **Improve** page. Old links lead there.
+- New installations show all library folders first.
+
+**Fixed**
+
+- A picked library filter was gone after reloading the page.
+
 ## 5.16.1
 
 ### 🇩🇪 Deutsch

@@ -41,6 +41,6 @@ Was dann passiert:
 - Spätere Folgen kommen genauso. Die Serie läuft also weiter ein, bis du den Stern entfernst.
 - Folgen, die du schon mit Untertiteln hast, zählen nicht – die Merkliste wartet auf die Synchro.
 
-Die Seite **Merkliste** (Seitenleiste) zeigt alle gemerkten Serien mit Stand (*Wartet auf Deutsch*, *Auf Deutsch da · n eingereiht*, *Prüfung fehlgeschlagen*) und wann zuletzt geprüft wurde. **Jetzt prüfen** prüft sofort, **Entfernen** nimmt eine Serie von der Liste.
+Der Reiter **Wartet** auf der Seite [Verbessern](04-library.md#verbessern) zeigt alle gemerkten Serien mit Stand (*Wartet auf Deutsch*, *Auf Deutsch da · n eingereiht*, *Prüfung fehlgeschlagen*) und wann zuletzt geprüft wurde. **Jetzt prüfen** prüft sofort, **Entfernen** nimmt eine Serie von der Liste.
 
 Weiter: **[Benutzer & Anfragen →](10-users-requests.md)**

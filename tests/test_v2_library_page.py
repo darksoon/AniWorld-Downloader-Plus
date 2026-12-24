@@ -58,3 +58,25 @@ def test_checked_cards_link_to_the_series_page():
     )
     for kind in ("complete", "missing", "waiting", "problem"):
         assert f'kind: "{kind}"' in js
+
+
+def test_the_tiles_the_filter_box_and_the_side_panel_are_there(client):
+    html = client.get("/library").get_data(as_text=True)
+    for marker in (
+        'id="libraryTiles"',
+        'id="libraryFilterBtn"',
+        'id="libraryFilterBox" hidden',
+        'id="libSide"',
+        "library_side.js",
+    ):
+        assert marker in html, marker
+    # every filter is still there, behind the button
+    box = html[html.index('id="libraryFilterBox"') : html.index('id="libraryTiles"')]
+    assert box.count("data-filter=") == 10
+    assert 'id="libraryCheckScope"' in box and 'id="libraryViewSwitch"' in box
+
+
+def test_the_saved_filter_is_read_after_its_names_exist():
+    js = (STATIC / "mf" / "library_grid.js").read_text(encoding="utf-8")
+    # the other way round the names are not there yet and nothing is restored
+    assert js.index("const FILTER_KEYS") < js.index("filters: loadFilters()")

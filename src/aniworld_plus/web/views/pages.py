@@ -8,8 +8,10 @@ from flask import (
     Response,
     abort,
     current_app,
+    redirect,
     render_template,
     send_from_directory,
+    url_for,
 )
 
 from ...config import ANIWORLD_CONFIG_DIR, LANG_LABELS
@@ -103,8 +105,14 @@ def autosync():
 
 @bp.route("/watchlist")
 def watchlist():
-    """Series waiting for the German dub."""
-    return render_template("watchlist.html")
+    """The watch list is a tab of the improve page now; old links keep working."""
+    return redirect(url_for("pages.improve") + "#waiting")
+
+
+@bp.route("/improve")
+def improve():
+    """What the collection still needs: gaps, better copies, dubs to come."""
+    return render_template("improve.html")
 
 
 @bp.route("/calendar")

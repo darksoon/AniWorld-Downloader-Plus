@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+
+{% block title %}Improve - AniWorld Downloader{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='improve.css') }}?v={{ app_version }}" />
+<script src="{{ url_for('static', filename='i18n/improve.de.js') }}?v={{ app_version }}"></script>
+{% endblock %}
+
+{% block content %}
+<div class="container imp" id="improvePage" data-library="{{ 1 if library_enabled else 0 }}">
+  <header class="imp-head">
+    <h1 data-i18n="improve.title">Improve</h1>
+    <p data-i18n="improve.sub">What your collection still needs</p>
+  </header>
+
+  <div class="imp-tabs" role="tablist" data-i18n-aria="improve.title" aria-label="Improve">
+    {% if library_enabled %}
+    <button type="button" class="imp-tab" role="tab" id="tab-missing" data-tab="missing" aria-controls="panel-missing" aria-selected="false" tabindex="-1">
+      <span data-i18n="improve.tab_missing">Missing episodes</span><strong data-count="missing"></strong></button>
+    {% endif %}
+    <button type="button" class="imp-tab" role="tab" id="tab-better" data-tab="better" aria-controls="panel-better" aria-selected="false" tabindex="-1">
+      <span data-i18n="improve.tab_better">Better versions</span><strong data-count="better"></strong></button>
+    <button type="button" class="imp-tab" role="tab" id="tab-waiting" data-tab="waiting" aria-controls="panel-waiting" aria-selected="false" tabindex="-1">
+      <span data-i18n="improve.tab_waiting">Waiting</span><strong data-count="waiting"></strong></button>
+  </div>
+
+  {% if library_enabled %}
+  <section class="imp-panel" role="tabpanel" id="panel-missing" aria-labelledby="tab-missing" hidden>
+    <div class="imp-bar">
+      <label class="imp-all" id="missAllWrap" hidden><input type="checkbox" id="missAll" /> <span data-i18n="improve.select_all">Select all</span></label>
+      <span class="imp-last" id="missLast" aria-live="polite"></span>
+      <button type="button" class="btn btn-secondary imp-btn" id="missCheck"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
+        <span data-i18n="improve.check">Check now</span></button>
+    </div>
+    <div class="imp-list" id="missList" role="list"><div class="empty-state" data-i18n="common.loading">Loading...</div></div>
+    <div class="imp-pick" id="missPick" hidden>
+      <span id="missPickText" aria-live="polite"></span>
+      <button type="button" class="btn btn-primary imp-btn" id="missPickLoad"><i class="fa-solid fa-download" aria-hidden="true"></i>
+        <span data-i18n="improve.load_picked">Load selection</span></button>
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="imp-panel" role="tabpanel" id="panel-better" aria-labelledby="tab-better" hidden>
+    <div class="imp-bar">
+      <span class="imp-last" id="upLast" aria-live="polite"></span>
+      <button type="button" class="btn btn-secondary imp-btn" id="upCheck"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
+        <span data-i18n="improve.check">Check now</span></button>
+    </div>
+    <div id="upList"><div class="empty-state" data-i18n="common.loading">Loading...</div></div>
+    <details class="imp-fold imp-how"><summary data-i18n="improve.how">How swapping works</summary>
+      <p data-i18n="upgrades.sub">Films taken in cinema quality (CAM, TS) wait for the HD copy and are swapped on their own. Episodes with German subtitles are reported once the dub is out and swapped at a click. The old file is only deleted once the new one plays. The whole library is searched for cinema copies, broken files and films below 1080p, too. A hit is measured first and swapped only at a click.</p></details>
+  </section>
+
+  <section class="imp-panel" role="tabpanel" id="panel-waiting" aria-labelledby="tab-waiting" hidden>
+    <div class="imp-bar">
+      <span class="imp-last" id="wlLast" aria-live="polite"></span>
+      <button type="button" class="btn btn-secondary imp-btn" id="wlCheck"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
+        <span data-i18n="improve.check">Check now</span></button>
+    </div>
+    <h2 class="imp-h2"><span data-i18n="watchlist.title">Watch list</span> <small data-count="wl"></small></h2>
+    <div class="imp-list" id="wlGrid" role="list"><div class="empty-state" data-i18n="common.loading">Loading...</div></div>
+    <p class="imp-hint" data-i18n="watchlist.hint">Add a series with the star in its download dialog (search on the home page).</p>
+    {% if library_enabled %}
+    <div id="dubWrap" hidden>
+      <h2 class="imp-h2"><span data-i18n="improve.dub_title">Dub to come</span> <small data-count="dub"></small></h2>
+      <div class="imp-list" id="dubList" role="list"></div>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='improve.js') }}?v={{ app_version }}"></script>
+{% endblock %}

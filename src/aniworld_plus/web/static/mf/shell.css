@@ -353,6 +353,7 @@ html.sidebar-mini .sidebar-toggle-btn .arrow-right-icon { display: block; }
 .sidebar-link[data-page="library"],
 .sidebar-sub-link[data-page^="library_"]  { --nav-ic: var(--nav-ic-library); }
 .sidebar-link[data-page="calendar"]      { --nav-ic: var(--nav-ic-calendar); }
+.sidebar-link[data-page="improve"]       { --nav-ic: var(--nav-ic-modules); }
 .sidebar-link[data-page="syncplay"]      { --nav-ic: var(--nav-ic-syncplay); }
 .sidebar-link[data-page="seerr"]         { --nav-ic: var(--nav-ic-seerr); }
 .sidebar-link[data-page="autosync"]      { --nav-ic: var(--nav-ic-autosync); }

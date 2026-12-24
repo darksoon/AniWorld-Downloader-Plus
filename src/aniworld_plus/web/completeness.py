@@ -1877,8 +1877,10 @@ def missing_overview():
     }
 
 
-def queue_all_missing(progress=None):
+def queue_all_missing(progress=None, only=None):
     """Queue the missing episodes of every title in the report.
+
+    ``only`` limits it to these (folder, where) pairs, picked on the page.
 
     Each title goes through the same path as its own "queue missing" button
     with exactly the episodes the report lists, so ignored episodes, the
@@ -1892,6 +1894,8 @@ def queue_all_missing(progress=None):
         raise RuntimeError("Already queueing")
     try:
         titles = _missing_titles()
+        if only is not None:
+            titles = [t for t in titles if (t["folder"], t["where"]) in only]
         results = []
         queued = 0
         batch = titles[:BULK_MAX_TITLES]
@@ -1944,7 +1948,7 @@ def queue_all_status():
         return dict(_bulk_job)
 
 
-def start_queue_all_missing():
+def start_queue_all_missing(only=None):
     """Start queue_all_missing in a background thread. Raises RuntimeError
     when it is already running."""
     with _bulk_job_lock:
@@ -1968,7 +1972,7 @@ def start_queue_all_missing():
     def run():
         result = error = None
         try:
-            result = queue_all_missing(progress)
+            result = queue_all_missing(progress, only)
         except Exception as exc:
             logger.exception("completeness: queueing everything missing failed")
             error = str(exc) or exc.__class__.__name__

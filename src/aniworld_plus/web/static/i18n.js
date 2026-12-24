@@ -16,7 +16,7 @@
       "nav.library": "Bibliothek",
       "nav.queue": "Warteschlange",
       "nav.autosync": "Auto-Sync",
-      "nav.watchlist": "Merkliste",
+      "nav.improve": "Verbessern",
       "nav.calendar": "Kalender",
       "watchlist.title": "Merkliste",
       "watchlist.sub": "Serien, die auf die deutsche Synchro warten. Sie werden alle paar Stunden geprüft. Sobald es Folgen gibt, kommt ein Push und sie werden geladen.",

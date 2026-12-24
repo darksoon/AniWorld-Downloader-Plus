@@ -25,9 +25,12 @@
     },
   };
 
+  // Before "state": loadFilters() runs while it is built
+  const FILTER_KEYS = ["incomplete", "problem", "waiting", "extras", "renumbered", "unmatched", "complete", "sync_on", "sync_off"];
+
   const state = {
     view: store.get("aw-lib-view", "grid"),
-    location: store.get("aw-lib-location", ""),
+    location: store.get("aw-lib-location", "*"),
     filters: loadFilters(),
     sort: store.get("aw-lib-sort", "name"),
     q: "",
@@ -38,7 +41,7 @@
 
   const viewSwitch = document.getElementById("libraryViewSwitch");
   const toolbar = root.querySelector(".lib-toolbar");
-  const locationChips = root.querySelector("[data-lib-locations]");
+  const locationPick = root.querySelector("[data-lib-locations]");
   const filterChips = root.querySelector("[data-lib-filters]");
   const searchInput = root.querySelector("[data-lib-search]");
   const sortSelect = root.querySelector("[data-lib-sort]");
@@ -82,7 +85,6 @@
 
   // Zustand eines Titels für Filter und Markierung
   /* Filters can be combined: a title shows only if it has every picked tag. */
-  const FILTER_KEYS = ["incomplete", "problem", "waiting", "extras", "renumbered", "unmatched", "complete", "sync_on", "sync_off"];
   function loadFilters() {
     try {
       const saved = JSON.parse(localStorage.getItem("aw-lib-filters") || "null");
@@ -160,9 +162,7 @@
     const data = await apiFetch("/api/library/locations");
     locations = (data.locations || []).filter((loc) => loc.exists !== false);
     if (state.location !== ALL_KEY && !locations.some((loc) => locKey(loc) === state.location)) {
-      // Am sinnvollsten startet man in der größten Serien-Bibliothek
-      const anime = locations.find((loc) => /anime/i.test(loc.label));
-      state.location = locKey(anime || locations[0] || {});
+      state.location = locations.length > 1 ? ALL_KEY : locKey(locations[0] || {});
     }
   }
 
@@ -261,18 +261,50 @@
 
   /* ===== Zeichnen ===== */
   function renderLocations() {
-    const all =
-      locations.length > 1
-        ? `<button type="button" class="chip${showsAll() ? " is-active" : ""}" data-loc="${ALL_KEY}">${esc(t("library.all_libraries", "All libraries"))}</button>`
-        : "";
-    locationChips.innerHTML =
-      all +
-      locations
-        .map(
-          (loc) =>
-            `<button type="button" class="chip${locKey(loc) === state.location ? " is-active" : ""}" data-loc="${esc(locKey(loc))}">${esc(locLabel(loc))}</button>`
-        )
-        .join("");
+    // One picker instead of a wall of buttons, #19: the first entry shows all
+    const option = (key, label) =>
+      `<option value="${esc(key)}"${key === picked ? " selected" : ""}>${esc(label)}</option>`;
+    const picked = showsAll() ? ALL_KEY : locKey(current() || {});
+    locationPick.innerHTML =
+      (locations.length > 1 ? option(ALL_KEY, t("library.v2.all_folders", "All folders")) : "") +
+      locations.map((loc) => option(locKey(loc), locLabel(loc))).join("");
+    locationPick.hidden = state.view !== "grid" || locations.length < 2;
+  }
+
+  /* Four numbers that matter; the rest waits behind "Filter" */
+  let better = null; // films with a better copy, null when that cannot be read
+  const tiles = document.getElementById("libraryTiles");
+  function renderTiles(counts) {
+    if (!counts.all && !tiles.childElementCount) return; // not loaded yet
+    const tile = (key, icon, label, n) => {
+      const on = key === "all" ? !state.filters.length : state.filters.length === 1 && state.filters[0] === key;
+      return `<button type="button" class="v2lib-tile" data-tile="${key}" aria-pressed="${on}"><i class="fa-solid ${icon}" aria-hidden="true"></i><span>${esc(label)}</span><strong>${n}</strong></button>`;
+    };
+    const focused = tiles.contains(document.activeElement) ? document.activeElement.dataset.tile : null;
+    tiles.innerHTML =
+      tile("all", "fa-layer-group", t("library.v2.t_all", "All"), counts.all) +
+      (report.size ? tile("incomplete", "fa-download", t("library.v2.t_missing", "Episodes missing"), counts.incomplete) : "") +
+      (better === null
+        ? ""
+        : `<a class="v2lib-tile" data-tile="better" href="/improve#better"><i class="fa-solid fa-circle-up" aria-hidden="true"></i><span>${esc(t("library.v2.t_better", "Better version"))}</span><strong>${better}</strong></a>`) +
+      (report.size ? tile("waiting", "fa-microphone", t("library.v2.dub_pending", "Dub pending"), counts.waiting) : "") +
+      (counts.problem ? tile("problem", "fa-triangle-exclamation", t("library.grid.f_problem", "File problems"), counts.problem) : "");
+    if (focused) tiles.querySelector(`[data-tile="${focused}"]`)?.focus({ preventScroll: true });
+    const n = state.filters.length;
+    const badge = document.getElementById("libraryFilterCount");
+    badge.hidden = !n;
+    badge.textContent = n || "";
+  }
+
+  async function loadBetter() {
+    if (!window.IS_ADMIN) return;
+    try {
+      const data = await apiFetch("/api/upgrades");
+      better = (data.entries || []).filter((entry) => entry.status === "available").length;
+      renderFilters();
+    } catch (e) {
+      /* the tile stays away */
+    }
   }
 
   function renderFilters() {
@@ -288,8 +320,8 @@
     } else {
       titles.forEach((entry) => add(reportRow(entry.folder, entry._loc)));
     }
-    // A picked filter nothing fits any more is dropped
-    const kept = state.filters.filter((key) => counts[key]);
+    // A picked filter nothing fits any more is dropped, once there is a list
+    const kept = counts.all && report.size ? state.filters.filter((key) => counts[key]) : state.filters;
     if (kept.length !== state.filters.length) {
       state.filters = kept;
       saveFilters();
@@ -303,6 +335,7 @@
       if (count) count.textContent = counts[key] || 0;
       chip.hidden = key !== "all" && !counts[key];
     });
+    renderTiles(counts);
   }
 
   function visibleTitles() {
@@ -417,6 +450,8 @@
     const loc = entry._loc || current();
     const flag = flagOf(row);
     const chip = chipOf(row);
+    const todo = chip && chip.kind !== "complete" ? chip : null; // a complete title needs no label
+    const percent = row && row.online_total ? Math.min(100, Math.floor((row.have / row.online_total) * 100)) : null;
     const poster = `/api/library/poster?${locQuery(loc)}${locQuery(loc) ? "&" : ""}folder=${encodeURIComponent(entry.folder)}`;
     const initial = esc((entry.folder.trim()[0] || "?").toUpperCase());
     const detail = row && row.online_total ? `${entry.folder} · ${row.have}/${row.online_total} ${t("library.episodes", "ep")}` : entry.folder;
@@ -425,15 +460,17 @@
           <span class="lib-card-initial" aria-hidden="true">${initial}</span>
           <img loading="lazy" decoding="async" alt="" src="${esc(poster)}" onerror="this.remove()" />
           ${row && row.series_url ? syncToggle(row) : ""}
+          ${todo ? `<span class="v2lib-chip v2lib-chip-${todo.kind}"><i class="fa-solid ${todo.icon}" aria-hidden="true"></i>${esc(todo.text)}</span>` : ""}
         </div>
         <div class="v2lib-card-body">
           <div class="lib-card-title">${esc(entry.folder)}</div>
           ${showsAll() ? `<div class="lib-card-where">${esc(locLabel(loc))}</div>` : ""}
-          ${chip ? `<span class="v2lib-chip v2lib-chip-${chip.kind}"><i class="fa-solid ${chip.icon}" aria-hidden="true"></i>${esc(chip.text)}</span>` : ""}
+          ${percent === null ? "" : `<div class="v2lib-have"><span>${row.have}/${row.online_total}</span><span class="v2lib-track${percent === 100 ? " is-full" : ""}"><span style="width:${percent}%"></span></span></div>`}
         </div>`;
-    // Checked titles open their own series page; the rest keep the overlay
+    // Checked titles open the side panel (their series page in a new tab or
+    // without scripts); the rest keep the overlay
     if (row && row.folder) {
-      return `<a class="lib-card v2lib-card lib-flag-${flag}" href="${esc(seriesHref(row))}" data-folder="${esc(entry.folder)}" title="${esc(detail)}">${inner}</a>`;
+      return `<a class="lib-card v2lib-card lib-flag-${flag}" href="${esc(seriesHref(row))}" data-folder="${esc(entry.folder)}" data-lockey="${esc(locKey(loc))}" title="${esc(detail)}">${inner}</a>`;
     }
     return `<button type="button" class="lib-card v2lib-card lib-flag-${flag}" data-folder="${esc(entry.folder)}" data-lockey="${esc(locKey(loc))}" title="${esc(detail)}">${inner}</button>`;
   }
@@ -584,8 +621,8 @@
     const grid_ = state.view === "grid";
     root.querySelector("[data-lib-body]").hidden = !grid_;
     toolbar.hidden = false;
-    locationChips.hidden = !grid_;
-    sortSelect.hidden = !grid_;
+    locationPick.hidden = !grid_ || locations.length < 2;
+    sortSelect.closest(".v2lib-option").hidden = !grid_;
     if (tree) tree.hidden = grid_;
     renderFilters();
     filterChanged();
@@ -604,10 +641,8 @@
     applyView();
   });
 
-  locationChips.addEventListener("click", async (event) => {
-    const chip = event.target.closest("[data-loc]");
-    if (!chip || chip.dataset.loc === state.location) return;
-    state.location = chip.dataset.loc;
+  locationPick.addEventListener("change", async () => {
+    state.location = locationPick.value;
     store.set("aw-lib-location", state.location);
     state.filters = [];
     saveFilters();
@@ -636,6 +671,23 @@
     filterChanged();
   });
 
+  tiles.addEventListener("click", (event) => {
+    const tile = event.target.closest("button[data-tile]");
+    if (!tile) return;
+    const key = tile.dataset.tile;
+    state.filters = key === "all" ? [] : [key];
+    saveFilters();
+    renderGrid();
+    filterChanged();
+  });
+
+  const filterBtn = document.getElementById("libraryFilterBtn");
+  const filterBox = document.getElementById("libraryFilterBox");
+  filterBtn.addEventListener("click", () => {
+    filterBox.hidden = !filterBox.hidden;
+    filterBtn.setAttribute("aria-expanded", String(!filterBox.hidden));
+  });
+
   let searchTimer = null;
   searchInput.addEventListener("input", () => {
     clearTimeout(searchTimer);
@@ -662,7 +714,17 @@
       return;
     }
     const cardNode = event.target.closest(".lib-card");
-    if (!cardNode || cardNode.tagName === "A") return; // links go to /series
+    if (!cardNode) return;
+    if (cardNode.tagName === "A") {
+      // A new tab or window still gets the series page
+      if (!window.LibSide || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const loc = titles.find((entry) => cardNode.dataset.lockey === locKey(entry._loc || {}))?._loc || current();
+      const row = reportRow(cardNode.dataset.folder, loc);
+      if (!row) return;
+      event.preventDefault();
+      window.LibSide.open(row);
+      return;
+    }
     openDetail(cardNode.dataset.folder, locByKey(cardNode.dataset.lockey));
   });
 
@@ -707,6 +769,7 @@
   /* ===== Start ===== */
   (async function start() {
     applyView();
+    loadBetter();
     try {
       await Promise.all([loadLocations(), loadReport()]);
       renderLocations();

@@ -61,6 +61,7 @@ ADMIN_ENDPOINTS = {
     "api.library_file_delete",
     "pages.autosync",
     "pages.watchlist",
+    "pages.improve",
     "api.autosync_status",
     "api.autosync_run",
     "api.list_exclusions",

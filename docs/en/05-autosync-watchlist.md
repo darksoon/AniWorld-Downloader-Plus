@@ -41,6 +41,6 @@ What happens next:
 - Later episodes are picked up the same way, so the series keeps coming in until you remove the star.
 - Episodes you already have with subtitles do not count – the watch list waits for the dub.
 
-The **Watch list** page (sidebar) shows every starred series with its state (*Waiting for German*, *Out in German · n queued*, *Check failed*) and when it was last checked. **Check now** runs a check immediately, **Remove** takes a series off the list.
+The **Waiting** tab of the [Improve](04-library.md#improve) page shows every starred series with its state (*Waiting for German*, *Out in German · n queued*, *Check failed*) and when it was last checked. **Check now** runs a check immediately, **Remove** takes a series off the list.
 
 Next: **[Users & requests →](10-users-requests.md)**

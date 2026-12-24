@@ -19,16 +19,6 @@
       <p class="v2lib-summary" id="libraryHeadSummary" aria-live="polite"></p>
     </div>
     <div class="v2lib-head-actions">
-      <div class="v2lib-tools">
-        <div class="v2lib-view-switch" id="libraryViewSwitch" role="group" data-i18n-aria="library.v2.view" aria-label="View">
-          <button type="button" class="v2lib-seg" data-view="grid" data-i18n-aria="library.grid.view_grid" aria-label="Grid" data-i18n-title="library.grid.view_grid" title="Grid"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i></button>
-          <button type="button" class="v2lib-seg" data-view="list" data-i18n-aria="library.grid.view_list" aria-label="List" data-i18n-title="library.grid.view_list" title="List"><i class="fa-solid fa-folder-tree" aria-hidden="true"></i></button>
-        </div>
-        <button type="button" class="v2lib-icon-btn" id="libraryRefresh" data-i18n-aria="common.refresh" aria-label="Refresh" data-i18n-title="common.refresh" title="Refresh"><i class="fa-solid fa-rotate-right" aria-hidden="true"></i></button>
-      </div>
-      <select class="v2lib-scope" id="libraryCheckScope" hidden data-i18n-aria="library.check_scope" aria-label="Check which library">
-        <option value="" data-i18n="library.bulk_all">All libraries</option>
-      </select>
       <button type="button" class="btn btn-secondary v2lib-btn" id="libraryCheckBtn"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i><span data-check-label data-i18n="library.v2.run_check">Run check</span></button>
       <button type="button" class="btn btn-primary v2lib-btn" id="libraryQueueAllBtn" data-action="queue-all" disabled><i class="fa-solid fa-download" aria-hidden="true"></i><span data-i18n="library.v2.download_all">Download all missing</span></button>
     </div>
@@ -37,8 +27,14 @@
   {# Poster grid, design based on MediaForge (GPL-3.0-or-later) #}
   <section id="libraryGrid" class="lib-grid-section">
     <div class="lib-toolbar">
-      <div class="filter-chips lib-locations" data-lib-locations></div>
-      <div class="lib-toolbar-row">
+      <div class="v2lib-find">
+        <label class="v2lib-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+          <input type="search" data-lib-search autocomplete="off" data-i18n-placeholder="library.grid.search" placeholder="Search titles" data-i18n-aria="library.grid.search" aria-label="Search titles" /></label>
+        <select class="v2lib-select" data-lib-locations data-i18n-aria="library.v2.folder" aria-label="Folder"></select>
+        <button type="button" class="btn btn-secondary v2lib-btn" id="libraryFilterBtn" aria-expanded="false" aria-controls="libraryFilterBox">
+          <i class="fa-solid fa-sliders" aria-hidden="true"></i><span data-i18n="library.v2.filter">Filter</span><strong class="v2lib-filter-n" id="libraryFilterCount" hidden></strong></button>
+      </div>
+      <div class="v2lib-filterbox" id="libraryFilterBox" hidden>
         <div class="filter-chips" data-lib-filters data-i18n-title="library.grid.f_multi" title="Pick several filters to see only titles that fit all of them">
           <button type="button" class="chip" data-filter="all"><span data-i18n="library.grid.all">All</span> <span class="chip-count">0</span></button>
           <button type="button" class="chip" data-filter="incomplete"><span data-i18n="library.grid.f_incomplete">Incomplete</span> <span class="chip-count">0</span></button>
@@ -51,14 +47,26 @@
           <button type="button" class="chip" data-filter="sync_on"><span data-i18n="library.grid.f_sync_on">Auto-Sync on</span> <span class="chip-count">0</span></button>
           <button type="button" class="chip" data-filter="sync_off"><span data-i18n="library.grid.f_sync_off">Auto-Sync off</span> <span class="chip-count">0</span></button>
         </div>
-        <div class="queue-tools">
-          <input type="search" class="queue-search" data-lib-search autocomplete="off" data-i18n-placeholder="library.grid.search" placeholder="Search titles" aria-label="Search titles" />
-          <select class="queue-sort" data-lib-sort data-i18n-aria="library.v2.sort" aria-label="Sort">
-            <option value="name" data-i18n="library.grid.sort_name">Name A-Z</option>
-            <option value="missing" data-i18n="library.grid.sort_missing">Most missing</option>
-          </select>
+        <div class="v2lib-options">
+          <label class="v2lib-option"><span data-i18n="library.v2.sort">Sort</span>
+            <select class="v2lib-select" data-lib-sort>
+              <option value="name" data-i18n="library.grid.sort_name">Name A-Z</option>
+              <option value="missing" data-i18n="library.grid.sort_missing">Most missing</option>
+            </select></label>
+          <label class="v2lib-option"><span data-i18n="library.check_scope">Check which library</span>
+            <select class="v2lib-scope" id="libraryCheckScope" hidden data-i18n-aria="library.check_scope" aria-label="Check which library">
+              <option value="" data-i18n="library.bulk_all">All libraries</option>
+            </select></label>
+          <div class="v2lib-tools">
+            <div class="v2lib-view-switch" id="libraryViewSwitch" role="group" data-i18n-aria="library.v2.view" aria-label="View">
+              <button type="button" class="v2lib-seg" data-view="grid" data-i18n-aria="library.grid.view_grid" aria-label="Grid" data-i18n-title="library.grid.view_grid" title="Grid"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i></button>
+              <button type="button" class="v2lib-seg" data-view="list" data-i18n-aria="library.grid.view_list" aria-label="List" data-i18n-title="library.grid.view_list" title="List"><i class="fa-solid fa-folder-tree" aria-hidden="true"></i></button>
+            </div>
+            <button type="button" class="v2lib-icon-btn" id="libraryRefresh" data-i18n-aria="common.refresh" aria-label="Refresh" data-i18n-title="common.refresh" title="Refresh"><i class="fa-solid fa-rotate-right" aria-hidden="true"></i></button>
+          </div>
         </div>
       </div>
+      <div class="v2lib-tiles" id="libraryTiles" role="group" data-i18n-aria="library.v2.overview" aria-label="Overview"></div>
     </div>
     <div data-lib-body>
       <div class="lib-grid v2lib-grid" data-lib-grid></div>
@@ -101,6 +109,9 @@
   </details>
 </div>
 
+<div class="v2lib-side-back" id="libSideBack" hidden></div>
+<aside class="v2lib-side" id="libSide" role="dialog" aria-modal="true" aria-labelledby="libSideTitle" tabindex="-1" hidden></aside>
+
 <div class="overlay" id="libDetailOverlay" data-close-on-backdrop>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="libDetailTitle">
     <button class="modal-close" data-close-modal aria-label="Close">&times;</button>
@@ -112,5 +123,6 @@
 {% block scripts %}
 <script src="{{ url_for('static', filename='library.js') }}?v={{ app_version }}"></script>
 <script src="{{ url_for('static', filename='mf/library_grid.js') }}?v={{ app_version }}"></script>
+<script src="{{ url_for('static', filename='library_side.js') }}?v={{ app_version }}"></script>
 <script src="{{ url_for('static', filename='film_series.js') }}?v={{ app_version }}"></script>
 {% endblock %}

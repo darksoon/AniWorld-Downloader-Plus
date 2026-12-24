@@ -633,7 +633,7 @@ def run_check():
         for entry in better:
             _push(
                 f"🎬 {entry['title']} gibt es jetzt in {entry['new_label']} "
-                f"(bisher {entry['label']}).\n{_base_url()}/watchlist"
+                f"(bisher {entry['label']}).\n{_base_url()}/improve#better"
             )
         dubs = 0
         if dub_watch_enabled():
@@ -644,7 +644,7 @@ def run_check():
         if dubs:
             _push(
                 f"🎙️ {dubs} Folge(n) aus deiner Bibliothek gibt es jetzt auf Deutsch."
-                f"\n{_base_url()}/watchlist"
+                f"\n{_base_url()}/improve#better"
             )
         found = []
         try:
@@ -658,7 +658,7 @@ def run_check():
             more = f" und {len(found) - 5} weitere" if len(found) > 5 else ""
             _push(
                 f"🎬 Bessere Fassung gefunden: {names}{more}."
-                f"\nTauschen: {_base_url()}/watchlist"
+                f"\nTauschen: {_base_url()}/improve#better"
             )
         swapped = 0
         from . import queue_pause

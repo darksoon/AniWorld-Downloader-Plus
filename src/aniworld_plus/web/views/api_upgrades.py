@@ -1,10 +1,13 @@
 """Upgrade watch endpoints (a better copy of a film or the dub of an episode)."""
 
 import logging
+from pathlib import Path
+from urllib.parse import urlencode
 
 from flask import jsonify
 
-from .. import library_upgrades, upgrades
+from .. import library_upgrades, paths, upgrades
+from ..settings_store import library_enabled
 
 logger = logging.getLogger("aniworld")
 
@@ -24,6 +27,34 @@ def register(bp):
     bp.add_url_rule("/upgrades/finished", view_func=upgrades_clear, methods=["DELETE"])
 
 
+def _poster(path, roots, separated):
+    """Where the thumbnail of the file's title folder comes from, or None."""
+    path = Path(path)
+    best = None
+    for _, path_id, root in roots:
+        try:
+            parts = path.relative_to(root).parts
+        except ValueError:
+            continue
+        # A library inside another one: the deeper root holds the title
+        if best is None or len(parts) < len(best[1]):
+            best = (path_id, parts)
+    if best is None:
+        return None
+    path_id, parts = best
+    lang_folder = parts[0] if separated and len(parts) > 2 else None
+    if lang_folder:
+        parts = parts[1:]
+    if len(parts) < 2:  # the file lies in the library itself, no title folder
+        return None
+    params = {"folder": parts[0]}
+    if path_id is not None:
+        params["path_id"] = path_id
+    if lang_folder:
+        params["lang_folder"] = lang_folder
+    return "/api/library/poster?" + urlencode(params)
+
+
 def _public(entry):
     """An entry for the page; the stored details shrink to what it shows."""
     detail = library_upgrades.detail_of(entry)
@@ -39,9 +70,16 @@ def _public(entry):
 
 
 def upgrades_list():
+    rows = []
+    roots = paths.download_roots() if library_enabled() else []
+    separated = paths.lang_separation_enabled()
+    for entry in upgrades.entries():
+        rows.append(
+            {**_public(entry), "poster": _poster(entry["path"], roots, separated)}
+        )
     return jsonify(
         {
-            "entries": [_public(entry) for entry in upgrades.entries()],
+            "entries": rows,
             "running": upgrades.is_running(),
             "last_run": upgrades.last_run(),
             "hours": upgrades.CHECK_HOURS,

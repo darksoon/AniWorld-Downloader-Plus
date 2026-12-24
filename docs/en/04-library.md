@@ -26,16 +26,33 @@ Downloads/
 
 <img src="../images/en/library-grid.webp" width="820">
 
-- One card per title with its poster and state (*Complete*, *n missing*, *broken file*, *Dub pending*).
+- One card per title with its poster and a bar. Only titles that need something carry a label (*n missing*, *broken file*, *Dub pending*).
+- **Tiles** at the top: *All*, *Episodes missing* and *Dub pending* filter the list, *Better version* leads to the [Improve](#improve) page.
 - **Posters:** the `poster.jpg` / `folder.jpg` inside the folder. If there is none, Plus uses the poster of the matched series from the site (after the first completeness check, fetched in the background).
-- **Filters:** All, Incomplete, File problems, Complete – they work in both views.
+- **Filter** opens all other filters (several at once work, too), the sort order, the view and the choice of which library to check.
 - **Refresh** re-reads the folders. Plus caches the folder scan and only reads a title again when something in its folder changed, so coming back to the page is instant.
+
+### One series beside the list
+
+<img src="../images/en/library-series.webp" width="820">
+
+A click on a checked series opens it beside the list, on a phone as a sheet from below: every season with a bar and its episodes. **Load n missing** queues all that is missing. Tap episodes first to load only those. Dashed ones are films and specials, they are only loaded when tapped. **All about the series** leads to the series page with matching, file problems and ignoring.
 
 ### List / folder view
 
 <img src="../images/en/library-list.webp" width="820">
 
 The folder tree, with the same filters. Click a title for its series page.
+
+## Improve
+
+<img src="../images/en/improve.webp" width="820">
+
+The **Improve** page (sidebar, admins only) gathers what your collection still needs:
+
+- **Missing episodes** – every series with gaps. **Load** takes one series, the ticks load several at once. Queueing goes on on the server, even when you close the page.
+- **Better versions** – films with a better copy, *Now* and *New* side by side. What gets better is green. **Swap now** takes one film, **Swap all** takes all of them. The old file stays until the new one plays.
+- **Waiting** – the [watch list](05-autosync-watchlist.md#watch-list) and the series of your library whose dub is not complete yet.
 
 ## Completeness check
 
