@@ -340,7 +340,7 @@ def test_a_test_reports_settings_that_cannot_work(sent, monkeypatch):
 def test_a_failed_test_gives_a_short_reason_and_no_token(
     sent, monkeypatch, error, reason
 ):
-    """The pill gets one line, the hint underneath gets the whole error."""
+    """The page gets fixed texts, the whole error only goes into the log."""
     monkeypatch.setenv(
         "ANIWORLD_WEBHOOK_URL", "https://discord.com/api/webhooks/1/SECRET"
     )
@@ -349,5 +349,29 @@ def test_a_failed_test_gives_a_short_reason_and_no_token(
 
     assert result["ok"] is False
     assert result["error"].startswith(reason)
-    assert "Max retries" in result["detail"]
+    assert result["detail"] == "The log has the full error"
     assert "SECRET" not in result["error"] + result["detail"]
+
+
+@pytest.mark.parametrize(
+    "text, hint",
+    [
+        ("[Errno -2] Name or service not known", "The host name could not be"),
+        ("[Errno 111] Connection refused", "The connection was refused"),
+        ("[Errno 113] No route to host", "The host cannot be reached"),
+        ("certificate verify failed: self-signed", "The certificate is not"),
+    ],
+)
+def test_a_failed_test_says_what_to_look_at(sent, monkeypatch, log, text, hint):
+    monkeypatch.setenv(
+        "ANIWORLD_WEBHOOK_URL", "https://discord.com/api/webhooks/1/SECRET"
+    )
+    sent.answer["response"] = niquests.exceptions.ConnectionError(
+        f"/api/webhooks/1/SECRET: {text}"
+    )
+    result = webhook.test()
+
+    assert result["detail"].startswith(hint)
+    assert text not in result["detail"]
+    assert text in log.text, "the log keeps the whole error"
+    assert "SECRET" not in log.text

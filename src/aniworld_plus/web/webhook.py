@@ -30,7 +30,14 @@ _HEADER_NAME_RE = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
 
 
 class WebhookError(ValueError):
-    """The webhook settings cannot work, so nothing is sent."""
+    """The webhook settings cannot work, so nothing is sent.
+
+    `message` is written for the settings page, never text of another error.
+    """
+
+    def __init__(self, message):
+        super().__init__(message)
+        self.message = message
 
 
 def webhook_url():
@@ -189,7 +196,7 @@ def queue_finished(finished):
 
 
 def _short_reason(exc, url):
-    """One line for the status pill. The full error goes underneath it."""
+    """One line for the status pill. _hint() goes underneath it."""
     target = where(url)
     if isinstance(exc, niquests.exceptions.Timeout):
         return f"No answer from {target} within {TIMEOUT_SECONDS} seconds"
@@ -198,6 +205,27 @@ def _short_reason(exc, url):
     if isinstance(exc, niquests.exceptions.ConnectionError):
         return f"Could not connect to {target}"
     return "The request failed"
+
+
+# What an error text says -> what the settings page shows. The text itself only
+# goes into the log.
+_HINTS = (
+    (
+        ("name or service not known", "name resolution", "getaddrinfo", "nodename"),
+        "The host name could not be resolved",
+    ),
+    (("refused",), "The connection was refused, check the port"),
+    (("unreachable", "no route to host"), "The host cannot be reached"),
+    (("certificate",), "The certificate is not trusted or does not fit the host"),
+)
+
+
+def _hint(exc):
+    text = str(exc).lower()
+    for markers, hint in _HINTS:
+        if any(marker in text for marker in markers):
+            return hint
+    return "The log has the full error"
 
 
 def test():
@@ -210,12 +238,13 @@ def test():
     try:
         response = send()
     except WebhookError as exc:
-        return {"ok": False, "error": str(exc)}
+        return {"ok": False, "error": exc.message}
     except Exception as exc:
+        logger.warning("Webhook test failed: %s", redact(str(exc), url))
         return {
             "ok": False,
             "error": _short_reason(exc, url),
-            "detail": redact(str(exc), url),
+            "detail": _hint(exc),
         }
     return {
         "ok": response.status_code < 400,

@@ -529,8 +529,8 @@ def library_queue_all_missing():
         return jsonify({"error": "A check is running, try again when it is done"}), 409
     try:
         return jsonify({"ok": True, **completeness.queue_all_missing()})
-    except RuntimeError as exc:
-        return jsonify({"error": str(exc)}), 409
+    except RuntimeError:
+        return jsonify({"error": "Already queueing"}), 409
 
 
 def library_queue_all_start():
@@ -555,8 +555,8 @@ def library_queue_all_start():
             return jsonify({"error": "titles must name at least one folder"}), 400
     try:
         return jsonify(completeness.start_queue_all_missing(only)), 202
-    except RuntimeError as exc:
-        return jsonify({"error": str(exc)}), 409
+    except RuntimeError:
+        return jsonify({"error": "Already queueing"}), 409
 
 
 def _picked_titles(value):
