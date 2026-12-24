@@ -1,6 +1,6 @@
 [project]
 name = "aniworld-plus"
-version = "5.19.1"
+version = "5.20.0"
 description = "Download manager for anime, series and movies with a web UI that keeps your library complete. Based on AniWorld-Downloader."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -44,8 +44,11 @@ discord = [
 speech = [
   "faster-whisper", # >=3.9, recognises the language of audio tracks
 ]
+align = [
+  "numpy", # >=3.12, fits a second language to the picture
+]
 test = ["pytest"] # >=3.10
-all = ["authlib", "requests", "discord.py", "Pillow"]
+all = ["authlib", "requests", "discord.py", "Pillow", "numpy"]
 
 [project.urls]
 homepage = "https://github.com/darksoon/AniWorld-Downloader-Plus"

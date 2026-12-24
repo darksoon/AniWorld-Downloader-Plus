@@ -4,6 +4,24 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.20.0
+
+### 🇩🇪 Deutsch
+
+**Neu**
+
+- **Zweite Sprache passt sich an:** Kommt zu einer vorhandenen Folge eine weitere Sprache dazu, vergleicht die App Musik und Geräusche beider Fassungen an acht Stellen und schiebt den Ton an die richtige Stelle, auch wenn Vorspann oder Abspann unterschiedlich lang sind.
+- Fehlt mittendrin eine Szene, wird der Ton nicht mehr eingebaut. Bisher fiel das nur auf, wenn sich die Gesamtlänge unterschied. Deine Datei bleibt dann, wie sie ist.
+- Der Abgleich braucht das Paket `numpy`. Im Docker-Image und in `aniworld-plus[all]` ist es dabei, sonst: `pip install "aniworld-plus[align]"`. Ohne das Paket entscheidet wie bisher die Länge.
+
+### 🇬🇧 English
+
+**New**
+
+- **A second language now fits itself in:** when another language is added to an episode you already have, the app compares music and noises of both versions at eight spots and moves the sound to the right place, even when the opening or the credits differ in length.
+- If a scene is missing in between, the sound is no longer added. Until now this was only noticed when the total length differed. Your file then stays as it is.
+- This needs the package `numpy`. The Docker image and `aniworld-plus[all]` include it, otherwise: `pip install "aniworld-plus[align]"`. Without it the length decides, as before.
+
 ## 5.19.1
 
 ### 🇩🇪 Deutsch

@@ -18,6 +18,7 @@ import niquests
 
 from ...autodeps import DependencyManager
 from ...extractors.common import ProviderUnavailable
+from . import align
 from .http import PlayerLinkGone, PlayerVerificationTimeout
 from .numbering import EPISODE_URL_PREFIX
 from .paths import (
@@ -1177,6 +1178,45 @@ def _check_same_cut(episode_path, audio_path):
     )
 
 
+def _fitted_audio(episode_path, audio_path, offset):
+    """Open downloaded audio so that it runs in time with the existing file.
+
+    The sound itself decides. Only when it cannot be compared the lengths do,
+    and the ``offset`` the stream came with is kept.
+    """
+    lengths = [_media_time(path, "duration") for path in (episode_path, audio_path)]
+    fit = align.UNKNOWN
+    if None not in lengths:
+        fit = align.measure(episode_path, audio_path, min(lengths))
+    if fit.same_cut is None:
+        _check_same_cut(episode_path, audio_path)
+        return _audio_input(audio_path, offset)
+    if not fit.same_cut:
+        raise ProviderUnavailable(
+            "audio does not fit the existing file: it was cut differently"
+        )
+    if fit.offset > 0:
+        _drop_start(audio_path, fit.offset)
+        return ffmpeg.input(str(audio_path))
+    return _audio_input(audio_path, -fit.offset)
+
+
+def _drop_start(path, seconds):
+    """Cut off the first moments of an audio file.
+
+    Seeking while muxing would keep them and start the picture later instead.
+    """
+    path = Path(path)
+    shorter = path.with_name(f"{path.stem}.cut{path.suffix}")
+    try:
+        ffmpeg.input(str(path)).output(
+            str(shorter), ss=round(seconds, 3), c="copy", map="0:a:0"
+        ).run(overwrite_output=True, quiet=True)
+        os.replace(shorter, path)
+    finally:
+        shorter.unlink(missing_ok=True)
+
+
 def _local_hls_inputs(video_path, audio_path):
     video = ffmpeg.input(str(video_path))
     if audio_path is not None:
@@ -2071,8 +2111,11 @@ def download(self):
 
                 if need_audio:
                     if self._episode_path.exists() and not need_video:
-                        _check_same_cut(self._episode_path, temp_audio)
-                    inputs.append(_audio_input(temp_audio, audio_offset))
+                        inputs.append(
+                            _fitted_audio(self._episode_path, temp_audio, audio_offset)
+                        )
+                    else:
+                        inputs.append(_audio_input(temp_audio, audio_offset))
                 if need_video:
                     inputs.append(ffmpeg.input(str(temp_video)))
 

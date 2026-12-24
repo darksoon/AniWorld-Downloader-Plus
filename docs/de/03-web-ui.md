@@ -38,6 +38,12 @@ Gruppiert in **Lädt**, **Wartet**, **Braucht einen Blick** und **Fertig**.
 - Pro Eintrag: Fortschritt, Geschwindigkeit, Hoster, aktuelle Folge. Im Menü: **Erneut versuchen**, **Fehlende nachladen** (nur die fehlgeschlagenen Folgen), **Abbrechen** und **Entfernen**.
 - **Braucht einen Blick** sammelt Einträge mit Problemen: ein ausgefallener Hoster, eine fehlende Sprache, ein ungelöstes Captcha.
 
+### Zweite Sprache
+
+Lädst du eine Folge, die du schon hast, in einer anderen Sprache, kommt sie als weitere Tonspur in dieselbe Datei. Beide Fassungen fangen oft nicht gleich an. Die App vergleicht deshalb Musik und Geräusche an acht Stellen und schiebt den neuen Ton passend. Fehlt in einer Fassung eine Szene, bleibt deine Datei, wie sie ist, und die Warteschlange meldet *Tonspur passt nicht zum Bild*.
+
+Dafür braucht es `numpy` (in Docker und `aniworld-plus[all]` enthalten, sonst `aniworld-plus[align]`). Ohne das Paket, oder wenn der Vergleich nichts Eindeutiges ergibt, zählt nur die Länge: höchstens 5 Sekunden Unterschied.
+
 ### Captchas
 
 AniWorld und SerienStream verlangen manchmal ein Captcha. Plus öffnet die Seite dann im eigenen Browser und zeigt sie live in der Warteschlange:

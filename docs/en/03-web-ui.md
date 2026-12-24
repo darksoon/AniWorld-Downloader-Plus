@@ -38,6 +38,12 @@ Grouped into **Downloading**, **Waiting**, **Needs a look** and **Done**.
 - Per entry: progress, speed, hoster, current episode. The menu offers **Retry**, **Retry missing** (only the episodes that failed), **Cancel** and **Remove**.
 - **Needs a look** collects entries with problems: a hoster that failed, a missing language, a captcha nobody solved.
 
+### Second language
+
+When you download an episode you already have in another language, it goes into the same file as a further audio track. The two versions often do not start at the same moment. The app therefore compares music and noises at eight spots and moves the new sound into place. If one version lacks a scene, your file stays as it is and the queue says *The audio does not fit the picture*.
+
+This needs `numpy` (included in Docker and `aniworld-plus[all]`, otherwise `aniworld-plus[align]`). Without it, or when the comparison is not conclusive, only the length counts: at most 5 seconds difference.
+
 ### Captchas
 
 AniWorld and SerienStream sometimes ask for a captcha. Plus then opens the page in its own browser and shows it live in the queue:

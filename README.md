@@ -273,9 +273,10 @@ python -m pip install "aniworld-plus[epub] @ git+https://github.com/darksoon/Ani
 python -m pip install "aniworld-plus[sso] @ git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"
 python -m pip install "aniworld-plus[discord] @ git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"
 python -m pip install "aniworld-plus[speech] @ git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"
+python -m pip install "aniworld-plus[align] @ git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"
 ```
 
-`speech` recognises the spoken language of audio tracks without a language tag, on your own machine. Use `"aniworld-plus[all]"` to install the first three extras. Docker builds include them; the standalone build workflow includes the EPUB extra.
+`speech` recognises the spoken language of audio tracks without a language tag, on your own machine. `align` moves a second language into time with the picture when it is added to an existing file. Use `"aniworld-plus[all]"` to install all of them except `speech`. Docker builds include the same; the standalone build workflow includes the EPUB extra.
 
 **API:** search, manage the queue, and access library and settings operations through JSON endpoints. Create a key in **Settings → API Keys**, then send it with your requests:
 
