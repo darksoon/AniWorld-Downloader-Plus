@@ -13,9 +13,9 @@ STATIC = (
 )
 
 
-def test_the_page_has_three_tabs_and_a_nav_entry(client):
+def test_the_page_has_four_tabs_and_a_nav_entry(client):
     html = client.get("/improve").get_data(as_text=True)
-    for tab in ("missing", "better", "waiting"):
+    for tab in ("missing", "better", "sound", "waiting"):
         assert f'data-tab="{tab}"' in html
         assert f'id="panel-{tab}"' in html
     assert 'data-page="improve"' in client.get("/").get_data(as_text=True)
@@ -26,6 +26,7 @@ def test_without_the_library_there_is_no_missing_tab(client, monkeypatch):
     monkeypatch.setenv("ANIWORLD_ENABLE_LIBRARY", "0")
     html = client.get("/improve").get_data(as_text=True)
     assert 'data-tab="missing"' not in html and 'id="dubList"' not in html
+    assert 'data-tab="sound"' not in html
     assert 'data-tab="better"' in html
 
 
@@ -43,7 +44,9 @@ def test_every_text_has_a_german_translation(script, words):
         known += (STATIC / "i18n" / name).read_text(encoding="utf-8")
     # library.check_stopping is shared with the library page
     known += (STATIC / "i18n" / "library.de.js").read_text(encoding="utf-8")
-    keys = set(re.findall(r'"((?:improve|upgrades|watchlist|library)\.[\w.]+)"', js))
+    keys = set(
+        re.findall(r'"((?:improve|sound|upgrades|watchlist|library)\.[\w.]+)"', js)
+    )
     assert len(keys) > 15
     assert not [key for key in keys if f'"{key}":' not in known]
 

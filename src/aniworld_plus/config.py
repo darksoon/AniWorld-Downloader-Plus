@@ -128,10 +128,16 @@ class _SharedHTTPSAdapter(HTTPAdapter):
         return super().proxy_manager_for(proxy, **kwargs)
 
 
+# DNS over HTTPS. A lost answer must end by itself: every other lookup of the
+# same name waits for it, until no thread is left to serve the web UI. Over
+# HTTP/3 the library ignores the timeout, hence HTTP/2 only.
+DNS_RESOLVERS = ("doh+cloudflare://?timeout=5&retries=1&disabled_svn=h3",)
+
+
 def new_http_session(headers):
     """Create an independent HTTP session with the app's network settings."""
     session = Session(
-        resolver=["doh+cloudflare://"],
+        resolver=list(DNS_RESOLVERS),
         disable_http3=True,
         multiplexed=False,
         headers=headers,

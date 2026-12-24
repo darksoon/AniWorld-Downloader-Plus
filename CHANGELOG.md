@@ -4,6 +4,34 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.19.0
+
+### 🇩🇪 Deutsch
+
+**Neu**
+
+- **Reiter „Tonsprache“** auf der Seite **Verbessern**: findet Dateien, deren Tonspur nicht sagt, welche Sprache sie hat, schlägt die Sprache vor und trägt sie auf Knopfdruck ein, für einen Titel oder mehrere auf einmal. Danach wählen Player wie Jellyfin die richtige Spur, und die App erkennt, was du schon hast.
+- Der Vorschlag kommt aus dem Download-Verlauf, der gesprochenen Sprache oder dem Dateinamen. Was nicht eindeutig ist, bleibt dir überlassen.
+- Bild und Ton werden nicht verändert, und jede Angabe lässt sich mit **Rückgängig** wieder entfernen.
+- Die Spracherkennung ist ein Zusatz und läuft komplett auf deinem Gerät: `pip install "aniworld-plus[speech]"`. Im Docker-Image gibt es sie noch nicht, dort wählst du die Sprache selbst.
+
+**Behoben**
+
+- Die Weboberfläche konnte komplett hängen bleiben, wenn eine DNS-Abfrage nie beantwortet wurde. Solche Abfragen enden jetzt nach spätestens etwa 10 Sekunden.
+
+### 🇬🇧 English
+
+**New**
+
+- **"Audio language" tab** on the **Improve** page: finds files whose audio track does not say which language it is in, suggests the language and saves it at the press of a button, for one title or several at once. Players such as Jellyfin then pick the right track, and the app knows what you already have.
+- The suggestion comes from the download history, the spoken language or the file name. Whatever is not clear is left to you.
+- Picture and sound are not changed, and every entry can be removed again with **Undo**.
+- Speech recognition is an extra and runs entirely on your machine: `pip install "aniworld-plus[speech]"`. The Docker image does not have it yet, there you choose the language yourself.
+
+**Fixed**
+
+- The web UI could freeze completely when a DNS lookup was never answered. Such lookups now end after about 10 seconds at most.
+
 ## 5.18.1
 
 ### 🇩🇪 Deutsch

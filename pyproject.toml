@@ -1,6 +1,6 @@
 [project]
 name = "aniworld-plus"
-version = "5.18.1"
+version = "5.19.0"
 description = "Download manager for anime, series and movies with a web UI that keeps your library complete. Based on AniWorld-Downloader."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -40,6 +40,9 @@ sso = [
 ]
 discord = [
   "discord.py", # >=3.8
+]
+speech = [
+  "faster-whisper", # >=3.9, recognises the language of audio tracks
 ]
 test = ["pytest"] # >=3.10
 all = ["authlib", "requests", "discord.py", "Pillow"]

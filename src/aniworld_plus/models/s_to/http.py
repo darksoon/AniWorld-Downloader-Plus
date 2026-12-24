@@ -15,14 +15,19 @@ from niquests import Session
 from urllib3.exceptions import InsecureRequestWarning
 
 try:
-    from ...config import GLOBAL_SESSION, STO_DOMAINS, STO_HOST_RE
+    from ...config import DNS_RESOLVERS, GLOBAL_SESSION, STO_DOMAINS, STO_HOST_RE
     from ..common.http import (
         PlayerLinkGone,
         raise_for_gone_player_link,
         raise_for_hoster_status,
     )
 except ImportError:
-    from aniworld_plus.config import GLOBAL_SESSION, STO_DOMAINS, STO_HOST_RE
+    from aniworld_plus.config import (
+        DNS_RESOLVERS,
+        GLOBAL_SESSION,
+        STO_DOMAINS,
+        STO_HOST_RE,
+    )
     from aniworld_plus.models.common.http import (
         PlayerLinkGone,
         raise_for_gone_player_link,
@@ -76,7 +81,7 @@ def _new_session():
     # Brotli support is optional. Asking only for encodings every supported
     # installation can decode keeps ``response.text`` deterministic.
     session = Session(
-        resolver=["doh+cloudflare://"],
+        resolver=list(DNS_RESOLVERS),
         disable_http3=True,
         multiplexed=False,
         headers=_global_headers(),

@@ -52,7 +52,21 @@ The **Improve** page (sidebar, admins only) gathers what your collection still n
 
 - **Missing episodes** – every series with gaps. **Load** takes one series, the ticks load several at once. Queueing goes on on the server, even when you close the page.
 - **Better versions** – films with a better copy, *Now* and *New* side by side. What gets better is green. **Swap now** takes one film, **Swap all** takes all of them. The old file stays until the new one plays.
+- **Audio language** – files whose audio track does not name its language, see [below](#audio-language).
 - **Waiting** – the [watch list](05-autosync-watchlist.md#watch-list) and the series of your library whose dub is not complete yet.
+
+### Audio language
+
+<img src="../images/en/audio-language.webp" width="820">
+
+Players such as Jellyfin pick the audio by its language tag. Without one the first track plays, and the app takes the episode for missing. **Check now** looks for such files and suggests a language, in this order from: the download history, the spoken language and the file name. Whatever is not clear is shown as *not certain* and waits for your choice.
+
+- **Save** writes the recognised language into the files of a title, the ticks take several. With the selection you set the language yourself; it then counts for every file of the title with a single audio track.
+- Picture and sound stay as they are. **Undo** under *Saved* takes the tag out again.
+- Files a torrent client still shares (hard link), that are being written or that changed since the check are left alone. Saving works for MKV, MP4 and M4V.
+- **MKV takes seconds with `mkvtoolnix`** (part of the Docker image). Without it, and for MP4, the file is copied once.
+
+Recognising the spoken language is an extra: `pip install "aniworld-plus[speech]"`. It runs entirely on your machine, only the speech model (about 75 MB) is fetched from Hugging Face the first time. Expect a few seconds per file. The Docker image lacks it, because a package it needs is not out for its Python version yet.
 
 ## Completeness check
 

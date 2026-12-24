@@ -272,9 +272,10 @@ Many settings can be changed in the Web UI. Those marked *resets after restart* 
 python -m pip install "aniworld-plus[epub] @ git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"
 python -m pip install "aniworld-plus[sso] @ git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"
 python -m pip install "aniworld-plus[discord] @ git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"
+python -m pip install "aniworld-plus[speech] @ git+https://github.com/darksoon/AniWorld-Downloader-Plus.git"
 ```
 
-Use `"aniworld-plus[all]"` to install all three extras. Docker builds include them; the standalone build workflow includes the EPUB extra.
+`speech` recognises the spoken language of audio tracks without a language tag, on your own machine. Use `"aniworld-plus[all]"` to install the first three extras. Docker builds include them; the standalone build workflow includes the EPUB extra.
 
 **API:** search, manage the queue, and access library and settings operations through JSON endpoints. Create a key in **Settings → API Keys**, then send it with your requests:
 

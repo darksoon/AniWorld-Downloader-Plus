@@ -122,6 +122,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     libxfixes3 \
     libxkbcommon0 \
     libxrandr2 \
+    mkvtoolnix \
     tini \
     xauth \
     xvfb

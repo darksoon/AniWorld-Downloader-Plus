@@ -7,6 +7,7 @@ what the auth layer uses to decide CSRF exemption, so keep it.
 from flask import Blueprint
 
 from . import (
+    api_audio_tags,
     api_autosync,
     api_calendar,
     api_film_series,
@@ -100,6 +101,11 @@ ADMIN_ENDPOINTS = {
     "api.upgrades_dismiss",
     "api.upgrades_watch",
     "api.upgrades_clear",
+    "api.audio_tags_list",
+    "api.audio_tags_check",
+    "api.audio_tags_stop",
+    "api.audio_tags_apply",
+    "api.audio_tags_undo",
 }
 
 
@@ -119,6 +125,7 @@ def register_blueprints(app):
         api_notifications,
         api_watchlist,
         api_upgrades,
+        api_audio_tags,
         api_requests,
         api_film_series,
     ):

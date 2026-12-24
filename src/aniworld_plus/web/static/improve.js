@@ -1,7 +1,7 @@
 /* The improve page: missing episodes, better versions, what still waits.
  *
- * Three tabs over three APIs (/api/library/check, /api/upgrades and
- * /api/watchlist). The tab is kept in the address, so a push can link to one.
+ * Four tabs over four APIs (/api/library/check, /api/upgrades,
+ * /api/audio-tags and /api/watchlist). The tab is kept in the address, so a push can link to one.
  */
 (function () {
   const page = document.getElementById("improvePage");
@@ -603,6 +603,187 @@
 
     load();
   })();
+
+  /* ===== Audio tracks that do not say their language ===== */
+  if (page.dataset.library === "1") soundTab();
+
+  function soundTab() {
+    const box = byId("sndList");
+    const all = byId("sndAll");
+    const checkBtn = byId("sndCheck");
+    const saveBtn = byId("sndPickSave");
+    const track = byId("sndTrack");
+    const picked = new Set();
+    const chosen = new Map(); // title -> language picked by hand
+    let data = { titles: [], written: [] };
+    let timer = null;
+
+    const FLAGS = { deu: "de", jpn: "jp", eng: "gb" };
+    const NAMES = {
+      deu: t("sound.deu", "German"), jpn: t("sound.jpn", "Japanese"), eng: t("sound.eng", "English"),
+      fra: t("sound.fra", "French"), spa: t("sound.spa", "Spanish"), ita: t("sound.ita", "Italian"),
+      kor: t("sound.kor", "Korean"), zho: t("sound.zho", "Chinese")
+    };
+    const ERRORS = {
+      "The file has changed since the check": t("sound.e_changed", "changed since the check"),
+      "The file is still being written": t("sound.e_writing", "still being written"),
+      "The file is shared with another program (hard link)": t("sound.e_shared", "shared with a torrent client"),
+      "This file type cannot hold a language": t("sound.e_type", "file type cannot hold a language"),
+      "The file could not be changed": t("sound.e_failed", "could not be changed"),
+      "Copying would lose something of the picture or sound": t("sound.e_loss", "left alone, copying would lose something")
+    };
+    const files = (n) => (n === 1 ? t("sound.file_one", "1 file") : t("sound.file_n", "{n} files", { n }));
+    const known = (row) => Object.keys(row.languages).some(Boolean);
+    const ready = (row) => Boolean(chosen.get(row.key)) || known(row);
+
+    function chips(row) {
+      const total = Object.keys(row.languages).length;
+      return Object.entries(row.languages).sort((a, b) => b[1] - a[1]).map(([code, n]) => {
+        const flag = FLAGS[code] ? `<img src="/static/flags/${FLAGS[code]}.svg" alt="" width="18" height="12" />`
+          : code ? "" : '<i class="fa-regular fa-circle-question" aria-hidden="true"></i>';
+        const name = code ? NAMES[code] || code : t("sound.unsure", "not certain");
+        return `<span class="imp-chip${code ? "" : " is-unsure"}">${flag}${esc(name)}${total > 1 ? ` <b>${n}</b>` : ""}</span>`;
+      }).join("");
+    }
+
+    function picker(row) {
+      if (!row.choice) return "";
+      const now = chosen.get(row.key) || "";
+      const first = known(row) ? t("sound.as_found", "As recognised") : t("sound.choose", "Choose a language");
+      const options = [["", first], ...Object.entries(NAMES)].map(([code, name]) =>
+        `<option value="${code}" ${code === now ? "selected" : ""}>${esc(name)}</option>`).join("");
+      return `<select class="imp-select" data-lang="${esc(row.key)}" data-key="s${esc(row.key)}" ${data.running ? "disabled" : ""}
+        aria-label="${esc(t("sound.lang_of", "Language of {title}", { title: row.title }))}">${options}</select>`;
+    }
+
+    function openRow(row) {
+      const errors = Object.entries(row.errors).map(([text, n]) => `${files(n)}: ${ERRORS[text] || text}`).join(" · ");
+      const usable = ready(row) && !data.running;
+      return `<div class="imp-row imp-sound" role="listitem">
+        <label class="imp-check"><input type="checkbox" data-pick="${esc(row.key)}" data-key="p${esc(row.key)}" ${picked.has(row.key) ? "checked" : ""} ${usable ? "" : "disabled"}
+          aria-label="${esc(t("improve.select_one", "Select {title}", { title: row.title }))}" /></label>
+        ${poster(row.poster, row.title)}
+        <div class="imp-main"><span class="imp-name">${esc(row.title)}</span>
+          <span class="imp-chips"><span class="imp-meta">${esc(files(row.files))}</span>${chips(row)}</span>
+          ${row.by_name ? `<span class="imp-meta">${esc(t("sound.by_name", "{files} only by the file name", { files: files(row.by_name) }))}</span>` : ""}
+          ${errors ? `<span class="imp-meta imp-warn">${esc(errors)}</span>` : ""}</div>
+        <div class="imp-actions">${picker(row)}<button type="button" class="btn btn-secondary imp-btn" data-save="${esc(row.key)}" data-key="b${esc(row.key)}" ${usable ? "" : "disabled"}
+          aria-label="${esc(t("sound.save_title", "Save the language of {title}", { title: row.title }))}">${esc(t("sound.save", "Save"))}</button></div>
+      </div>`;
+    }
+
+    function writtenRow(row) {
+      return `<div class="imp-row" role="listitem">${poster(row.poster, row.title)}
+        <div class="imp-main"><span class="imp-name">${esc(row.title)}</span>
+          <span class="imp-chips"><span class="imp-meta">${esc(files(row.files))} · ${esc(when(row.at, true))}</span>${chips(row)}</span></div>
+        <div class="imp-actions"><button type="button" class="btn btn-ghost imp-btn" data-undo="${esc(row.key)}" data-key="u${esc(row.key)}" ${data.running ? "disabled" : ""}
+          aria-label="${esc(t("sound.undo_title", "Take back the language of {title}", { title: row.title }))}">${esc(t("sound.undo", "Undo"))}</button></div></div>`;
+    }
+
+    function emptyBox() {
+      if (!data.checked) return empty("fa-headphones", t("sound.not_checked", "The audio tracks were not checked yet. Start with \"Check now\"."));
+      return `<div class="empty-state imp-empty"><img class="imp-art" src="/static/art/sound-ok.webp" alt="" width="200" height="200" />
+        <p>${esc(t("sound.empty", "Every audio track says which language it is in."))}</p></div>`;
+    }
+
+    function status() {
+      const n = { done: data.done, total: data.total };
+      if (data.running) {
+        return { read: t("sound.p_read", "Reading files {done}/{total}", n), listen: t("sound.p_listen", "Listening for the language {done}/{total}", n),
+          write: t("sound.p_write", "Saving {done}/{total}", n), undo: t("sound.p_undo", "Taking back {done}/{total}", n) }[data.phase] || t("common.loading", "Loading...");
+      }
+      const parts = [data.last_run ? t("watchlist.last_run", "Last check {when}", { when: when(data.last_run, true) }) : ""];
+      if (data.note === "speech") parts.push(t("sound.no_model", "the speech model could not be loaded"));
+      else if (data.note) parts.push(t("watchlist.s_error", "Check failed"));
+      else if (!data.speech) parts.push(t("sound.no_speech", "speech recognition is not installed"));
+      return parts.filter(Boolean).join(" · ");
+    }
+
+    function renderPick() {
+      const free = data.titles.filter(ready);
+      const rows = free.filter((row) => picked.has(row.key));
+      const n = rows.reduce((sum, row) => sum + (chosen.get(row.key) ? row.files : row.files - (row.languages[""] || 0)), 0);
+      byId("sndAllWrap").hidden = free.length < 2;
+      all.disabled = Boolean(data.running);
+      all.checked = free.length > 0 && rows.length === free.length;
+      all.indeterminate = rows.length > 0 && rows.length < free.length;
+      byId("sndPick").hidden = Boolean(data.running) || !rows.length;
+      byId("sndPickText").textContent = rows.length === 1
+        ? `${t("sound.title_one", "1 title")} · ${files(n)}` : `${t("sound.title_n", "{n} titles", { n: rows.length })} · ${files(n)}`;
+    }
+
+    function render() {
+      const rows = data.titles.sort((a, b) => b.files - a.files || byTitle(a, b));
+      const keys = new Set(rows.filter(ready).map((row) => row.key));
+      picked.forEach((key) => { if (!keys.has(key)) picked.delete(key); });
+      setCount("sound", data.checked ? rows.length : null);
+      byId("sndLast").textContent = status();
+      track.hidden = !data.running;
+      track.firstElementChild.style.width = `${data.total ? Math.round((data.done / data.total) * 100) : 0}%`;
+      const icon = data.running ? "fa-stop" : "fa-arrows-rotate";
+      paint(checkBtn, `<i class="fa-solid ${icon}" aria-hidden="true"></i> <span>${esc(data.running ? t("sound.stop", "Stop") : t("improve.check", "Check now"))}</span>`);
+      const written = data.written.sort((a, b) => String(b.at).localeCompare(String(a.at)) || byTitle(a, b));
+      paint(box, (rows.length ? `<div class="imp-list" role="list">${rows.map(openRow).join("")}</div>` : emptyBox()) +
+        (written.length ? `<details class="imp-fold" data-group="written"><summary>${esc(t("sound.written", "Saved ({n})", { n: written.length }))}</summary>
+          <div class="imp-list" role="list">${written.map(writtenRow).join("")}</div></details>` : ""));
+      renderPick();
+    }
+
+    async function load() {
+      clearTimeout(timer);
+      try {
+        data = await apiFetch("/api/audio-tags");
+      } catch (error) {
+        if (!data.titles.length) paint(box, `<div class="empty-state">${esc(error.message)}</div>`);
+        timer = setTimeout(load, 10000);
+        return;
+      }
+      render();
+      clearTimeout(timer);
+      if (data.running) timer = setTimeout(load, 3000);
+    }
+
+    async function send(what, body) {
+      try {
+        const answer = await apiSend(`/api/audio-tags/${what}`, "POST", body || {});
+        if (answer.started === false) showToast(t("watchlist.check_running", "A check is already running"));
+      } catch (error) {
+        showToast(error.message);
+      }
+      setTimeout(load, 400);
+    }
+
+    const save = (keys) => send("apply", { titles: Object.fromEntries(keys.map((key) => [key, chosen.get(key) || null])) });
+
+    box.addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-save], [data-undo]");
+      if (!btn) return;
+      if (btn.dataset.save) save([btn.dataset.save]);
+      else send("undo", { titles: [btn.dataset.undo] });
+    });
+    box.addEventListener("change", (event) => {
+      const { pick, lang } = event.target.dataset;
+      if (lang) {
+        if (event.target.value) chosen.set(lang, event.target.value);
+        else chosen.delete(lang);
+        render();
+      } else if (pick) {
+        if (event.target.checked) picked.add(pick);
+        else picked.delete(pick);
+        renderPick();
+      }
+    });
+    all.addEventListener("change", () => {
+      picked.clear();
+      if (all.checked) data.titles.filter(ready).forEach((row) => picked.add(row.key));
+      box._html = null;
+      render();
+    });
+    saveBtn.addEventListener("click", () => save([...picked]));
+    checkBtn.addEventListener("click", () => send(data.running ? "stop" : "check"));
+
+    load();
+  }
 
   /* ===== Watch list: series waiting for the German dub ===== */
   (function watchTab() {
