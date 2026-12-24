@@ -884,19 +884,27 @@ _ORDER = {"broken": 0, "cam": 1, "sound": 2, "low": 3}
 
 def run(limit=PER_RUN):
     """Scan, then search for the films whose turn it is. Returns the hits."""
-    from . import upgrades
+    from . import new_uploads, upgrades
 
     if not enabled():
         return []
     scan()
     now = time.time()
-    due = [
-        e
-        for e in upgrades.entries()
-        if e["kind"] == KIND_LIBRARY and _due(e, now) and detail_of(e)
+    films_here = [
+        e for e in upgrades.entries() if e["kind"] == KIND_LIBRARY and detail_of(e)
     ]
+    # Films a site has just uploaded do not wait for their turn
+    uploaded, lists = new_uploads.fresh(
+        {
+            e["id"]: detail_of(e)
+            for e in films_here
+            if e["status"] in ("watching", "failed")
+        }
+    )
+    due = [e for e in films_here if e["id"] in uploaded or _due(e, now)]
     due.sort(
         key=lambda e: (
+            e["id"] not in uploaded,
             e["checked_at"] or "",
             _ORDER.get(detail_of(e).get("reason"), 9),
             e["title"],
@@ -910,6 +918,7 @@ def run(limit=PER_RUN):
         return bool(now_there) and now_there["status"] == entry["status"]
 
     for entry in due[:limit]:
+        uploaded.pop(entry["id"], None)
         if not untouched(entry):
             continue
         detail = detail_of(entry)
@@ -937,6 +946,7 @@ def run(limit=PER_RUN):
         upgrades._update(
             entry["id"], detail=json.dumps(detail, ensure_ascii=False), **values
         )
+    new_uploads.remember(lists, uploaded.values())
     return hits
 
 

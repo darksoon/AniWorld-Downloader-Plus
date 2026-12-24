@@ -58,6 +58,8 @@ Options:
 
 The result is cached (`ANIWORLD_COMPLETENESS_CACHE_TTL`), so the next check only asks the site for what changed. **Settings → Library → Clear completeness cache** forces a full re-scan.
 
+After the first check by hand it runs on its own once a week, at night when possible. `ANIWORLD_COMPLETENESS_DAYS` changes the number of days, `0` switches it off.
+
 ## Broken and duplicate files
 
 With `ANIWORLD_CHECK_FILE_HEALTH=1` (default) the check also probes every video file once (cached) and reports:

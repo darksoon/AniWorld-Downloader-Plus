@@ -205,7 +205,7 @@ def library_check():
 
     completeness.mark_started()
     threading.Thread(
-        target=_run_check_quietly,
+        target=completeness.run_started,
         args=(refresh, path_ids),
         name="aniworld-completeness",
         daemon=True,
@@ -252,15 +252,6 @@ def library_bulk_toggle():
         rows = [r for r in rows if (r.get("where") or "") == where]
     count = completeness.set_many(rows, kind, enabled)
     return jsonify({"ok": True, "changed": count})
-
-
-def _run_check_quietly(refresh=False, path_ids=None):
-    try:
-        completeness.run_check(refresh=refresh, path_ids=path_ids)
-    except RuntimeError as exc:
-        logger.info("Completeness check skipped: %s", exc)
-    except Exception:
-        logger.exception("Completeness check failed")
 
 
 def library_check_status():

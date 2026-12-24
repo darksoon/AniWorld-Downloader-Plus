@@ -110,6 +110,7 @@ def no_background_threads(monkeypatch):
         completeness,
         diskwatch,
         history,
+        new_uploads,
         release_calendar,
         worker,
     )
@@ -117,6 +118,9 @@ def no_background_threads(monkeypatch):
     monkeypatch.setattr(worker, "ensure_started", lambda: None)
     monkeypatch.setattr(autosync, "ensure_started", lambda: None)
     monkeypatch.setattr(release_calendar, "ensure_started", lambda: None)
+    monkeypatch.setattr(completeness, "ensure_started", lambda: None)
+    # no lists of latest uploads unless a test brings its own
+    monkeypatch.setattr(new_uploads, "FEEDS", {})
     monkeypatch.setattr(completeness, "_search_failures", {})
     monkeypatch.setattr(completeness, "_last_search", {})
     # an empty calendar unless a test brings its own

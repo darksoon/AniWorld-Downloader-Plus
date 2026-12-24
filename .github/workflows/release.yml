@@ -1,7 +1,8 @@
 name: Release
 
 # Push a tag like v5.9.0: the tests run, then the wheel and source archive are
-# built and attached to a GitHub release with generated notes.
+# built and attached to a GitHub release. Its text is the section of the version
+# in CHANGELOG.md, followed by the link to all changes.
 on:
   push:
     tags: ["v*"]
@@ -39,7 +40,15 @@ jobs:
           python -m build
       - name: Checksums
         run: cd dist && sha256sum * > SHA256SUMS
+      - name: Release notes
+        run: |
+          awk -v version="${GITHUB_REF_NAME#v}" '
+            /^## / { found = ($2 == version); next }
+            found
+          ' CHANGELOG.md > RELEASE_NOTES.md
+          test -s RELEASE_NOTES.md
       - uses: softprops/action-gh-release@v3
         with:
+          body_path: RELEASE_NOTES.md
           files: dist/*
           generate_release_notes: true

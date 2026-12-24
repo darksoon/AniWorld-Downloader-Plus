@@ -36,6 +36,7 @@ Toggles: `1` = on, `0` = off. Secrets (tokens, passwords, API keys) are left emp
 | `ANIWORLD_UI_LANGUAGE` | `en` | Interface language: en or de. |
 | `ANIWORLD_ENABLE_LIBRARY` | `1` | Show the Library tab for browsing and deleting downloads. |
 | `ANIWORLD_COMPLETENESS_CACHE_TTL` | `86400` | Library completeness check: how long (seconds) a series' online episode list is reused before it is fetched again. 0 disables the time limit; the folder->series match is always cached. Default 86400 (24h). |
+| `ANIWORLD_COMPLETENESS_DAYS` | `7` | Days between two automatic checks of the whole library, at night when possible. Starts only after a first check by hand. 0 = only by hand. |
 | `ANIWORLD_SHOW_ALL_LANGUAGES` | `0` | Offer all language presets in the download dialog regardless of the first episode. |
 
 ## Web UI sites

@@ -94,6 +94,11 @@ _state_lock = threading.Lock()
 _state = {"running": False, "report": None, "progress": None}
 # Stop a running check, what was checked so far is kept
 _cancel = threading.Event()
+# How long a started run waits for the check of a single title to finish
+_START_WAIT = 120
+_LOOP_START = 15 * 60
+_LOOP_PAUSE = 30 * 60
+_loop_started = False
 # A folder no search found is searched again after this long, not on every run
 _MISS_TTL = 24 * 60 * 60
 # The last report survives a restart of the web UI
@@ -984,7 +989,83 @@ def _previous_rows():
     return list((previous or {}).get("results") or [])
 
 
-def run_check(limit=None, refresh=False, path_ids=None):
+def run_started(refresh=False, path_ids=None):
+    """run_check() for a run announced with mark_started(); never raises.
+
+    A single title being checked right now is waited for. When the run cannot
+    begin, the announcement is taken back, or the page would wait forever.
+    """
+    try:
+        run_check(refresh=refresh, path_ids=path_ids, wait=_START_WAIT)
+    except RuntimeError as exc:
+        logger.info("Completeness check skipped: %s", exc)
+        with _state_lock:
+            _state["running"] = False
+    except Exception:
+        logger.exception("Completeness check failed")
+
+
+def check_days():
+    """Days between two automatic checks of the whole library, 0 = never."""
+    try:
+        return max(0.0, float(os.getenv("ANIWORLD_COMPLETENESS_DAYS", "7") or 7))
+    except ValueError:
+        return 7.0
+
+
+def _hours_since(stamp, now):
+    try:
+        return (now - datetime.fromisoformat(stamp)).total_seconds() / 3600
+    except (TypeError, ValueError):
+        return None
+
+
+def check_due(now=None):
+    """Whether the whole library should be checked again on its own.
+
+    Only after somebody ran a first check by hand. It waits for the night, but
+    no longer than a day: not every machine is on then. A check of any kind
+    within the last day, also a cancelled one, puts it off.
+    """
+    days = check_days()
+    if not days or is_running():
+        return False
+    with _state_lock:
+        report = _state.get("report")
+    report = report or _load_report() or {}
+    now = now or datetime.now().astimezone()
+    last = _hours_since(report.get("finished_at"), now)
+    if last is None or last < min(24, days * 24):
+        return False
+    full = _hours_since(report.get("full_at") or report["finished_at"], now)
+    if full is None or full < days * 24:
+        return False
+    return 1 <= now.hour < 6 or full >= days * 24 + 24
+
+
+def _loop():
+    time.sleep(_LOOP_START)  # let the app and the worker settle first
+    while True:
+        try:
+            if check_due():
+                logger.info("Completeness check: the regular run starts")
+                mark_started()
+                run_started()
+        except Exception:
+            logger.exception("completeness: regular check failed")
+        time.sleep(_LOOP_PAUSE)
+
+
+def ensure_started():
+    global _loop_started
+    with _state_lock:
+        if _loop_started:
+            return
+        _loop_started = True
+    threading.Thread(target=_loop, name="aniworld-check", daemon=True).start()
+
+
+def run_check(limit=None, refresh=False, path_ids=None, wait=0):
     """Walk the library once and return a report dict. Read-only, no queueing.
 
     Uses the cached matches and coverage unless ``refresh`` is set, which forces
@@ -994,7 +1075,7 @@ def run_check(limit=None, refresh=False, path_ids=None):
     stops early. In both cases the rows of every title that was not checked
     this time are carried over from the last report, so nothing is lost.
     """
-    if not _run_lock.acquire(blocking=False):
+    if not _run_lock.acquire(timeout=wait):
         raise RuntimeError("A completeness check is already running")
 
     try:
@@ -1069,6 +1150,15 @@ def run_check(limit=None, refresh=False, path_ids=None):
             ),
             "results": rows,
         }
+        if partial or limit:  # when everything was checked last
+            with _state_lock:
+                before = _state.get("report")
+            before = before or _load_report() or {}
+            full_at = before.get("full_at") or before.get("finished_at")
+        else:
+            full_at = report["finished_at"]
+        if full_at:
+            report["full_at"] = full_at
         if cancelled:
             report["cancelled"] = True
         if path_ids:

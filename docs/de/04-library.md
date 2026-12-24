@@ -58,6 +58,8 @@ Optionen:
 
 Das Ergebnis wird zwischengespeichert (`ANIWORLD_COMPLETENESS_CACHE_TTL`), die nächste Prüfung fragt also nur ab, was sich geändert hat. **Einstellungen → Bibliothek → Vollständigkeits-Cache leeren** erzwingt einen kompletten Neuscan.
 
+Nach der ersten Prüfung von Hand läuft sie einmal pro Woche von selbst, möglichst nachts. `ANIWORLD_COMPLETENESS_DAYS` ändert den Abstand in Tagen, `0` schaltet das ab.
+
 ## Kaputte und doppelte Dateien
 
 Mit `ANIWORLD_CHECK_FILE_HEALTH=1` (Standard) prüft die Vollständigkeitsprüfung jede Videodatei einmal (zwischengespeichert) und meldet:
