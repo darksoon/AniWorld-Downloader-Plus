@@ -753,10 +753,11 @@ def report():
     with _session() as conn:
         conn.execute(_SCHEMA)
         rows = conn.execute(
-            "SELECT path, title, tracks, guesses, written, written_at, error"
+            "SELECT path, title, tracks, guesses, heard, written, written_at, error"
             " FROM homelab_audio_tags ORDER BY path"
         ).fetchall()
     open_titles, done_titles = {}, {}
+    can_hear = speech_available()
     for row in rows:
         tracks = json.loads(row["tracks"])
         written = json.loads(row["written"])
@@ -771,6 +772,7 @@ def report():
             entry["files"] += 1
             for code in found:
                 entry["languages"][code] = entry["languages"].get(code, 0) + 1
+            entry["pending"] += "" in found and can_hear and not row["heard"]
             entry["choice"] |= len(tracks) == 1
             entry["by_name"] += any(how == "name" for _code, how in guesses.values())
             if row["error"]:
@@ -786,7 +788,7 @@ def report():
         "written": list(done_titles.values()),
         "checked": bool(rows),
         "running": is_running(),
-        "speech": speech_available(),
+        "speech": can_hear,
         **_state,
     }
 
@@ -799,6 +801,7 @@ def _entry(row):
         "path": row["path"],
         "files": 0,
         "languages": {},  # "" counts files whose language is not certain
+        "pending": 0,  # how many of those have not been listened to yet
         "choice": False,  # whether choosing a language by hand does anything
         "by_name": 0,  # files whose language only the file name tells
         "errors": {},

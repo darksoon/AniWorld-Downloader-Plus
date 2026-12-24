@@ -637,12 +637,18 @@
     const ready = (row) => Boolean(chosen.get(row.key)) || known(row);
 
     function chips(row) {
-      const total = Object.keys(row.languages).length;
-      return Object.entries(row.languages).sort((a, b) => b[1] - a[1]).map(([code, n]) => {
+      const { "": unknown = 0, ...found } = row.languages;
+      const list = Object.entries(found);
+      if (unknown > row.pending) list.push(["", unknown - row.pending]);
+      if (row.pending) list.push(["?", row.pending]);
+      return list.sort((a, b) => b[1] - a[1]).map(([code, n]) => {
+        if (code === "?") {
+          return `<span class="imp-chip"><i class="fa-regular fa-clock" aria-hidden="true"></i>${esc(t("sound.pending", "not checked yet"))}${list.length > 1 ? ` <b>${n}</b>` : ""}</span>`;
+        }
         const flag = FLAGS[code] ? `<img src="/static/flags/${FLAGS[code]}.svg" alt="" width="18" height="12" />`
           : code ? "" : '<i class="fa-regular fa-circle-question" aria-hidden="true"></i>';
         const name = code ? NAMES[code] || code : t("sound.unsure", "not certain");
-        return `<span class="imp-chip${code ? "" : " is-unsure"}">${flag}${esc(name)}${total > 1 ? ` <b>${n}</b>` : ""}</span>`;
+        return `<span class="imp-chip${code ? "" : " is-unsure"}">${flag}${esc(name)}${list.length > 1 ? ` <b>${n}</b>` : ""}</span>`;
       }).join("");
     }
 

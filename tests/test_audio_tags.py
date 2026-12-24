@@ -385,6 +385,18 @@ def test_a_reading_error_is_heard_again(library, fake):
     assert _state_of(path)["heard"] == 1
 
 
+def test_files_not_listened_to_yet_are_not_called_uncertain(library, fake, monkeypatch):
+    path = put(library, "a.mkv")
+    fake["a.mkv"] = [""]
+    tags._check()
+    assert only(tags.report()["titles"])["pending"] == 0  # nothing here could listen
+    monkeypatch.setattr(tags, "speech_available", lambda: True)
+    assert only(tags.report()["titles"])["pending"] == 1
+    tags._store_heard(str(path), {"0": None})
+    entry = only(tags.report()["titles"])
+    assert entry["pending"] == 0 and entry["languages"] == {"": 1}
+
+
 def test_a_multilingual_mark_counts_as_a_language(library, fake):
     put(library, "a.mkv")
     fake["a.mkv"] = ["mul"]

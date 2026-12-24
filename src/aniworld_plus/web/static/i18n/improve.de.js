@@ -50,6 +50,7 @@ window.addTranslations("de", {
   "sound.kor": "Koreanisch",
   "sound.zho": "Chinesisch",
   "sound.unsure": "unsicher",
+  "sound.pending": "noch nicht geprüft",
   "sound.as_found": "Wie erkannt",
   "sound.choose": "Sprache wählen",
   "sound.lang_of": "Sprache von {title}",
