@@ -47,6 +47,22 @@ def ensure_started():
         _started = True
 
 
+def _free_stuck():
+    """Take back an item that still counts as running between two items.
+
+    Only the worker runs items, so the end of that one could not be written
+    down (disk full, database locked). Nothing else would ever start again.
+    """
+    stuck = db.get_running()
+    if not stuck:
+        return
+    logger.warning("Queue item %s was left running", stuck["id"])
+    if stuck.get("cancel_requested"):
+        db.set_queue_status(stuck["id"], "cancelled")
+    else:
+        db.reset_stale_running()  # what is on disk already is skipped
+
+
 def _claim_next():
     """Take the next queued item and mark it running, or None if busy/empty."""
     if db.get_running():
@@ -89,6 +105,7 @@ def _run():
         item = None
         status = None
         try:
+            _free_stuck()
             # Paused by hand, by the time window or after throttling
             item = None if queue_pause.blocked() else _claim_next()
             if not item:

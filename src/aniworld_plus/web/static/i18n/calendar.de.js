@@ -27,5 +27,20 @@ window.addTranslations("de", {
   "calendar.watched": "Auf deiner Merkliste",
   "calendar.failed": "{sites} hat nicht geantwortet. Die Liste kann alt oder unvollständig sein.",
   "calendar.none_mine": "Ab diesem Tag steht nichts für deine Serien an. Unter „Alle“ siehst du den ganzen Kalender.",
-  "calendar.none": "Ab diesem Tag ist nichts eingetragen."
+  "calendar.none": "Ab diesem Tag ist nichts eingetragen.",
+  "calendar.feed": "In meinen Kalender",
+  "calendar.feed_title": "Deine Serien im Kalender auf dem Handy",
+  "calendar.feed_text": "Abonniere diese Adresse in deiner Kalender-App. Sie zeigt deine eigenen Serien in der oben gewählten Sprache und aktualisiert sich selbst. Das Gerät muss diesen Server erreichen, unterwegs also über dein VPN.",
+  "calendar.feed_address": "Kalender-Adresse",
+  "calendar.feed_create": "Adresse anlegen",
+  "calendar.feed_copy": "Adresse kopieren",
+  "calendar.feed_open": "In Kalender-App öffnen",
+  "calendar.feed_new": "Neue Adresse",
+  "calendar.feed_off": "Abschalten",
+  "calendar.feed_hint": "Wer die Adresse kennt, sieht diese Termine ohne Anmeldung. Mit einer neuen Adresse gilt die alte nicht mehr.",
+  "calendar.feed_copied": "Adresse kopiert",
+  "calendar.feed_new_ask": "Neue Adresse anlegen? Kalender mit der alten Adresse werden dann nicht mehr aktualisiert.",
+  "calendar.feed_new_done": "Neue Adresse angelegt",
+  "calendar.feed_off_ask": "Adresse abschalten? Kalender mit dieser Adresse werden dann nicht mehr aktualisiert.",
+  "calendar.feed_off_done": "Adresse abgeschaltet"
 });

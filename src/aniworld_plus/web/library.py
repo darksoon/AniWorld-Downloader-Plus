@@ -431,7 +431,11 @@ def _episode_file(target, season, episode, file_path):
     if file_path is None:
         # Older clients without a file path: only an unambiguous match is
         # deleted, never every file that carries the same marker.
-        candidates = [f for f in target.rglob("*") if f.is_file() and _matches(f)]
+        candidates = [
+            f
+            for f in target.rglob("*")
+            if f.is_file() and _matches(f) and not _set_aside(f)
+        ]
         videos = [f for f in candidates if f.suffix.lower() in VIDEO_EXTENSIONS]
         if len(videos) == 1:
             return videos[0]
@@ -460,6 +464,8 @@ def _episode_file(target, season, episode, file_path):
         raise LibraryError("Invalid file path") from exc
     if file.is_symlink() or not file.is_file():
         raise LibraryError("Nothing found to delete. Reload the library.")
+    if _set_aside(file):
+        raise LibraryError("This file is being repaired or replaced; try again later")
     if not _matches(file):
         raise LibraryError("The file does not belong to this episode.")
     return file

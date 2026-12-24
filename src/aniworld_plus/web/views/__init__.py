@@ -19,6 +19,7 @@ from . import (
     api_queue,
     api_requests,
     api_settings,
+    api_sound_sync,
     api_upgrades,
     api_watchlist,
     pages,
@@ -106,6 +107,14 @@ ADMIN_ENDPOINTS = {
     "api.audio_tags_stop",
     "api.audio_tags_apply",
     "api.audio_tags_undo",
+    "api.sound_sync_list",
+    "api.sound_sync_check",
+    "api.sound_sync_stop",
+    "api.sound_sync_apply",
+    "api.sound_sync_undo",
+    "api.calendar_feed_state",
+    "api.calendar_feed_renew",
+    "api.calendar_feed_off",
 }
 
 
@@ -126,6 +135,7 @@ def register_blueprints(app):
         api_watchlist,
         api_upgrades,
         api_audio_tags,
+        api_sound_sync,
         api_requests,
         api_film_series,
     ):

@@ -19,7 +19,7 @@ def _setup(monkeypatch, tmp_path, names_by_path):
             folders.append((folder, f"Lib{path_id}", path_id))
     monkeypatch.setattr(completeness, "_title_folders", lambda: list(folders))
     monkeypatch.setattr(
-        completeness, "episode_files_in_folder", lambda folder: {(1, 1)}
+        completeness, "episode_files_in_folder", lambda folder, strict=False: {(1, 1)}
     )
     monkeypatch.setattr(
         completeness,

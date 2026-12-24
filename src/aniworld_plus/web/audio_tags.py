@@ -564,6 +564,8 @@ def _contents(path):
     streams = []
     for stream in data.get("streams") or []:
         kept = {k: v for k, v in stream.items() if not _VOLATILE.match(k)}
+        if kept.get("field_order") in ("progressive", "unknown"):
+            del kept["field_order"]  # the usual case, not every muxer notes it
         kept["title"] = (stream.get("tags") or {}).get("title")
         kept["flags"] = sorted(k for k, v in stream["disposition"].items() if v)
         if stream.get("codec_type") != "audio":
@@ -574,19 +576,28 @@ def _contents(path):
 
 def _rewrite(path, codes, info):
     """Copy all streams into a new file with the tags, then take its place."""
-    if shutil.disk_usage(path.parent).free < info.st_size * 1.1:
-        logger.warning("audio tags: no room to rewrite %s", path)
-        raise TagError(ERRORS[4])
-    fresh = path.with_name(f"{_LEFTOVER}-{uuid.uuid4().hex[:12]}{path.suffix}")
     command = ["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(path)]
     # Without "unofficial" the Dolby Vision settings are dropped silently
     command += ["-map", "0", "-c", "copy", "-strict", "unofficial"]
     for track, code in codes.items():
         command += [f"-metadata:s:a:{track}", f"language={code}"]
+    replace_by_copy(path, info, lambda fresh: [*command, str(fresh)])
+
+
+def replace_by_copy(path, info, command, good=(0,), proof=None):
+    """Let ``command(new file)`` copy the file and put the copy in its place.
+
+    Only when every stream arrived and ``proof(new file)``, if given, agrees.
+    """
+    if shutil.disk_usage(path.parent).free < info.st_size * 1.1:
+        logger.warning("audio tags: no room to rewrite %s", path)
+        raise TagError(ERRORS[4])
+    fresh = path.with_name(f"{_LEFTOVER}-{uuid.uuid4().hex[:12]}{path.suffix}")
     try:
-        done = _run([*command, str(fresh)])
-        if done.returncode != 0:
-            logger.warning("audio tags: %s: %s", path, done.stderr[-300:])
+        done = _run(command(fresh))
+        if done.returncode not in good:
+            text = done.stderr or done.stdout
+            logger.warning("audio tags: %s: %s", path, text[-300:])
             raise TagError(ERRORS[4])
         old, new = _contents(path), _contents(fresh)
         if (
@@ -595,6 +606,7 @@ def _rewrite(path, codes, info):
             or old[:2] != new[:2]
             or abs(old[2] - new[2]) > 2
             or fresh.stat().st_size < info.st_size * 0.9
+            or (proof is not None and not proof(fresh))
         ):
             logger.warning("audio tags: the copy of %s differs", path)
             raise TagError(ERRORS[5])

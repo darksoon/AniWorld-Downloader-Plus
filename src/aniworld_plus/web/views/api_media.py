@@ -2,11 +2,9 @@
 
 import contextlib
 import hashlib
-import ipaddress
 import json
 import os
 import re
-import socket
 import tempfile
 import threading
 import time
@@ -25,11 +23,11 @@ from ...config import (
     ANIWORLD_CONFIG_DIR,
     CA_CERT_BUNDLE,
     DEFAULT_USER_AGENT,
-    GLOBAL_SESSION,
 )
 from ...extractors.provider.hanime_tv import fetch_hanime_trending
 from ...logger import get_logger
 from ...models.common import clean_title
+from ...models.common.http import public_addresses
 from ...models.filmpalast_to.episode import (
     EPISODE_SLUG_SUFFIX,
     EPISODE_TITLE_SUFFIX,
@@ -53,8 +51,9 @@ from ...search import (
     fetch_popular_series,
     random_anime,
 )
-from .. import media, sitesearch
+from .. import media, settings_store, sitesearch
 from ..settings_store import english_sub_disabled
+from .api_notifications import _is_admin
 
 logger = get_logger(__name__)
 
@@ -121,6 +120,8 @@ def search():
     site = (data.get("site") or "aniworld").strip()
     if not keyword:
         return jsonify({"error": "keyword is required"}), 400
+    if not _is_admin() and not settings_store.site_enabled(site):
+        return jsonify({"error": "This site is switched off"}), 403
 
     try:
         if site == "htv":
@@ -671,26 +672,6 @@ def random_title():
     return jsonify({"error": "Failed to fetch random anime"}), 500
 
 
-def _public_image_addresses(host):
-    """Resolve once via DoH and reject any non-public address in the answer."""
-    infos = GLOBAL_SESSION.resolver.getaddrinfo(
-        host, None, socket.AF_UNSPEC, socket.SOCK_STREAM
-    )
-    addresses = []
-    for info in infos:
-        address = ipaddress.ip_address(info[4][0])
-        ip = getattr(address, "ipv4_mapped", None) or address
-        if (
-            not ip.is_global
-            or ip.is_multicast
-            or ip.is_reserved
-            or getattr(ip, "is_site_local", False)
-        ):
-            return []
-        addresses.append(str(address))
-    return addresses
-
-
 # Posters are fetched once and kept on disk: without this every page view pulled every
 # poster from the remote site again (40 posters on the home page took ~14 s).
 _IMAGE_CACHE_DIR = ANIWORLD_CONFIG_DIR / "cache" / "images"
@@ -808,7 +789,7 @@ def proxy_image():
         if parsed.scheme not in ("http", "https") or not parsed.host or parsed.auth:
             return "", 400
         host = parsed.host.strip("[]")
-        addresses = _public_image_addresses(host)
+        addresses = public_addresses(host)
     except Exception:
         return "", 400
     if not addresses:

@@ -9,6 +9,7 @@ Needs numpy, which is optional: without it ``measure`` just answers "unknown".
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from typing import NamedTuple
@@ -21,6 +22,7 @@ RATE = 8000
 PIECE = 40  # seconds compared at each spot
 REACH = 20  # the largest shift that is found, in seconds
 SPOTS = (0.06, 0.18, 0.3, 0.42, 0.54, 0.66, 0.78, 0.9)
+FIRST_LOOK = (0.06, 0.3, 0.66, 0.9)  # enough when all of them are clear
 READ_TIMEOUT = 120
 
 # How much the best match stands out from the second best. Unrelated sound
@@ -80,10 +82,37 @@ def judge(shifts):
     return Fit(True, round(middle, 3))
 
 
-def _shift_at(picture, sound, second):
+def measure_tracks(path, track, length):
+    """How late audio ``track`` of one file is compared to its first one.
+
+    For checking many files: it runs with low priority and stops after four
+    spots when those already agree.
+    """
+    if not available() or not length or length < 4 * PIECE:
+        return UNKNOWN
+
+    def look(spots):
+        for spot in spots:
+            shift = _shift_at(path, path, length * spot, track, gentle=True)
+            if shift is not None:
+                yield shift
+
+    try:
+        found = list(look(FIRST_LOOK))
+        fit = judge(found)
+        if not fit.same_cut:
+            found += look(spot for spot in SPOTS if spot not in FIRST_LOOK)
+            fit = judge(found)
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        logger.info("align: %s could not be compared: %s", path, exc)
+        return UNKNOWN
+    return fit
+
+
+def _shift_at(picture, sound, second, track=0, gentle=False):
     second = max(REACH, second)
-    here = _samples(picture, second, PIECE)
-    there = _samples(sound, second - REACH, PIECE + 2 * REACH)
+    here = _samples(picture, second, PIECE, gentle=gentle)
+    there = _samples(sound, second - REACH, PIECE + 2 * REACH, track, gentle)
     if len(here) < PIECE * RATE // 2 or len(there) < len(here) + REACH * RATE:
         return None
     return compare(here, there)
@@ -106,13 +135,14 @@ def compare(here, there):
     return best / RATE - REACH, float(match[best] / max(match[others].max(), 1e-12))
 
 
-def _samples(path, start, seconds):
+def _samples(path, start, seconds, track=0, gentle=False):
     import numpy
 
     done = subprocess.run(
         [
+            *(("nice", "-n", "15") if gentle and shutil.which("nice") else ()),
             *("ffmpeg", "-v", "error", "-nostdin", "-ss", f"{start:.3f}"),
-            *("-i", str(path), "-t", str(seconds), "-map", "0:a:0"),
+            *("-i", str(path), "-t", str(seconds), "-map", f"0:a:{track}"),
             # A track that starts late or has holes must keep its place in time
             *("-af", "aresample=async=1:first_pts=0"),
             *("-ac", "1", "-ar", str(RATE), "-f", "s16le", "-"),

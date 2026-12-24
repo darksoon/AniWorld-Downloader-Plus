@@ -365,12 +365,17 @@ def verify_user(username, password):
 
 
 def find_or_create_sso_user(
-    subject, issuer, username, admin_user=None, admin_subject=None
+    subject,
+    issuer,
+    username,
+    admin_user=None,
+    admin_subject=None,
+    provider_name=None,
 ):
     """Look up an SSO identity, creating the account on first login."""
     is_admin = bool(
         (admin_subject and admin_subject == subject)
-        or (admin_user and admin_user == username)
+        or (admin_user and admin_user == (provider_name or username))
     )
     with session() as conn:
         user = _row(

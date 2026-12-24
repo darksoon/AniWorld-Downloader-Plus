@@ -446,7 +446,9 @@ def german_folder(monkeypatch, downloads):
 
 def _on_disk(monkeypatch, *pairs):
     """What this one copy already holds. Scoped per folder, not per library."""
-    monkeypatch.setattr(autosync, "episode_files_in_folder", lambda folder: set(pairs))
+    monkeypatch.setattr(
+        autosync, "episode_files_in_folder", lambda folder, strict=False: set(pairs)
+    )
 
 
 def test_parsing_the_numbers_out_of_an_episode_url():

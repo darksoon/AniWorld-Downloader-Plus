@@ -27,6 +27,13 @@ There is one chat for the whole installation, messages use the language of the w
 
 A file with the lines `BOT_TOKEN=` and `CHAT_ID=` works as well, `ANIWORLD_TELEGRAM_ENV_FILE` points at it. Token and chat ID from the settings come first.
 
+## Calendar subscription
+
+On the **Calendar** page, **Add to my calendar** turns the dates of your own series into an address for your calendar app (Google Calendar needs one that can be reached from the internet). New dates appear by themselves.
+
+- The device has to reach the server, so use your VPN when you are away.
+- The address holds a secret key and works without signing in. **New address** makes the old one stop working, **Switch off** closes it.
+
 ## Webhook (Jellyfin, Plex, ntfy, Discord …)
 
 **Settings → Notifications → Webhook.** Plus sends one request when the queue runs dry and at least one download finished – ideal to start a library scan.

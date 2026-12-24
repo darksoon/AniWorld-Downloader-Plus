@@ -6,11 +6,15 @@ check that raises a readable error instead of silently parsing a challenge
 page.
 """
 
+import ipaddress
 import os
 import re
+import socket
 import threading
 import time
 from urllib.parse import urljoin, urlsplit
+
+import niquests
 
 try:
     from ...config import GLOBAL_SESSION, new_http_session
@@ -139,6 +143,48 @@ def get_saved_login_player(redirect_url, *, host, site_hosts, hoster_timeout=15)
         f"{host} did not return a hoster for the saved login. "
         f"Sign in again and update {setting}."
     )
+
+
+def public_addresses(host):
+    """The host's addresses (looked up once via DoH), none if one is internal."""
+    infos = GLOBAL_SESSION.resolver.getaddrinfo(
+        host, None, socket.AF_UNSPEC, socket.SOCK_STREAM
+    )
+    addresses = []
+    for info in infos:
+        address = ipaddress.ip_address(info[4][0])
+        ip = getattr(address, "ipv4_mapped", None) or address
+        if (
+            not ip.is_global
+            or ip.is_multicast
+            or ip.is_reserved
+            or getattr(ip, "is_site_local", False)
+        ):
+            return []
+        addresses.append(str(address))
+    return addresses
+
+
+def get_public(url, *, timeout=30, cookies=None, hops=5):
+    """GET a page of a site whose domain is not fixed.
+
+    Anybody can register a fitting name and point or redirect it to a service
+    in the own network, so every address on the way has to be a public one.
+    """
+    for _ in range(hops):
+        target = urlsplit(url)
+        if target.scheme not in {"http", "https"} or not target.hostname:
+            break
+        if not public_addresses(target.hostname):
+            break
+        response = niquests.get(
+            url, timeout=timeout, cookies=cookies, allow_redirects=False
+        )
+        location = response.headers.get("Location") if response.is_redirect else None
+        if not location:
+            return response
+        url = urljoin(url, location)
+    raise ValueError("The address does not lead to a public website")
 
 
 def get_session():

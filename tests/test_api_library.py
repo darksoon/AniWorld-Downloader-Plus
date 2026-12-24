@@ -10,6 +10,7 @@ import curl_cffi.requests
 import niquests
 import pytest
 
+from aniworld_plus.config import GLOBAL_SESSION
 from aniworld_plus.web import db
 from aniworld_plus.web.views import api_media
 
@@ -713,7 +714,7 @@ def _resolve_to(monkeypatch, *addresses):
         ]
     )
     monkeypatch.setattr(
-        api_media.GLOBAL_SESSION.resolver,
+        GLOBAL_SESSION.resolver,
         "getaddrinfo",
         resolve,
     )
@@ -747,7 +748,7 @@ def test_proxy_image_pins_the_doh_addresses(client, monkeypatch, image_fetch):
     def system_dns(*args, **kwargs):
         raise OSError("blocked by the ISP")
 
-    monkeypatch.setattr(api_media.socket, "getaddrinfo", system_dns)
+    monkeypatch.setattr(socket, "getaddrinfo", system_dns)
     response = client.get("/api/proxy-image?url=https://cdn.example/p.png")
 
     assert response.status_code == 200
@@ -765,7 +766,7 @@ def test_proxy_image_refuses_hosts_the_resolver_cannot_resolve(client, monkeypat
     def unresolvable(*args, **kwargs):
         raise socket.gaierror("Name or service not known")
 
-    monkeypatch.setattr(api_media.GLOBAL_SESSION.resolver, "getaddrinfo", unresolvable)
+    monkeypatch.setattr(GLOBAL_SESSION.resolver, "getaddrinfo", unresolvable)
     response = client.get("/api/proxy-image?url=https://missing.example/p.png")
     assert response.status_code == 400
 

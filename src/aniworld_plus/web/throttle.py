@@ -33,7 +33,7 @@ class LoginThrottle:
         self.max_per_ip = max_per_ip
         self.max_per_user = max_per_user
         self._clock = clock
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._failures = {}
         self._last_prune = clock()
 
@@ -75,6 +75,19 @@ class LoginThrottle:
                     wait = max(wait, expires - now)
         return wait
 
+    def attempt(self, ip, username):
+        """Count a try before the password is looked at.
+
+        Many tries at the same moment would otherwise all pass the check before
+        the first failure is known. Returns the seconds to wait, 0 to go on;
+        ``record_success`` takes the count back.
+        """
+        with self._lock:
+            wait = self.retry_after(ip, username)
+            if not wait:
+                self.record_failure(ip, username)
+        return wait
+
     def record_failure(self, ip, username):
         """Count a failed attempt, returns True when it starts a lockout."""
         now = self._clock()
@@ -91,8 +104,11 @@ class LoginThrottle:
                 locked = locked or len(failures) == limit
         return locked
 
-    def record_success(self, username):
-        # The IP counter is left alone: one valid account must not reset the
-        # budget for guessing the passwords of the others.
+    def record_success(self, username, ip=None):
+        # The IP counter only loses this one try: one valid account must not
+        # reset the budget for guessing the passwords of the others.
         with self._lock:
-            self._failures.pop(self._keys(None, username)[1], None)
+            by_ip, by_user = self._keys(ip, username)
+            self._failures.pop(by_user, None)
+            if ip is not None and self._failures.get(by_ip):
+                self._failures[by_ip].pop()

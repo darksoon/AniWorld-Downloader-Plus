@@ -42,30 +42,6 @@
     return out;
   }
 
-  function copyText(text) {
-    // The UI runs on plain http in a LAN, where navigator.clipboard is missing
-    if (navigator.clipboard && window.isSecureContext) {
-      return navigator.clipboard.writeText(text);
-    }
-    return new Promise((resolve, reject) => {
-      const area = document.createElement("textarea");
-      area.value = text;
-      area.setAttribute("readonly", "");
-      area.style.position = "fixed";
-      area.style.opacity = "0";
-      document.body.appendChild(area);
-      area.select();
-      let ok = false;
-      try {
-        ok = document.execCommand("copy");
-      } catch {
-        ok = false;
-      }
-      area.remove();
-      ok ? resolve() : reject(new Error("copy failed"));
-    });
-  }
-
   /* {season, episode} of an episode URL: "1".."n", "0" for specials, "films" */
   function parseUrl(url) {
     const episode = /staffel[-=](\d+)(?:\/episode-|&folge=)(\d+)/.exec(url || "");

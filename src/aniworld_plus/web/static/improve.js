@@ -791,6 +791,140 @@
     load();
   }
 
+  /* ===== Audio tracks that do not run in time with each other ===== */
+  if (page.dataset.library === "1") syncPart();
+
+  function syncPart() {
+    const box = byId("synList");
+    const checkBtn = byId("synCheck");
+    const track = byId("synTrack");
+    const first = new Map(); // title -> the first track is the one to move
+    let data = { titles: [], moved: [] };
+    let timer = null;
+
+    const NAMES = {
+      deu: t("sound.deu", "German"), jpn: t("sound.jpn", "Japanese"), eng: t("sound.eng", "English"),
+      fra: t("sound.fra", "French"), spa: t("sound.spa", "Spanish"), ita: t("sound.ita", "Italian"),
+      kor: t("sound.kor", "Korean"), zho: t("sound.zho", "Chinese")
+    };
+    const ERRORS = {
+      "The file has changed since the check": t("sound.e_changed", "changed since the check"),
+      "The file is still being written": t("sound.e_writing", "still being written"),
+      "The file is shared with another program (hard link)": t("sound.e_shared", "shared with a torrent client"),
+      "The file could not be changed": t("sound.e_failed", "could not be changed"),
+      "Copying would lose something of the picture or sound": t("sound.e_loss", "left alone, copying would lose something"),
+      "Only MKV files can be changed, and MKVToolNix has to be installed": t("sync.e_mkv", "only MKV files can be changed, with MKVToolNix installed"),
+      "The moved track did not end up in time": t("sync.e_time", "left alone, the moved track was still out of time")
+    };
+    const files = (n) => (n === 1 ? t("sound.file_one", "1 file") : t("sound.file_n", "{n} files", { n }));
+    const name = (code) => NAMES[code] || code || t("sync.unnamed", "Track without a language");
+    const seconds = (n) => Math.abs(n).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    function range([low, high]) {
+      const [a, b] = [seconds(low), seconds(high)].sort((x, y) => x.localeCompare(y, undefined, { numeric: true }));
+      return a === b ? a : `${a}–${b}`;
+    }
+
+    function shiftText(row, code, shift) {
+      const values = { track: name(code), against: name(row.against), n: range(shift) };
+      if (shift[0] < 0 && shift[1] > 0) return t("sync.mixed", "{track} is up to {n} s off {against}", values);
+      return shift[0] > 0
+        ? t("sync.late", "{track} runs {n} s behind {against}", values)
+        : t("sync.early", "{track} runs {n} s ahead of {against}", values);
+    }
+
+    function openRow(row) {
+      const errors = Object.entries(row.errors).map(([text, n]) => `${files(n)}: ${ERRORS[text] || text}`).join(" · ");
+      const lines = Object.entries(row.shifts).map(([code, shift]) => shiftText(row, code, shift));
+      if (row.apart) lines.push(t("sync.apart", "{files} with differently cut tracks, moving does not help", { files: files(row.apart) }));
+      const codes = Object.keys(row.shifts);
+      const other = codes.length === 1 ? name(codes[0]) : t("sync.others", "the other tracks");
+      const choice = row.fixable && row.first
+        ? `<select class="imp-select" data-first="${esc(row.key)}" data-key="f${esc(row.key)}" ${data.running ? "disabled" : ""}
+            aria-label="${esc(t("sync.which", "Which track of {title} to move", { title: row.title }))}">
+            <option value="0">${esc(t("sync.move", "Move {track}", { track: other }))}</option>
+            <option value="1" ${first.get(row.key) ? "selected" : ""}>${esc(t("sync.move", "Move {track}", { track: name(row.against) }))}</option></select>`
+        : "";
+      return `<div class="imp-row" role="listitem">${poster(row.poster, row.title)}
+        <div class="imp-main"><span class="imp-name">${esc(row.title)}</span>
+          <span class="imp-meta">${esc(files(row.files))} · ${esc(lines.join(" · "))}</span>
+          ${errors ? `<span class="imp-meta imp-warn">${esc(errors)}</span>` : ""}</div>
+        <div class="imp-actions">${choice}${row.fixable ? `<button type="button" class="btn btn-secondary imp-btn" data-fix="${esc(row.key)}" data-key="x${esc(row.key)}" ${data.running ? "disabled" : ""}
+          aria-label="${esc(t("sync.fix_title", "Correct {title}", { title: row.title }))}">${esc(t("sync.fix", "Correct"))}</button>` : ""}</div></div>`;
+    }
+
+    function movedRow(row) {
+      return `<div class="imp-row" role="listitem">${poster(row.poster, row.title)}
+        <div class="imp-main"><span class="imp-name">${esc(row.title)}</span>
+          <span class="imp-meta">${esc(files(row.files))} · ${esc(when(row.at, true))} · ${esc(Object.entries(row.shifts).map(([code, shift]) =>
+            t("sync.moved_by", "{track} moved by {n} s", { track: name(code), n: range(shift) })).join(" · "))}</span></div>
+        <div class="imp-actions"><button type="button" class="btn btn-ghost imp-btn" data-back="${esc(row.key)}" data-key="k${esc(row.key)}" ${data.running ? "disabled" : ""}
+          aria-label="${esc(t("sync.undo_title", "Take back the correction of {title}", { title: row.title }))}">${esc(t("sound.undo", "Undo"))}</button></div></div>`;
+    }
+
+    function status() {
+      const n = { done: data.done, total: data.total };
+      if (data.running) {
+        return { read: t("sound.p_read", "Reading files {done}/{total}", n), compare: t("sync.p_compare", "Comparing tracks {done}/{total}", n),
+          move: t("sync.p_move", "Moving tracks {done}/{total}", n), undo: t("sound.p_undo", "Taking back {done}/{total}", n) }[data.phase] || t("common.loading", "Loading...");
+      }
+      if (data.note === "numpy") return t("sync.no_numpy", "The Python package numpy is needed for this check");
+      const parts = [data.last_run ? t("watchlist.last_run", "Last check {when}", { when: when(data.last_run, true) }) : ""];
+      if (data.note) parts.push(t("watchlist.s_error", "Check failed"));
+      if (data.unknown) parts.push(t("sync.unknown", "{files} could not be compared", { files: files(data.unknown) }));
+      return parts.filter(Boolean).join(" · ");
+    }
+
+    function render() {
+      const rows = data.titles.sort((a, b) => b.fixable - a.fixable || byTitle(a, b));
+      byId("synLast").textContent = status();
+      track.hidden = !data.running;
+      track.firstElementChild.style.width = `${data.total ? Math.round((data.done / data.total) * 100) : 0}%`;
+      paint(checkBtn, `<i class="fa-solid ${data.running ? "fa-stop" : "fa-arrows-rotate"}" aria-hidden="true"></i> <span>${esc(data.running ? t("sound.stop", "Stop") : t("improve.check", "Check now"))}</span>`);
+      paint(box, (rows.length ? `<div class="imp-list" role="list">${rows.map(openRow).join("")}</div>`
+        : empty("fa-wave-square", data.checked ? t("sync.empty", "Every track runs in time.") : t("sync.not_checked", "Not checked yet. Start with \"Check now\"."))) +
+        (data.moved.length ? `<details class="imp-fold" data-group="moved"><summary>${esc(t("sync.moved", "Corrected ({n})", { n: data.moved.length }))}</summary>
+          <div class="imp-list" role="list">${data.moved.map(movedRow).join("")}</div></details>` : ""));
+    }
+
+    async function load() {
+      clearTimeout(timer);
+      try {
+        data = await apiFetch("/api/sound-sync");
+      } catch (error) {
+        if (!data.titles.length) paint(box, `<div class="empty-state">${esc(error.message)}</div>`);
+        timer = setTimeout(load, 10000);
+        return;
+      }
+      render();
+      clearTimeout(timer);
+      if (data.running) timer = setTimeout(load, 3000);
+    }
+
+    async function send(what, body) {
+      try {
+        const answer = await apiSend(`/api/sound-sync/${what}`, "POST", body || {});
+        if (answer.started === false) showToast(t("watchlist.check_running", "A check is already running"));
+      } catch (error) {
+        showToast(error.message);
+      }
+      setTimeout(load, 400);
+    }
+
+    box.addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-fix], [data-back]");
+      if (!btn) return;
+      if (btn.dataset.fix) send("apply", { titles: { [btn.dataset.fix]: Boolean(first.get(btn.dataset.fix)) } });
+      else send("undo", { titles: [btn.dataset.back] });
+    });
+    box.addEventListener("change", (event) => {
+      const key = event.target.dataset.first;
+      if (key) first.set(key, event.target.value === "1");
+    });
+    checkBtn.addEventListener("click", () => send(data.running ? "stop" : "check"));
+    load();
+  }
+
   /* ===== Watch list: series waiting for the German dub ===== */
   (function watchTab() {
     const list = byId("wlGrid");

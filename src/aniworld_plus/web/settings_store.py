@@ -191,6 +191,22 @@ def site_enabled(site):
     return _flag(site_env_key(site), "0" if site in SITES_OFF_BY_DEFAULT else "1")
 
 
+# Where the name of a site's provider is not its key in capital letters
+_PROVIDER_KEYS = {"SerienStream": "sto", "HanimeTV": "htv", "AnimeIDHentai": "hentaitv"}
+
+
+def url_enabled(url):
+    """Whether the site a page belongs to is switched on; unknown ones pass."""
+    from ..providers import resolve_provider
+
+    try:
+        name = resolve_provider(url).name
+    except (ValueError, AttributeError):
+        return True
+    key = _PROVIDER_KEYS.get(name, name.lower())
+    return key not in SITE_KEYS or site_enabled(key)
+
+
 def enabled_sites():
     """{site key: on or off} for every site there is."""
     return {site: site_enabled(site) for site in SITE_KEYS}

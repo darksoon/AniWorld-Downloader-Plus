@@ -8,6 +8,7 @@ from flask import abort, jsonify, request
 from ...logger import get_logger
 from .. import completeness, library
 from ..settings_store import library_enabled
+from .api_notifications import _is_admin
 
 logger = get_logger(__name__)
 
@@ -93,7 +94,10 @@ def _location_args():
 
 def library_locations():
     _guard()
-    return jsonify(library.list_locations())
+    data = library.list_locations()
+    if not _is_admin():
+        data["locations"] = [{**place, "path": ""} for place in data["locations"]]
+    return jsonify(data)
 
 
 def library_titles():
@@ -358,7 +362,7 @@ def library_series():
             "episode_languages": episode_languages,
             "queue_states": queue_states,
             "poster": poster,
-            "folder_path": folder_path,
+            "folder_path": folder_path if _is_admin() else None,
             "files": files,
             "repairs": [
                 r

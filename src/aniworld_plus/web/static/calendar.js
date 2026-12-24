@@ -221,5 +221,54 @@
     days.scrollLeft = left;
     days.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
   });
+  // The address for calendar apps; only admins have the button
+  const feedBtn = document.getElementById("calFeedBtn");
+  if (feedBtn) {
+    const get = (id) => document.getElementById(id);
+    let path = null;
+
+    const showFeed = () => {
+      get("calFeedOn").hidden = !path;
+      get("calFeedCreate").hidden = !!path;
+      if (!path) return;
+      const url = new URL(path, location.href);
+      if (view.lang) url.searchParams.set("language", view.lang);
+      get("calFeedUrl").value = url.href;
+      get("calFeedOpen").href = url.href.replace(/^https?:/, "webcal:");
+    };
+    const ask = async (method) => {
+      try {
+        path = (await apiFetch("/api/calendar/feed", { method })).path;
+        showFeed();
+        return true;
+      } catch (error) {
+        showToast(error.message);
+        return false;
+      }
+    };
+
+    feedBtn.addEventListener("click", async () => {
+      const panel = get("calFeed");
+      if (panel.hidden && !(await ask("GET"))) return;
+      panel.hidden = !panel.hidden;
+      feedBtn.setAttribute("aria-expanded", String(!panel.hidden));
+    });
+    get("calFeedCreate").addEventListener("click", () => ask("POST"));
+    get("calFeedNew").addEventListener("click", async () => {
+      if (!confirm(t("calendar.feed_new_ask", "Create a new address? Calendars using the old one stop updating."))) return;
+      if (await ask("POST")) showToast(t("calendar.feed_new_done", "New address created"));
+    });
+    get("calFeedOff").addEventListener("click", async () => {
+      if (!confirm(t("calendar.feed_off_ask", "Switch the address off? Calendars using it stop updating."))) return;
+      if (await ask("DELETE")) showToast(t("calendar.feed_off_done", "Address switched off"));
+    });
+    get("calFeedCopy").addEventListener("click", () =>
+      copyText(get("calFeedUrl").value).then(
+        () => showToast(t("calendar.feed_copied", "Address copied")),
+        () => get("calFeedUrl").select()
+      )
+    );
+    lang.addEventListener("change", showFeed);
+  }
   load();
 })();

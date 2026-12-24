@@ -67,6 +67,10 @@ _NEUTRAL_LANGUAGES = {"", "und", "mis", "mul", "zxx", "unk", "default"}
 _ATTR_RE = re.compile(r'([A-Z0-9-]+)=("[^"]*"|[^,]*)')
 
 
+class SegmentMissing(RuntimeError):
+    """The hoster lost a part of the video. FFmpeg would just leave a hole."""
+
+
 def get_concurrency():
     """Read the configured segment concurrency, clamped to a sane range."""
     raw = os.getenv("ANIWORLD_HLS_CONCURRENCY", str(DEFAULT_CONCURRENCY))
@@ -469,6 +473,24 @@ def _parse_media_playlist(text, base_url):
 # -----------------------------------------------------------------------------
 
 
+def playlist_seconds(url, headers):
+    """How long the stream says it is, None when that cannot be read."""
+    try:
+        headers = _default_headers(headers)
+        text = _fetch_text(url, headers)
+        if "#EXT-X-STREAM-INF" in text:
+            variants, _ = _parse_master_playlist(text, url)
+            if not variants:
+                return None
+            text = _fetch_text(_best_variant(variants).uri, headers)
+        if not _has_endlist(text):
+            return None
+        return sum(float(n) for n in re.findall(r"#EXTINF:\s*([\d.]+)", text)) or None
+    except Exception as exc:
+        logger.debug("[HLS] length of the playlist unknown: %s", exc)
+        return None
+
+
 def _decrypt_segment(data, key_bytes, iv_bytes):
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
@@ -612,7 +634,13 @@ def _download_playlist(
         _thread_local.check_cancelled = check_cancelled
         check_cancelled()
         uri, key, sequence = segment
-        data = _fetch_bytes(uri, headers)
+        try:
+            data = _fetch_bytes(uri, headers)
+        except RuntimeError as exc:
+            # The first one failing may as well be this downloader's own fault
+            if uri == segments[0][0]:
+                raise
+            raise SegmentMissing(str(exc)) from exc
         if key is None:
             return data
         return _decrypt_segment(data, _key_bytes(key.uri), _resolve_iv(key, sequence))

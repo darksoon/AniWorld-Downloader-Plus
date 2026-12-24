@@ -10,11 +10,13 @@ from flask import (
     current_app,
     redirect,
     render_template,
+    request,
     send_from_directory,
     url_for,
 )
 
 from ...config import ANIWORLD_CONFIG_DIR, LANG_LABELS
+from .. import calendar_feed as feed
 from .. import paths, settings_store, sitesearch, theming
 from ..media import WORKING_PROVIDERS
 
@@ -119,6 +121,22 @@ def improve():
 def calendar():
     """What comes out when on aniworld.to and s.to."""
     return render_template("calendar.html")
+
+
+@bp.route("/calendar/<token>.ics")
+def calendar_feed(token):
+    """The dates of the own series for a calendar app; the token is the key."""
+    if not feed.valid(token):
+        abort(404)
+    language = request.args.get("language", "")
+    if language not in feed.FILTERS:
+        abort(400)
+    response = Response(
+        feed.build(language, settings_store.ui_language()),
+        content_type="text/calendar; charset=utf-8",
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 @bp.route("/requests")

@@ -52,7 +52,7 @@ The **Improve** page (sidebar, admins only) gathers what your collection still n
 
 - **Missing episodes** – every series with gaps. **Load** takes one series, the ticks load several at once. Queueing goes on on the server, even when you close the page.
 - **Better versions** – films with a better copy, *Now* and *New* side by side. What gets better is green. **Swap now** takes one film, **Swap all** takes all of them. The old file stays until the new one plays.
-- **Audio language** – files whose audio track does not name its language, see [below](#audio-language).
+- **Audio tracks** – files whose audio track [does not name its language](#audio-language) or whose languages run [out of time](#tracks-out-of-time).
 - **Waiting** – the [watch list](05-autosync-watchlist.md#watch-list) and the series of your library whose dub is not complete yet.
 
 ### Audio language
@@ -67,6 +67,17 @@ Players such as Jellyfin pick the audio by its language tag. Without one the fir
 - **MKV takes seconds with `mkvtoolnix`** (part of the Docker image). Without it, and for MP4, the file is copied once.
 
 Recognising the spoken language is an extra: `pip install "aniworld-plus[speech]"`. It runs entirely on your machine, only the speech model (about 75 MB) is fetched from Hugging Face the first time. Expect a few seconds per file. The Docker image lacks it, because a package it needs is not out for its Python version yet.
+
+### Tracks out of time
+
+In a file with several languages one of them may run a little late or early. All languages share music and noises. **Check now** compares them and lists titles that are off by 0.15 seconds or more.
+
+- **Correct** moves the track. Nothing is encoded again, the file is copied once and measured again afterwards. When it still does not fit, the original stays.
+- **The app cannot measure which track fits the picture.** Watch a moment of both first and choose the wrong one.
+- **Undo** under *Corrected* moves it back.
+- When two tracks are cut differently, moving does not help. The app says so and leaves the file alone.
+
+The check reads every file with several audio tracks, which can take hours the first time. After that only new and changed files are read. It needs the `align` extra, and `mkvtoolnix` for correcting; only MKV files are changed.
 
 ## Completeness check
 

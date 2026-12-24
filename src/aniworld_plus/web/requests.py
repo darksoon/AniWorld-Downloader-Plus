@@ -10,6 +10,8 @@ ordinary queue item; its state follows the queue item to "available" or
 
 import json
 import os
+import threading
+import time
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
@@ -29,6 +31,10 @@ PENDING, APPROVED, DECLINED, AVAILABLE, FAILED, CLOSED = (
 STATUSES = (PENDING, APPROVED, DECLINED, AVAILABLE, FAILED, CLOSED)
 MAX_EPISODES = 5000
 MAX_OPEN_PER_USER = 50
+PUSHES_PER_HOUR = 10  # messages one user can cause
+
+_push_lock = threading.Lock()
+_pushed = {}  # user id -> moments of the last hour
 # what a request keeps of the download dialog's data; nothing else is stored
 _KEEP = (
     "title",
@@ -119,6 +125,7 @@ PUBLIC_ERRORS = (
     "The request could not be queued",
     "These episodes are already in the queue",
     "This request was decided already",
+    "The request has grown since you opened it, have another look",
 )
 
 
@@ -163,6 +170,8 @@ def _place(url):
         path = urlsplit(normalize_url(url)).path.rstrip("/").lower()
     except ValueError:
         return None
+    if name == "MegaKino":  # many domains fit, the one shown has to be the one used
+        path = (urlsplit(url.strip()).hostname or "") + path
     if name == "Moflix":  # the title's name in the address is optional
         path = "/".join(path.split("/")[:3]) + "/"
     return name, path
@@ -254,6 +263,8 @@ def create(user, data, episodes):
             ),
         )
         new_id = cur.lastrowid
+    if not _may_push(user["id"]):
+        return new_id
     _push(
         "requests",
         f"📥 Neue Anfrage von {user.get('username', '?')}: {data.get('title', '?')}"
@@ -289,6 +300,8 @@ def _public(row):
     # the admin sees what would actually be loaded, not just the title
     episodes = [str(_key(e)) for e in payload.get("episodes", [])]
     out["episode_urls"] = episodes[:200]
+    # Nothing in these addresses ties them to the series: the admin has to look
+    out["look"] = any("hanime.tv/" in url for url in episodes)
     return out
 
 
@@ -323,17 +336,25 @@ def pending_count():
     return int(row[0]) if row else 0
 
 
-def approve(request_id, admin_name, custom_path_id=None, change_path=False):
-    """Queue an open request. Returns the queue id. Raises RequestError."""
+def approve(request_id, admin_name, custom_path_id=None, change_path=False, seen=None):
+    """Queue an open request. Returns the queue id. Raises RequestError.
+
+    ``seen``: how many episodes the admin was shown. A request can only grow.
+    """
     # claim it first: a second admin or a withdrawal in between cannot race
     with db.session() as conn:
         _ensure(conn)
         claimed = conn.execute(
             "UPDATE homelab_requests SET status = ?, decided_at = ?, decided_by = ?"
-            " WHERE id = ? AND status = ?",
-            (APPROVED, _now(), admin_name, request_id, PENDING),
+            " WHERE id = ? AND status = ? AND episodes = COALESCE(?, episodes)",
+            (APPROVED, _now(), admin_name, request_id, PENDING, seen),
         ).rowcount
     if not claimed:
+        row = get(request_id)
+        if row and row["status"] == PENDING:
+            raise RequestError(
+                "The request has grown since you opened it, have another look"
+            )
         raise RequestError(
             "This request was decided already" if get(request_id) else "No such request"
         )
@@ -440,6 +461,16 @@ def refresh():
                     "UPDATE homelab_requests SET status = ? WHERE id = ?",
                     (new, row["id"]),
                 )
+
+
+def _may_push(user_id):
+    """Asking and withdrawing in turns must not flood the admin's phone."""
+    now = time.monotonic()
+    with _push_lock:
+        sent = [at for at in _pushed.get(user_id, ()) if now - at < 3600]
+        allowed = len(sent) < PUSHES_PER_HOUR
+        _pushed[user_id] = [*sent, now] if allowed else sent
+    return allowed
 
 
 def _push(event, german, english):

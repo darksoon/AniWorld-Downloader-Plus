@@ -52,7 +52,7 @@ Die Seite **Verbessern** (Seitenleiste, nur für Admins) sammelt, was deiner Sam
 
 - **Fehlende Folgen** – alle Serien mit Lücken. **Laden** nimmt eine Serie, mit den Häkchen lädst du mehrere auf einmal. Das Einreihen läuft auf dem Server weiter, auch wenn du die Seite schließt.
 - **Bessere Versionen** – Filme, für die es eine bessere Fassung gibt, mit *Jetzt* und *Neu* nebeneinander. Was besser wird, ist grün. **Jetzt tauschen** nimmt einen Film, **Alle tauschen** alle. Die alte Datei bleibt, bis die neue läuft.
-- **Tonsprache** – Dateien, deren Tonspur keine Sprachangabe hat, siehe [unten](#tonsprache).
+- **Tonspuren** – Dateien, deren Tonspur [keine Sprachangabe](#tonsprache) hat oder deren Sprachen [zeitlich versetzt](#versetzter-ton) laufen.
 - **Wartet** – die [Merkliste](05-autosync-watchlist.md#merkliste) und die Serien deiner Bibliothek, deren Synchro noch nicht komplett ist.
 
 ### Tonsprache
@@ -67,6 +67,17 @@ Player wie Jellyfin wählen die Tonspur nach ihrer Sprachangabe. Fehlt sie, läu
 - **MKV geht mit `mkvtoolnix` in Sekunden** (im Docker-Image enthalten). Ohne das Paket und bei MP4 wird die Datei einmal umkopiert.
 
 Die Erkennung der gesprochenen Sprache ist ein Zusatz: `pip install "aniworld-plus[speech]"`. Sie läuft komplett auf deinem Gerät, nur das Sprachmodell (rund 75 MB) wird beim ersten Mal von Hugging Face geladen. Rechne mit einigen Sekunden je Datei. Im Docker-Image fehlt sie, weil ein nötiges Paket noch nicht für dessen Python-Version erschienen ist.
+
+### Versetzter Ton
+
+Hat eine Datei mehrere Sprachen, kann eine davon etwas zu spät oder zu früh laufen. Alle Sprachen teilen sich Musik und Geräusche. **Jetzt prüfen** vergleicht sie und listet Titel ab 0,15 Sekunden Versatz.
+
+- **Korrigieren** verschiebt die Tonspur. Nichts wird neu umgewandelt, die Datei wird einmal umkopiert und danach noch einmal gemessen. Passt es dann nicht, bleibt das Original.
+- **Welche Spur zum Bild passt, kann die App nicht messen.** Schau vorher kurz in beide hinein und wähl die falsche aus.
+- **Rückgängig** unter *Korrigiert* schiebt sie wieder zurück.
+- Sind zwei Spuren unterschiedlich geschnitten, hilft Verschieben nicht. Die App sagt das dazu und lässt die Datei in Ruhe.
+
+Die Prüfung liest jede Datei mit mehreren Tonspuren, beim ersten Mal kann das Stunden dauern. Danach kommen nur neue und geänderte dran. Nötig sind das Zusatzpaket `align` und zum Korrigieren `mkvtoolnix`, geändert werden nur MKV-Dateien.
 
 ## Vollständigkeitsprüfung
 

@@ -66,7 +66,9 @@ def test_a_manual_match_wins_even_when_refreshing(monkeypatch):
 def test_a_row_says_whether_it_is_manual_and_on_autosync(monkeypatch, tmp_path):
     folder = tmp_path / "Kono Suba"
     folder.mkdir()
-    monkeypatch.setattr(completeness, "episode_files_in_folder", lambda f: {(1, 1)})
+    monkeypatch.setattr(
+        completeness, "episode_files_in_folder", lambda f, strict=False: {(1, 1)}
+    )
     monkeypatch.setattr(
         completeness, "_coverage", lambda url, have, refresh=False: (2, ["e2"])
     )

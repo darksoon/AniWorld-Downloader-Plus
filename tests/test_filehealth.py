@@ -306,7 +306,7 @@ def _entry(path):
     }
 
 
-def test_the_last_copy_of_a_duplicate_stays(reported):
+def test_the_last_copy_of_a_duplicate_stays(reported, monkeypatch):
     season = reported / "Season 1"
     a, b = season / "Show S01E05.mkv", season / "Show S01E05.mp4"
     b.write_bytes(b"y")
@@ -314,6 +314,12 @@ def test_the_last_copy_of_a_duplicate_stays(reported):
     completeness._state["report"]["results"][0]["problems"] = [
         {"kind": "duplicate", "episode": "S01E05", "files": [_entry(a), _entry(b)]}
     ]
+    probed = {"error": "unreadable"}
+    monkeypatch.setattr(filehealth, "probe", lambda *a, **k: probed)
+    with pytest.raises(completeness.StaleReport):  # the other one is broken
+        completeness.delete_reported_file("Show", "Anime", "Season 1/Show S01E05.mp4")
+    assert b.exists()
+    probed = {"has_video": True, "has_audio": True, "duration": 1400}
     completeness.delete_reported_file("Show", "Anime", "Season 1/Show S01E05.mp4")
     assert not b.exists()
     assert (season / "Show S01E05.nfo").exists()  # still belongs to the .mkv

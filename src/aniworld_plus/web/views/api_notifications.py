@@ -18,6 +18,7 @@ Ongoing states come first, then everything else newest first.
 from __future__ import annotations
 
 import json
+import re
 import time
 from datetime import UTC, datetime
 
@@ -553,6 +554,10 @@ _ALL = "__all__"
 _SAME_EVENT_SECONDS = 120
 
 
+# Marks of a user who is no admin carry their id in front
+_SCOPED = re.compile(r"user\d*\|")
+
+
 def read_key(event):
     """A finished download or parked item can come back under the same id
     (retried, parked again); its time makes the second round new again."""
@@ -568,18 +573,28 @@ def _parse_iso(value):
         return None
 
 
-def _load_reads(conn):
+def _scope():
+    """Whose read marks count: the admins share theirs, a user has own ones."""
+    if _is_admin():
+        return ""
+    from ..auth import get_current_user
+
+    return f"user{(get_current_user() or {}).get('id', '')}|"
+
+
+def _load_reads(conn, scope=""):
     conn.execute(_READS)
     return {
-        row[0]: row[1]
+        row[0][len(scope) :]: row[1]
         for row in conn.execute("SELECT key, read_at FROM notification_reads")
+        if (_SCOPED.match(row[0]) or [""])[0] == scope
     }
 
 
-def apply_read_state(events):
+def apply_read_state(events, scope=""):
     """Set ``read`` on every event; forget reads that cannot matter any more."""
     with db.session() as conn:
-        reads = _load_reads(conn)
+        reads = _load_reads(conn, scope)
         all_at = _parse_iso(reads.get(_ALL))
         stamped = {}
         for key in reads:
@@ -601,15 +616,14 @@ def apply_read_state(events):
             event["read"] = read
         # An ongoing state that is over may come back later: then it is new
         live = {read_key(event) for event in events}
-        conn.execute(
-            "DELETE FROM notification_reads WHERE ongoing = 1 AND key NOT IN "
-            f"({','.join('?' * len(live)) or 'NULL'})",
-            tuple(live),
+        over = [(scope + key,) for key in reads if key != _ALL and key not in live]
+        conn.executemany(
+            "DELETE FROM notification_reads WHERE ongoing = 1 AND key = ?", over
         )
         conn.execute(
-            "DELETE FROM notification_reads WHERE key != ? "
+            "DELETE FROM notification_reads WHERE key NOT LIKE ? "
             "AND read_at < datetime('now', ?)",
-            (_ALL, f"-{HISTORY_DAYS + 7} days"),
+            (f"%{_ALL}", f"-{HISTORY_DAYS + 7} days"),
         )
     return events
 
@@ -620,7 +634,7 @@ def notifications():
     except ValueError:
         return jsonify({"error": "limit must be a whole number"}), 400
     limit = max(1, min(limit, MAX_LIMIT))
-    events = apply_read_state(build(limit, admin=_is_admin()))
+    events = apply_read_state(build(limit, admin=_is_admin()), _scope())
     return jsonify(
         {
             "events": events,
@@ -640,19 +654,20 @@ def mark_read():
         keys = [str(k) for k in data.get("keys") or [] if isinstance(k, str)][
             :MAX_LIMIT
         ]
+    scope = _scope()
     with db.session() as conn:
         conn.execute(_READS)
         if data.get("all"):
             conn.execute(
                 "INSERT INTO notification_reads (key, read_at) VALUES (?, ?) "
                 "ON CONFLICT(key) DO UPDATE SET read_at = excluded.read_at",
-                (_ALL, _iso(time.time())),
+                (scope + _ALL, _iso(time.time())),
             )
         for key in keys:
             conn.execute(
                 "INSERT INTO notification_reads (key, ongoing) VALUES (?, ?) "
                 "ON CONFLICT(key) DO UPDATE SET read_at = datetime('now')",
-                (key, 1 if key in ongoing else 0),
+                (scope + key, 1 if key in ongoing else 0),
             )
     return jsonify({"ok": True, "marked": len(keys)})
 

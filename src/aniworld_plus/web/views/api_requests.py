@@ -92,9 +92,16 @@ def requests_approve(request_id):
             return jsonify({"error": "custom_path_id must be a number"}), 400
     else:
         path_id = None
+    seen = data.get("episodes")
+    if seen is not None and type(seen) is not int:
+        return jsonify({"error": "episodes must be a number"}), 400
     try:
         queue_id = download_requests.approve(
-            request_id, _admin_name(), custom_path_id=path_id, change_path=change
+            request_id,
+            _admin_name(),
+            custom_path_id=path_id,
+            change_path=change,
+            seen=seen,
         )
     except download_requests.RequestError as exc:
         return jsonify({"error": download_requests.public_error(exc)}), 409

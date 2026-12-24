@@ -7,9 +7,10 @@ from functools import wraps
 from flask import Response, current_app, jsonify, request
 
 from ...logger import get_logger
-from .. import db, queue_pause, worker
+from .. import db, queue_pause, settings_store, worker
 from ..media import SELF_HOSTED_LANGUAGES, mangafire_format
 from ..settings_store import english_sub_disabled
+from .api_notifications import _is_admin
 
 logger = get_logger(__name__)
 
@@ -94,6 +95,13 @@ def start_download():
     ):
         return jsonify({"error": "episodes must be URLs"}), 400
 
+    from .. import requests as download_requests
+
+    if not _is_admin():
+        pages = [data.get("series_url") or "", *map(download_requests._key, episodes)]
+        if not all(settings_store.url_enabled(page) for page in pages):
+            return jsonify({"error": "This site is switched off"}), 403
+
     try:
         custom_path_id = data.get("custom_path_id")
         custom_path_id = (
@@ -103,7 +111,6 @@ def start_download():
         return jsonify({"error": "custom_path_id must be a number"}), 400
 
     # A user without the auto-approve permission asks an admin first
-    from .. import requests as download_requests
     from ..auth import get_current_user
 
     user = get_current_user() if current_app.config.get("AUTH_ENABLED") else None
@@ -444,23 +451,31 @@ def _swap_again(queue_id):
     return None if new_id is None else jsonify({"ok": True, "queued": 1})
 
 
+def _cancelled_for_good(queue_id):
+    """A user who has to ask first must not undo an admin's cancellation."""
+    viewer = _viewer()
+    if not viewer:
+        return None
+    from .. import requests as download_requests
+
+    item = db.get_queue_item(queue_id)
+    if (
+        item
+        and item["status"] == "cancelled"
+        and download_requests.must_request(viewer)
+    ):
+        return jsonify({"error": "This was cancelled, send a new request"}), 403
+    return None
+
+
 @_own_item
 def retry_item(queue_id):
     """Re-queue a failed or cancelled item, e.g. after solving the kinox captcha."""
     if _still_running(queue_id):
         return jsonify({"error": "The item is still stopping, try again shortly"}), 409
-    viewer = _viewer()
-    if viewer:
-        from .. import requests as download_requests
-
-        item = db.get_queue_item(queue_id)
-        if (
-            item
-            and item["status"] == "cancelled"
-            and download_requests.must_request(viewer)
-        ):
-            # otherwise a user could undo an admin's cancellation
-            return jsonify({"error": "This was cancelled, send a new request"}), 403
+    refused = _cancelled_for_good(queue_id)
+    if refused:
+        return refused
     swapped = _swap_again(queue_id)
     if swapped is not None:
         return swapped
@@ -475,6 +490,9 @@ def resume_failed(queue_id):
     """Download only the episodes that failed in this item again."""
     if _still_running(queue_id):
         return jsonify({"error": "The item is still stopping, try again shortly"}), 409
+    refused = _cancelled_for_good(queue_id)
+    if refused:
+        return refused
     swapped = _swap_again(queue_id)
     if swapped is not None:
         return swapped

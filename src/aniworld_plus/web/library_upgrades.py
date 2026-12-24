@@ -35,7 +35,7 @@ from urllib.parse import urlsplit
 
 from ..logger import get_logger
 from ..models.common.paths import stream_language
-from . import db
+from . import db, paths
 
 logger = get_logger(__name__)
 
@@ -426,6 +426,15 @@ def films():
             yield folder / videos[0], folder
 
 
+def _away(path):
+    """An empty mount point where the library of this file should be."""
+    from .audio_tags import _filled
+
+    return any(
+        path.is_relative_to(base) and not _filled(base) for base in paths.scan_bases()
+    )
+
+
 def scan():
     """Bring the entries in line with the disk. Returns how many are open."""
     from . import upgrades
@@ -481,7 +490,7 @@ def scan():
         # away right now, so the parent has to be there
         if entry["status"] in ("watching", "available", "failed"):
             gone = Path(path)
-            if gone.parent.parent.is_dir() and not gone.exists():
+            if gone.parent.parent.is_dir() and not gone.exists() and not _away(gone):
                 upgrades.remove(entry["id"])
     return wanted
 

@@ -4,6 +4,64 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.22.0
+
+### 🇩🇪 Deutsch
+
+**Neu**
+
+- **Kalender-Abo:** Die Termine deiner Serien lassen sich in der Kalender-App auf dem Handy abonnieren. Die Adresse gibt es auf der Seite Kalender.
+- **Versetzter Ton:** „Verbessern“ → „Tonspuren“ findet Dateien, bei denen eine Sprache zu früh oder zu spät läuft, und schiebt sie ohne Umwandeln an die richtige Stelle. Das lässt sich zurücknehmen.
+
+**Behoben: Downloads und Bibliothek**
+
+- Fehlten beim Hoster Teile eines Videos, entstand eine Datei mit Lücken, die sogar eine gute alte ersetzen konnte. Jetzt kommt der nächste Hoster dran.
+- Eine Tonspur, die mittendrin endet, wird nicht mehr in eine Folge eingebaut.
+- Ist eine Bibliothek gerade nicht eingehängt oder ein Ordner nicht lesbar, werden ihre Folgen nicht mehr doppelt geladen. Fehlt das Ziellaufwerk, startet der Download nicht.
+- Alte Dateien, die während eines Tauschs oder einer Reparatur zur Seite gelegt sind, lassen sich nicht mehr versehentlich löschen.
+- Von doppelten Dateien wird nur noch eine gelöscht, wenn sich eine andere abspielen lässt.
+- Die Warteschlange bleibt nicht mehr stehen, wenn das Ende eines Downloads nicht gespeichert werden konnte.
+- Defekte Dateien halten einen Tausch nicht mehr endlos offen, und ein Absturz mitten im Tausch lässt keine alte Datei mehr liegen.
+- Auto-Sync läuft bei der Umstellung auf Winterzeit nicht mehr in Dauerschleife.
+- Merkliste: Folgen, die schon da waren, werden nicht bei jeder Prüfung neu eingereiht. „Ignorieren“ während einer Prüfung bleibt bestehen.
+- Kommt ein Film von einem Spiegel, behält er auch mit `{resolution}` im Namen seinen Dateinamen.
+
+**Behoben: Mehrere Benutzer**
+
+- Wächst eine Anfrage, während ein Admin sie ansieht, muss er sie noch einmal ansehen, bevor er sie freigibt.
+- Benutzer, die fragen müssen, können abgebrochene Downloads nicht mehr selbst neu starten und keine abgeschalteten Seiten nutzen.
+- Jeder Benutzer hat eigene Gelesen-Marken in der Glocke, und Speicherpfade sehen nur noch Admins.
+- Viele Anmeldeversuche im selben Moment zählen jetzt alle, und der SSO-Admin wird am genauen Namen erkannt.
+- Links zu MegaKino können nicht mehr auf Adressen im eigenen Netz führen.
+
+### 🇬🇧 English
+
+**New**
+
+- **Calendar subscription:** subscribe to the dates of your series in the calendar app on your phone. The address is on the Calendar page.
+- **Tracks out of time:** "Improve" → "Audio tracks" finds files in which one language runs early or late and moves it into place without encoding anything. It can be taken back.
+
+**Fixed: downloads and library**
+
+- When a hoster had lost parts of a video, the result was a file with holes that could even replace a good old one. Now the next hoster is tried.
+- An audio track that ends half way is no longer added to an episode.
+- When a library is not mounted or a folder cannot be read, its episodes are no longer downloaded twice. When the target drive is missing, the download does not start.
+- Old files set aside during a swap or a repair can no longer be deleted by accident.
+- One of several duplicates is only deleted when another one can be played.
+- The queue no longer stops when the end of a download could not be saved.
+- Damaged files no longer keep a swap open forever, and a crash during a swap no longer leaves the old file behind.
+- Auto-Sync no longer runs in a loop when the clocks go back.
+- Watch list: episodes that were there already are not queued again by every check. "Ignore" during a check lasts.
+- A film from a mirror keeps its file name, also with `{resolution}` in the name.
+
+**Fixed: several users**
+
+- When a request grows while an admin looks at it, they have to look again before approving it.
+- Users who have to ask can no longer restart cancelled downloads or use sites that are switched off.
+- Every user has their own read marks in the bell, and only admins see storage paths.
+- Many sign-in attempts at the same moment now all count, and the SSO admin is recognised by the exact name.
+- MegaKino links can no longer lead to addresses in your own network.
+
 ## 5.21.1
 
 ### 🇩🇪 Deutsch

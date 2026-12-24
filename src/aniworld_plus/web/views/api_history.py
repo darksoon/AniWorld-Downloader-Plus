@@ -3,6 +3,7 @@
 from flask import jsonify, request
 
 from .. import completeness, history, notify_prefs
+from .api_notifications import _is_admin
 
 
 def register(bp):
@@ -40,6 +41,9 @@ def history_list():
         row["format"] = history.format_label(row.get("codec"), row.get("height"))
     _add_places(data["items"])
     _add_queue_settings(data["items"])
+    if not _is_admin():
+        for row in data["items"]:
+            row["path"] = None
     return jsonify(data)
 
 

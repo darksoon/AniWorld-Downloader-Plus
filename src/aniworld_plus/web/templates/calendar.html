@@ -32,7 +32,29 @@
         <option value="aniworld">AniWorld</option>
         <option value="sto">SerienStream</option>
       </select></label>
+    {% if is_admin %}
+    <button type="button" class="btn btn-secondary cal-sub-btn" id="calFeedBtn" aria-expanded="false" aria-controls="calFeed"><i class="fa-solid fa-calendar-plus" aria-hidden="true"></i>
+      <span data-i18n="calendar.feed">Add to my calendar</span></button>
+    {% endif %}
   </div>
+
+  {% if is_admin %}
+  <section class="cal-feed" id="calFeed" aria-labelledby="calFeedTitle" hidden>
+    <h2 id="calFeedTitle" data-i18n="calendar.feed_title">Your series in the calendar on your phone</h2>
+    <p data-i18n="calendar.feed_text">Subscribe to this address in your calendar app. It shows your own series in the language chosen above and updates itself. The device has to reach this server, so outside your network it needs your VPN.</p>
+    <div id="calFeedOn" hidden>
+      <input type="text" id="calFeedUrl" readonly aria-label="Calendar address" data-i18n-aria="calendar.feed_address" />
+      <div class="cal-feed-row">
+        <button type="button" class="btn btn-primary" id="calFeedCopy" data-i18n="calendar.feed_copy">Copy address</button>
+        <a class="btn btn-secondary" id="calFeedOpen" data-i18n="calendar.feed_open">Open in calendar app</a>
+        <button type="button" class="btn btn-secondary" id="calFeedNew" data-i18n="calendar.feed_new">New address</button>
+        <button type="button" class="btn btn-secondary" id="calFeedOff" data-i18n="calendar.feed_off">Switch off</button>
+      </div>
+      <p class="cal-feed-hint" data-i18n="calendar.feed_hint">Anyone who has the address can see these dates without signing in. A new address makes the old one stop working.</p>
+    </div>
+    <button type="button" class="btn btn-primary" id="calFeedCreate" data-i18n="calendar.feed_create" hidden>Create address</button>
+  </section>
+  {% endif %}
 
   <nav class="cal-days" id="calDays" aria-label="Days" data-i18n-aria="calendar.days"></nav>
   <p class="cal-note" id="calNote" role="status" hidden></p>

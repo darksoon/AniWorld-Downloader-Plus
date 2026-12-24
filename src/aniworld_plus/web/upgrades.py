@@ -616,6 +616,9 @@ def check_films():
         except Exception as exc:
             _update(entry["id"], checked_at=_now(), last_error=str(exc)[:300])
             continue
+        now = get(entry["id"])
+        if not now or now["status"] != "watching":
+            continue  # ignored or removed while its page was loading
         rank, old = quality_rank(label), quality_rank(entry["label"])
         updates = {"checked_at": _now(), "last_error": None}
         if rank is not None and old is not None and rank > old and rank >= RANK_HD:
@@ -1041,8 +1044,12 @@ def settle_swaps():
     """Finish swaps whose download is over. Returns (replaced, restored)."""
     replaced = restored = 0
     with _swap_lock:
-        for entry in entries(include_finished=False):
-            if entry["status"] != "queued" or not entry.get("backup"):
+        for entry in entries():
+            if not entry.get("backup"):
+                continue
+            if entry["status"] == "done":
+                _drop_old_copy(entry)
+            if entry["status"] != "queued":
                 continue
             try:
                 outcome = _settle(entry)
@@ -1054,6 +1061,22 @@ def settle_swaps():
             elif outcome is False:
                 restored += 1
     return replaced, restored
+
+
+def _drop_old_copy(entry):
+    """The app stopped right after a swap: its old file is still to delete."""
+    backup = Path(entry["backup"])
+    try:
+        if (
+            not backup.name.endswith(UPGRADE_SUFFIX)
+            or not Path(entry["path"]).is_file()
+        ):
+            return
+        backup.unlink(missing_ok=True)
+    except OSError as exc:
+        logger.warning("upgrades: could not remove %s: %s", backup, exc)
+        return
+    _update(entry["id"], backup=None, last_error=None)
 
 
 def _restore(entry, reason, written=()):
@@ -1151,7 +1174,7 @@ def _settle(entry):
                 return None
             if not verdict:
                 continue
-        updates = {"status": "done", "backup": None, "path": str(path)}
+        updates = {"status": "done", "path": str(path)}
         if entry["kind"] in (KIND_QUALITY, KIND_LIBRARY):
             updates["label"] = entry.get("new_label") or entry["label"]
         if str(path) != str(original):
@@ -1168,6 +1191,7 @@ def _settle(entry):
                 entry["id"], last_error=f"Old copy left as {backup.name}: {exc}"[:300]
             )
         else:
+            _update(entry["id"], backup=None)
             if entry["kind"] == KIND_LIBRARY:
                 path = _move_home(entry, original, path)
             _prune_old_folder(original, path)
@@ -1219,5 +1243,6 @@ def pending():
         _ensure(conn)
         row = conn.execute(
             "SELECT COUNT(*) FROM homelab_upgrades WHERE status = 'queued'"
+            " OR (status = 'done' AND backup IS NOT NULL)"
         ).fetchone()
     return bool(row and row[0])

@@ -29,6 +29,7 @@ try:
         watch as episode_watch,
     )
     from ..common.extraction import require_provider_link, resolve_stream_url
+    from ..common.http import get_public
     from ..common.naming import template_has_season, template_path
     from ..common.paths import resolve_download_path
     from ..common.provider_map import host_to_provider
@@ -61,6 +62,7 @@ except ImportError:
         require_provider_link,
         resolve_stream_url,
     )
+    from aniworld_plus.models.common.http import get_public
     from aniworld_plus.models.common.naming import template_has_season, template_path
     from aniworld_plus.models.common.paths import resolve_download_path
     from aniworld_plus.models.common.provider_map import host_to_provider
@@ -384,12 +386,12 @@ class MegaKinoEpisode:
             token_url = f"{parsed_url.scheme}://{parsed_url.netloc}/index.php?yg=token"
 
             try:
-                token_response = niquests.get(token_url, timeout=15)
+                token_response = get_public(token_url, timeout=15)
                 cookies = token_response.cookies
             except Exception:
                 cookies = None
 
-            response = niquests.get(self.url, timeout=30, cookies=cookies)
+            response = get_public(self.url, cookies=cookies)
             response.raise_for_status()
             self.__html = response.text
         return self.__html

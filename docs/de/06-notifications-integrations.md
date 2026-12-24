@@ -27,6 +27,13 @@ Es gibt einen Chat für die ganze Installation, die Meldungen kommen in der Spra
 
 Statt über die Seite geht es auch mit einer Datei mit den Zeilen `BOT_TOKEN=` und `CHAT_ID=`, auf die `ANIWORLD_TELEGRAM_ENV_FILE` zeigt. Token und Chat-ID aus den Einstellungen haben Vorrang.
 
+## Kalender-Abo
+
+Auf der Seite **Kalender** macht **In meinen Kalender** aus den Terminen deiner eigenen Serien eine Adresse, die du in der Kalender-App abonnierst (Google Kalender braucht dafür eine Adresse, die aus dem Internet erreichbar ist). Neue Termine kommen von selbst dazu.
+
+- Das Gerät muss den Server erreichen, unterwegs also über dein VPN.
+- Die Adresse enthält einen geheimen Schlüssel und geht ohne Anmeldung. **Neue Adresse** macht die alte ungültig, **Abschalten** schließt sie ganz.
+
 ## Webhook (Jellyfin, Plex, ntfy, Discord …)
 
 **Einstellungen → Benachrichtigungen → Webhook.** Plus schickt eine Anfrage, wenn die Warteschlange leer gelaufen ist und mindestens ein Download fertig wurde – ideal, um einen Bibliotheksscan anzustoßen.

@@ -255,7 +255,9 @@ def test_split_by_language_holds_back_a_dub_that_is_not_out_yet():
 def test_a_series_waiting_only_for_its_dub_counts_as_complete(monkeypatch, tmp_path):
     folder = tmp_path / "Firefly Wedding"
     folder.mkdir()
-    monkeypatch.setattr(completeness, "episode_files_in_folder", lambda f: {(1, 1)})
+    monkeypatch.setattr(
+        completeness, "episode_files_in_folder", lambda f, strict=False: {(1, 1)}
+    )
     monkeypatch.setattr(
         completeness,
         "_match_series_url",
@@ -296,7 +298,7 @@ def test_run_check_builds_a_report(monkeypatch, tmp_path):
         ],
     )
     monkeypatch.setattr(
-        completeness, "episode_files_in_folder", lambda folder: {(1, 1)}
+        completeness, "episode_files_in_folder", lambda folder, strict=False: {(1, 1)}
     )
 
     def fake_match(name, refresh=False, site="aniworld"):
@@ -337,8 +339,9 @@ def test_run_check_leaves_out_folders_without_episode_files(monkeypatch, tmp_pat
     monkeypatch.setattr(
         completeness,
         "episode_files_in_folder",
-        lambda folder: {(1, 1)} if folder == show else {},
+        lambda folder, strict=False: {(1, 1)} if folder == show else {},
     )
+    monkeypatch.setitem(completeness._state, "report", {"results": []})
     searched = []
     monkeypatch.setattr(
         completeness,
@@ -384,7 +387,9 @@ def test_a_missing_film_alone_leaves_the_series_complete(monkeypatch, tmp_path):
     folder = tmp_path / "Blood Lad"
     folder.mkdir()
     base = "https://aniworld.to/anime/stream/blood-lad"
-    monkeypatch.setattr(completeness, "episode_files_in_folder", lambda f: {(1, 1)})
+    monkeypatch.setattr(
+        completeness, "episode_files_in_folder", lambda f, strict=False: {(1, 1)}
+    )
     monkeypatch.setattr(
         completeness,
         "_match_series_url",
@@ -623,7 +628,7 @@ def test_a_library_that_is_not_mounted_keeps_its_rows(monkeypatch, tmp_path):
         completeness, "_title_folders", lambda: [(show, "Default", None)]
     )
     monkeypatch.setattr(
-        completeness, "episode_files_in_folder", lambda folder: {(1, 1)}
+        completeness, "episode_files_in_folder", lambda folder, strict=False: {(1, 1)}
     )
     monkeypatch.setattr(
         completeness,

@@ -875,7 +875,7 @@ def _check_folder(folder, where, refresh=False, sites=None, cached_files=False):
     """One report row for a single title folder, None to leave it out. Never raises."""
     row = {"folder": folder.name, "where": where, "have": 0}
     try:
-        have = episode_files_in_folder(folder)
+        have = episode_files_in_folder(folder, strict=True)
     except Exception:  # pragma: no cover - disk read guard
         logger.exception("completeness: could not read %s", folder)
         return {
@@ -1085,7 +1085,9 @@ def run_check(limit=None, refresh=False, path_ids=None, wait=0):
         # A library that is not mounted right now (NFS down, drive missing)
         # must not wipe its rows from the report: they are carried over
         unavailable = [
-            name for name, _path_id, root in paths.download_roots() if not root.is_dir()
+            name
+            for name, _path_id, root in paths.download_roots()
+            if _is_away(name, root)
         ]
         folders = _title_folders()
         all_keys = {(_name(folder), where or "") for folder, where, _pid in folders}
@@ -1102,6 +1104,9 @@ def run_check(limit=None, refresh=False, path_ids=None, wait=0):
             _state["progress"] = {"done": 0, "total": len(folders)}
 
         rows = []
+        previous = {
+            (row.get("folder"), row.get("where") or ""): row for row in _previous_rows()
+        }
         sites = _root_sites()
         for index, (folder, where, path_id) in enumerate(folders, start=1):
             if _cancel.is_set():
@@ -1112,6 +1117,10 @@ def run_check(limit=None, refresh=False, path_ids=None, wait=0):
                 folder, where, refresh=refresh, sites=sites_for_path(path_id, sites)
             )
             checked_keys.add((_name(folder), where or ""))
+            if row is not None and row["status"] == "error":
+                # What could not be read now still counts with its last state
+                held = previous.get((_name(folder), where or ""))
+                row = {**held, "unavailable": True} if held else row
             if row is not None:
                 rows.append(row)
             with _state_lock:
@@ -1246,6 +1255,31 @@ def check_one(folder_name, where=""):
         return row
     finally:
         _run_lock.release()
+
+
+def _is_away(name, root):
+    """A library that is not there, or whose mount point is suddenly empty.
+
+    Clearing it by hand changes the folder, a drive that comes off does not.
+    """
+    try:
+        if any(root.iterdir()):
+            return False
+        changed = root.stat().st_mtime
+    except OSError:
+        return True
+    with _state_lock:
+        report = _state.get("report")
+    report = report or _load_report() or {}
+    try:
+        since = datetime.fromisoformat(report["finished_at"]).timestamp()
+    except (KeyError, TypeError, ValueError):
+        return False
+    return changed < since and any(
+        (row.get("where") or "") == name
+        or (row.get("where") or "").startswith(f"{name} / ")
+        for row in report.get("results") or []
+    )
 
 
 def _rows_of_unavailable_roots(names):
@@ -1592,8 +1626,11 @@ def _restore_elsewhere(row):
 
 
 def _lacks(row):
-    """URLs this copy does not have, None when that is not fully known."""
-    if row.get("status") not in ("complete", "incomplete") or row.get("unavailable"):
+    """URLs this copy does not have, None when that is not fully known.
+
+    A library that is away right now still counts with what it held last.
+    """
+    if row.get("status") not in ("complete", "incomplete"):
         return None
     if (row.get("waiting") and "waiting_episodes" not in row) or (
         row.get("unreleased") and "unreleased_episodes" not in row
@@ -1757,6 +1794,8 @@ def delete_reported_file(folder_name, where, name):
             ]
             if not any(other.is_file() for other in others):
                 raise StaleReport("This is the last copy of the episode")
+            if not any(_reads_ok(_probe_fresh(other)) for other in others):
+                raise StaleReport("The other copy cannot be played, keep this one")
 
         target.unlink()
         if not _other_video_with_stem(target):

@@ -40,6 +40,19 @@ def free_bytes(path) -> int | None:
         return None
 
 
+def _lost_root(path):
+    """The library ``path`` lies in when it is missing but was used before.
+
+    Creating it again would fill the system disk underneath the mount point.
+    """
+    from . import history, paths
+
+    for _name, _path_id, root in paths.download_roots():
+        if Path(path).is_relative_to(root) and not root.exists():
+            return root if history.used_folder(root) else None
+    return None
+
+
 def check(path) -> str | None:
     """None if there is room, else the error text for the queue item.
 
@@ -51,6 +64,9 @@ def check(path) -> str | None:
     if path is None:
         # no explicit target: the default download path
         path = paths.default_download_path()
+    lost = _lost_root(path)
+    if lost:
+        return f"Target not reachable: {lost} is gone, is the drive connected?"
     needed = min_free_bytes()
     if not needed:
         return None

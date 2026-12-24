@@ -10,6 +10,7 @@ import subprocess
 import sys
 import threading
 import time
+from itertools import pairwise
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -102,6 +103,8 @@ def _read_container_resolution(path):
 
 
 def _reset_naming_cache(self):
+    if getattr(self, "_mirror_source_url", None):
+        return  # it stands in for another page and keeps that one's file name
     suffixes = (
         "__base_folder",
         "__folder_path",
@@ -1178,6 +1181,9 @@ def _check_same_cut(episode_path, audio_path):
     )
 
 
+SAME_CUT_SHARE = 0.9  # sound shorter than this was not loaded completely
+
+
 def _fitted_audio(episode_path, audio_path, offset):
     """Open downloaded audio so that it runs in time with the existing file.
 
@@ -1194,6 +1200,10 @@ def _fitted_audio(episode_path, audio_path, offset):
     if not fit.same_cut:
         raise ProviderUnavailable(
             "audio does not fit the existing file: it was cut differently"
+        )
+    if lengths[1] < lengths[0] * SAME_CUT_SHARE:
+        raise ProviderUnavailable(
+            f"the audio ends early: {lengths[1]:.0f} of {lengths[0]:.0f} seconds"
         )
     if fit.offset > 0:
         _drop_start(audio_path, fit.offset)
@@ -1749,7 +1759,12 @@ def _download_full_stream_parallel(
     parallel fetcher does not support and after any failure of its own, so a
     hiccup here never costs the download.
     """
-    from .hls import HLSUnsupported, cleanup_temp_files, download_hls_parallel
+    from .hls import (
+        HLSUnsupported,
+        SegmentMissing,
+        cleanup_temp_files,
+        download_hls_parallel,
+    )
 
     temp_prefix = temp_full.with_suffix(".hlspar")
     try:
@@ -1773,6 +1788,8 @@ def _download_full_stream_parallel(
         raise
     except HLSUnsupported as exc:
         logger.debug(f"[HLS] parallel fetch not used ({exc}); using FFmpeg")
+    except SegmentMissing as exc:
+        raise ProviderUnavailable(f"part of the video is missing: {exc}") from exc
     except Exception as exc:
         logger.warning(f"[HLS] parallel fetch failed ({exc}); using FFmpeg")
         temp_full.unlink(missing_ok=True)
@@ -1842,6 +1859,70 @@ def _download_full_stream(
         ),
         label=ep_label,
     )
+    _refuse_holes(stream_url, headers, temp_full)
+
+
+# Seconds without a picture that no video has by itself
+LONGEST_STILL = 3
+# A file may be this much shorter than its playlist says
+WHOLE_SHARE = 0.95
+
+
+def _refuse_short(stream_url, headers, path):
+    """Raise when a file is clearly shorter than its HLS playlist says."""
+    if ".m3u8" not in stream_url.split("?", 1)[0].lower():
+        return
+    from .hls import playlist_seconds
+
+    wanted, length = (
+        playlist_seconds(stream_url, headers),
+        _media_time(path, "duration"),
+    )
+    if wanted and length and length < wanted * WHOLE_SHARE:
+        raise ProviderUnavailable(
+            f"part of the video is missing: {length:.0f} of {wanted:.0f} seconds"
+        )
+
+
+def _refuse_holes(stream_url, headers, path):
+    """Raise when FFmpeg skipped parts of an HLS stream it could not load.
+
+    It only mentions them in its log and reports success, and the file would
+    count as a complete episode, or even replace a good one.
+    """
+    if ".m3u8" not in stream_url.split("?", 1)[0].lower():
+        return
+    _refuse_short(stream_url, headers, path)
+    still = _longest_still(path)
+    if still > LONGEST_STILL:
+        raise ProviderUnavailable(
+            f"part of the video is missing: no picture for {still:.0f} seconds"
+        )
+
+
+def _longest_still(path):
+    """The longest time between two pictures of a file, 0 when unknown."""
+    try:
+        done = subprocess.run(
+            [
+                *("ffprobe", "-v", "error", "-select_streams", "v:0"),
+                *("-show_entries", "packet=pts_time", "-of", "csv=p=0", str(path)),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=600,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return 0
+    times = []
+    for line in done.stdout.splitlines():
+        try:
+            times.append(float(line.strip().strip(",")))
+        except ValueError:  # "N/A"
+            continue
+    times.sort()
+    return max((b - a for a, b in pairwise(times)), default=0)
 
 
 def download(self):
@@ -2080,6 +2161,7 @@ def download(self):
                             ),
                             label=ep_label,
                         )
+                        _refuse_short(stream_url, headers, temp_audio)
                         # The sound may start a little after the picture
                         start = _media_time(temp_audio, "start_time") or 0.0
                         if 0 < start <= MAX_START_OFFSET:
@@ -2101,6 +2183,7 @@ def download(self):
                         ),
                         label=ep_label,
                     )
+                    _refuse_holes(stream_url, headers, temp_video)
 
                 logger.debug("[MUXING] combining streams")
                 inputs = (

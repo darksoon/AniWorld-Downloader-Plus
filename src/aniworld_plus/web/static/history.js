@@ -524,28 +524,6 @@
     true
   );
 
-  function copyText(text) {
-    // The UI runs on plain http in a LAN, where navigator.clipboard is missing
-    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
-    return new Promise((resolve, reject) => {
-      const area = document.createElement("textarea");
-      area.value = text;
-      area.setAttribute("readonly", "");
-      area.style.position = "fixed";
-      area.style.opacity = "0";
-      document.body.appendChild(area);
-      area.select();
-      let ok = false;
-      try {
-        ok = document.execCommand("copy");
-      } catch (e) {
-        ok = false;
-      }
-      area.remove();
-      ok ? resolve() : reject(new Error("copy failed"));
-    });
-  }
-
   function copyPath(row) {
     copyText(row.path).then(
       () => showToast(t("history.v2.path_copied", "File path copied")),

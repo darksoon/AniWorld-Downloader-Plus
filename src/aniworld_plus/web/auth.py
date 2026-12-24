@@ -270,7 +270,7 @@ def login():
         username = (request.form.get("username") or "").strip()
         ip = request.remote_addr
 
-        wait = throttle.retry_after(ip, username)
+        wait = throttle.attempt(ip, username)
         if wait:
             minutes = max(1, math.ceil(wait / 60))
             error = f"Too many failed attempts. Try again in {minutes} minute(s)."
@@ -286,12 +286,12 @@ def login():
             # a mistyped password of a local account never goes to Jellyfin
             user = _jellyfin_user(username, password)
         if user:
-            throttle.record_success(username)
+            throttle.record_success(username, ip)
             _sign_in(user)
             return redirect(url_for("pages.index"))
 
         logger.warning("Failed login: user=%r ip=%s", username, ip)
-        if throttle.record_failure(ip, username):
+        if throttle.retry_after(ip, username):
             logger.warning("Login locked out: user=%r ip=%s", username, ip)
         error = "Invalid username or password."
 
@@ -449,7 +449,9 @@ def oidc_callback():
             subject=subject,
             issuer=issuer,
             username=username,
+            # Compared before the clean-up, which makes "a b" and "a_b" the same
             admin_user=current_app.config.get("OIDC_ADMIN_USER"),
+            provider_name=raw_name,
             admin_subject=current_app.config.get("OIDC_ADMIN_SUBJECT"),
         )
         logger.info("SSO login: user=%s issuer=%s", username, issuer)

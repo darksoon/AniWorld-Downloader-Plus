@@ -601,7 +601,16 @@ def _handle(candidate, provider_name, dry=False):
             "reason": "This copy is already in the queue.",
         }
 
-    have = episode_files_in_folder(candidate["folder"])
+    try:
+        have = episode_files_in_folder(candidate["folder"], strict=True)
+    except OSError as exc:
+        logger.warning("AutoSync: could not read %s: %s", candidate["folder"], exc)
+        return {
+            **report,
+            "status": "skipped",
+            "language": language,
+            "reason": "A part of this folder could not be read.",
+        }
     if candidate.get("backfill"):
         # Same budget as the completeness check: the site blocks bursts
         from .completeness import _pace
@@ -1194,7 +1203,12 @@ def next_run_at():
             return _anchor()
         return last_run + timedelta(seconds=autosync_interval_seconds())
 
-    upcoming = fixed.next_run(_local(last_run or _anchor()))
+    since = last_run or _anchor()
+    upcoming = fixed.next_run(_local(since))
+    # In the hour the clocks go back, a wall-clock time after the last run can
+    # lie before it: such a run would be due again and again
+    while upcoming and _utc(upcoming) <= since:
+        upcoming = fixed.next_run(upcoming)
     return _utc(upcoming) if upcoming else None
 
 

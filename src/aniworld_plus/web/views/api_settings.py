@@ -278,7 +278,12 @@ def discord_status():
 # Custom paths
 # ---------------------------------------------------------------------------
 def list_custom_paths():
-    return jsonify({"paths": db.get_custom_paths()})
+    from .api_notifications import _is_admin
+
+    entries = db.get_custom_paths()
+    if not _is_admin():  # choosing one needs its name, not where it lies
+        entries = [{**entry, "path": ""} for entry in entries]
+    return jsonify({"paths": entries})
 
 
 def add_custom_path():

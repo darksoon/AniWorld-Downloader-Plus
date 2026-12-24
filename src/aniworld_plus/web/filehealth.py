@@ -99,6 +99,18 @@ def _run_probe(path):
     return duration, "video" in kinds, "audio" in kinds, None
 
 
+def _storage_reads(path, size, chunk=1024 * 1024):
+    """Whether the storage hands out both ends of the file."""
+    try:
+        with open(path, "rb") as handle:
+            first = handle.read(chunk)
+            handle.seek(max(0, size - chunk))
+            last = handle.read(chunk)
+    except OSError:
+        return False
+    return len(first) == len(last) == min(size, chunk)
+
+
 def available():
     return shutil.which("ffprobe") is not None
 
@@ -126,6 +138,8 @@ def probe(path, cached_only=False, fresh=False):
     if cached_only:
         return None
     duration, has_video, has_audio, error = _run_probe(path)
+    if is_io_error(error) and _storage_reads(path, info.st_size):
+        error = "damaged"  # ffprobe says the same about a file that ends early
     result = {
         "duration": duration,
         "has_video": int(has_video),

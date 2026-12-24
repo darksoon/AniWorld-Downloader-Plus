@@ -352,6 +352,19 @@ def record(
             logger.debug("Download history: format probe not started: %s", exc)
 
 
+def used_folder(folder):
+    """Whether a download was ever saved below this folder."""
+    _ensure()
+    start = str(folder).rstrip("/\\") + os.sep
+    with db.session() as conn:
+        row = conn.execute(
+            "SELECT 1 FROM homelab_download_history"
+            " WHERE status = 'ok' AND substr(path, 1, ?) = ? LIMIT 1",
+            (len(start), start),
+        ).fetchone()
+    return row is not None
+
+
 def file_status(path, started_wall):
     """``present`` when the file was already there before this attempt."""
     try:

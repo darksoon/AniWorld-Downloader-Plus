@@ -56,3 +56,14 @@
   .cal-meta .cal-clock { display: inline; }
   .cal-tracks { grid-column: 2; justify-content: flex-start; max-width: none; margin-top: 4px; }
 }
+.cal-feed { margin-bottom: 16px; padding: 16px 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.cal-feed h2 { margin: 0 0 6px; font-size: 1.05rem; color: var(--text-strong); }
+.cal-feed p { margin: 0 0 12px; max-width: 75ch; color: var(--text-dim); }
+.cal-feed input { width: 100%; margin-bottom: 10px; font-family: ui-monospace, monospace; font-size: 0.85rem; }
+.cal-feed-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.cal-feed .btn, .cal-sub-btn { min-height: 44px; }
+.cal-feed p.cal-feed-hint { margin: 10px 0 0; font-size: 0.85rem; }
+@media (max-width: 640px) {
+  .cal-sub-btn { flex: 1 1 100%; }
+  .cal-feed-row .btn { flex: 1 1 calc(50% - 4px); }
+}

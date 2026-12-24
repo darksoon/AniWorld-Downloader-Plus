@@ -3,6 +3,7 @@
 import html
 import os
 import re
+from pathlib import Path
 from urllib.parse import quote, urlparse
 
 from ..config import LANG_KEY_MAP, LANG_LABELS, SUPPORTED_PROVIDERS
@@ -366,20 +367,35 @@ def is_partial_download(path):
     return ".temp_" in path.name or path.stem.endswith((".new", ".convert", ".seg"))
 
 
-def episode_files_in_folder(folder):
-    """Completed video files keyed by their season and episode markers."""
+def _all_files(folder, strict):
+    def failed(error):
+        if strict:
+            raise error
+
+    for base, folders, names in os.walk(folder, onerror=failed):
+        folders.sort()
+        for name in sorted(names):
+            yield Path(base, name)
+
+
+def episode_files_in_folder(folder, strict=False):
+    """Completed video files keyed by their season and episode markers.
+
+    ``strict`` raises OSError when a part of the folder cannot be read: its
+    episodes would look missing and be loaded again.
+    """
     from .library import VIDEO_EXTENSIONS
 
     found = {}
-    for file in folder.rglob("*"):
+    for file in _all_files(folder, strict):
+        if is_partial_download(file) or file.suffix.lower() not in VIDEO_EXTENSIONS:
+            continue
         try:
-            if (
-                not file.is_file()
-                or is_partial_download(file)
-                or file.suffix.lower() not in VIDEO_EXTENSIONS
-            ):
+            if not file.is_file():
                 continue
         except OSError:
+            if strict:
+                raise
             continue
         for key in episode_keys(file.name):
             found.setdefault(key, []).append(file)

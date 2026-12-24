@@ -63,6 +63,8 @@ _PUBLIC_ENDPOINTS = {
     "auth.oidc_callback",
     # The watchdog asks without a key; no paths or titles of files
     "api.health",
+    # Calendar apps cannot sign in: the address holds a secret token
+    "pages.calendar_feed",
 }
 
 

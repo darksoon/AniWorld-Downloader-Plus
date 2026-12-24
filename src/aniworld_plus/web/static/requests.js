@@ -58,7 +58,7 @@
     let actions = "";
     if (r.status === "pending" && admin) {
       actions = `${pathSelect(r)}
-        <button type="button" class="btn btn-primary btn-xs" data-approve="${esc(r.id)}"><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(t("requests.approve", "Approve"))}</button>
+        <button type="button" class="btn btn-primary btn-xs" data-approve="${esc(r.id)}" data-episodes="${esc(r.episodes)}"><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(t("requests.approve", "Approve"))}</button>
         <button type="button" class="btn btn-ghost btn-xs" data-decline="${esc(r.id)}"><i class="fa-solid fa-xmark" aria-hidden="true"></i> ${esc(t("requests.decline", "Decline"))}</button>`;
     } else if (r.status === "pending") {
       actions = `<button type="button" class="btn btn-ghost btn-xs" data-withdraw="${esc(r.id)}">${esc(t("requests.withdraw", "Withdraw"))}</button>`;
@@ -69,7 +69,7 @@
       ${poster(r)}
       <div class="rq-main">${name}<div class="rq-meta">${meta}</div>
         ${admin && r.status === "pending" && (r.episode_urls || []).length
-          ? `<details class="rq-eps"><summary>${esc(t("requests.show_episodes", "Show episodes"))}</summary><ul>${r.episode_urls
+          ? `<details class="rq-eps"${r.look ? " open" : ""}><summary>${esc(t("requests.show_episodes", "Show episodes"))}</summary><ul>${r.episode_urls
               .map((u) => `<li>${esc(u)}</li>`)
               .join("")}</ul></details>`
           : ""}
@@ -120,6 +120,7 @@
     } catch (error) {
       showToast(error.message);
       button.disabled = false;
+      if (method === "POST") load(); // it may look different by now
     }
   }
 
@@ -129,6 +130,7 @@
     if (b.dataset.approve) {
       const select = list.querySelector(`select[data-path="${CSS.escape(b.dataset.approve)}"]`);
       const body = select ? { custom_path_id: select.value === "" ? null : Number(select.value) } : {};
+      body.episodes = Number(b.dataset.episodes);
       act(b, `/api/requests/${b.dataset.approve}/approve`, "POST", body, t("requests.approved", "Approved, it is in the queue now"));
     } else if (b.dataset.decline) {
       const reason = window.prompt(t("requests.reason", "Reason for the user (optional):"), "");

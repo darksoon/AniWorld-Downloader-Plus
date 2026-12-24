@@ -23,7 +23,7 @@
       <span data-i18n="improve.tab_better">Better versions</span><strong data-count="better"></strong></button>
     {% if library_enabled %}
     <button type="button" class="imp-tab" role="tab" id="tab-sound" data-tab="sound" aria-controls="panel-sound" aria-selected="false" tabindex="-1">
-      <span data-i18n="improve.tab_sound">Audio language</span><strong data-count="sound"></strong></button>
+      <span data-i18n="improve.tab_sound">Audio tracks</span><strong data-count="sound"></strong></button>
     {% endif %}
     <button type="button" class="imp-tab" role="tab" id="tab-waiting" data-tab="waiting" aria-controls="panel-waiting" aria-selected="false" tabindex="-1">
       <span data-i18n="improve.tab_waiting">Waiting</span><strong data-count="waiting"></strong></button>
@@ -59,6 +59,7 @@
 
   {% if library_enabled %}
   <section class="imp-panel" role="tabpanel" id="panel-sound" aria-labelledby="tab-sound" hidden>
+    <h2 class="imp-h2"><span data-i18n="sound.title">Language of the tracks</span></h2>
     <div class="imp-bar">
       <label class="imp-all" id="sndAllWrap" hidden><input type="checkbox" id="sndAll" /> <span data-i18n="improve.select_all">Select all</span></label>
       <span class="imp-last" id="sndLast" aria-live="polite"></span>
@@ -73,6 +74,16 @@
     </div>
     <details class="imp-fold imp-how"><summary data-i18n="sound.how">What this is for</summary>
       <p data-i18n="sound.how_text">Players such as Jellyfin pick the audio by its language tag. Files without one play in whatever comes first, and this app does not know what you already have. Here the tag is added; picture and sound stay as they are, and every change can be taken back.</p></details>
+
+    <h2 class="imp-h2"><span data-i18n="sync.title">Tracks out of time</span></h2>
+    <div class="imp-bar">
+      <span class="imp-last" id="synLast" aria-live="polite"></span>
+      <button type="button" class="btn btn-secondary imp-btn" id="synCheck"></button>
+    </div>
+    <span class="imp-track imp-progress" id="synTrack" hidden><span></span></span>
+    <div id="synList"><div class="empty-state" data-i18n="common.loading">Loading...</div></div>
+    <details class="imp-fold imp-how"><summary data-i18n="sync.how">How this works</summary>
+      <p data-i18n="sync.how_text">All languages of a film share the same music and noises. Comparing them shows whether one track runs late or early. Moving it copies the file without encoding anything again, and it can be taken back. Which of the tracks fits the picture cannot be measured: watch a moment of both first. Titles whose tracks have too little in common are not listed. The check reads every file with several tracks, which can take hours the first time.</p></details>
   </section>
   {% endif %}
 

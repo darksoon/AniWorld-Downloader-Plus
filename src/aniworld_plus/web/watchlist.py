@@ -168,7 +168,7 @@ def _downloaded_urls(series_url, language):
         try:
             rows = conn.execute(
                 "SELECT episode_url, series_url FROM homelab_download_history "
-                "WHERE status = 'ok' AND language = ? AND series_url LIKE ?",
+                "WHERE status IN ('ok', 'present') AND language = ? AND series_url LIKE ?",
                 (language, f"%{slug}%"),
             ).fetchall()
         except Exception:  # history table not there yet
