@@ -360,7 +360,7 @@ def test_names_no_database_can_hold_are_skipped(library, fake):
     try:
         with open(os.fsencode(path.parent) + b"/a-M\xfcnchen.mkv", "wb"):
             pass
-    except OSError:
+    except (OSError, UnicodeError):  # Windows refuses the bytes themselves
         pytest.skip("this file system only takes UTF-8")
     tags._check()
     assert only(tags.report()["titles"])["files"] == 1 and tags.report()["last_run"]
