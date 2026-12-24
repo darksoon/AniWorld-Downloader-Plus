@@ -43,4 +43,6 @@ What happens next:
 
 The **Waiting** tab of the [Improve](04-library.md#improve) page shows every starred series with its state (*Waiting for German*, *Out in German · n queued*, *Check failed*) and when it was last checked. **Check now** runs a check immediately, **Remove** takes a series off the list.
 
+If you do not want to wait that long, tick **Subtitles until then**: episodes without a dub are loaded as *German Sub* for now, and the dub is added later.
+
 Next: **[Users & requests →](10-users-requests.md)**

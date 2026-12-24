@@ -1103,7 +1103,7 @@
           <td>${esc(user.username)}</td>
           <td>
             <select data-role-for="${user.id}">
-              <option value="user"${user.role === "user" ? " selected" : ""}>User</option>
+              <option value="user"${user.role === "user" ? " selected" : ""}>${esc(t("shell.account.role_user", "User"))}</option>
               <option value="admin"${user.role === "admin" ? " selected" : ""}>Admin</option>
             </select>
           </td>
@@ -1116,6 +1116,8 @@
                   <span>${esc(t("settings.users_auto", "Auto-approve"))}</span></label>`
           }</td>
           <td>
+            ${user.auth_method === "local" ? `<button class="btn btn-secondary btn-xs" data-password-for="${user.id}"
+              data-name="${esc(user.username)}">${esc(t("settings.new_password", "New password"))}</button>` : ""}
             <button class="btn btn-danger" data-delete-user="${user.id}"
               data-name="${esc(user.username)}">${t("common.delete", "Delete")}</button>
           </td>
@@ -1180,6 +1182,20 @@
     });
 
     userBody.addEventListener("click", async (event) => {
+      const reset = event.target.closest("[data-password-for]");
+      if (reset) {
+        const password = window.prompt(
+          t("settings.new_password_for", "New password for {name} (at least 8 characters):", { name: reset.dataset.name })
+        );
+        if (!password) return;
+        try {
+          await apiSend(`/admin/api/users/${reset.dataset.passwordFor}/password`, "PUT", { password });
+          showToast(t("settings.password_saved", "Password saved, the user has to sign in again"));
+        } catch (error) {
+          showToast(error.message);
+        }
+        return;
+      }
       const button = event.target.closest("[data-delete-user]");
       if (!button) return;
 

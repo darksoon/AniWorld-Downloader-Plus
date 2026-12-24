@@ -43,4 +43,6 @@ Was dann passiert:
 
 Der Reiter **Wartet** auf der Seite [Verbessern](04-library.md#verbessern) zeigt alle gemerkten Serien mit Stand (*Wartet auf Deutsch*, *Auf Deutsch da · n eingereiht*, *Prüfung fehlgeschlagen*) und wann zuletzt geprüft wurde. **Jetzt prüfen** prüft sofort, **Entfernen** nimmt eine Serie von der Liste.
 
+Willst du nicht so lange warten, setz dort den Haken **Solange mit Untertiteln**: Folgen ohne Synchro kommen dann erst einmal als *German Sub*, und die Synchro wird später nachgeladen.
+
 Weiter: **[Benutzer & Anfragen →](10-users-requests.md)**

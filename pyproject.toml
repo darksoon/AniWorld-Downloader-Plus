@@ -1,6 +1,6 @@
 [project]
 name = "aniworld-plus"
-version = "5.22.0"
+version = "5.23.0"
 description = "Download manager for anime, series and movies with a web UI that keeps your library complete. Based on AniWorld-Downloader."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -28,6 +28,7 @@ dependencies = [
   "curl_cffi",                                                                # >=3.10
   "rich",                                                                     # >=3.8, styling of the new commands
   'windows-curses; sys_platform == "win32" and python_version < "3.14"',      # Windows terminal menu
+  "tzdata",                                                                   # Windows has no time zones of its own
 ]
 
 [project.optional-dependencies]

@@ -38,7 +38,9 @@ Niemand braucht Jellyfin. Unter **Einstellungen → Erweitert → Benutzerverwal
 | Reihenfolge ändern, pausieren, Fertige aufräumen | ja | nein |
 | Bibliothek prüfen, Auto-Sync, Merkliste, Einstellungen | ja | nein |
 
-Eine Selbstregistrierung gibt es nicht. Passwörter lassen sich noch nicht ändern: Lösch das Konto und leg es neu an.
+Eine Selbstregistrierung gibt es nicht.
+
+**Passwort ändern:** Jeder ändert seins über das Kontomenü oben rechts → **Mein Konto**. Hat es jemand vergessen, setzt ein Admin in der Benutzerverwaltung mit **Neues Passwort** ein neues. In beiden Fällen werden alle anderen Geräte dieses Kontos abgemeldet.
 
 ## Anmeldung mit Jellyfin
 

@@ -11,6 +11,9 @@ def register(bp):
     bp.add_url_rule(
         "/watchlist/<int:entry_id>", view_func=watchlist_delete, methods=["DELETE"]
     )
+    bp.add_url_rule(
+        "/watchlist/<int:entry_id>", view_func=watchlist_change, methods=["PUT"]
+    )
     bp.add_url_rule("/watchlist/state", view_func=watchlist_state)
     bp.add_url_rule("/watchlist/check", view_func=watchlist_check, methods=["POST"])
 
@@ -57,6 +60,18 @@ def watchlist_add():
     )
     watchlist.start_check(entry["id"])
     return jsonify({"watched": True, "entry": entry})
+
+
+def watchlist_change(entry_id):
+    data = request.get_json(silent=True)
+    enabled = data.get("meanwhile") if isinstance(data, dict) else None
+    if not isinstance(enabled, bool):
+        return jsonify({"error": "meanwhile must be true or false"}), 400
+    if not watchlist.set_meanwhile(entry_id, enabled):
+        return jsonify({"error": "No such entry"}), 404
+    if enabled:
+        watchlist.start_check(entry_id)
+    return jsonify({"ok": True})
 
 
 def watchlist_delete(entry_id):

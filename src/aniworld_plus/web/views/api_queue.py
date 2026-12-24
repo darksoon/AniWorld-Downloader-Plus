@@ -17,6 +17,7 @@ logger = get_logger(__name__)
 
 def register(bp):
     bp.add_url_rule("/download", view_func=start_download, methods=["POST"])
+    bp.add_url_rule("/download/size", view_func=download_size)
     bp.add_url_rule("/queue", view_func=list_queue)
     bp.add_url_rule("/queue/counts", view_func=queue_counts)
     bp.add_url_rule("/queue/completed", view_func=clear_completed, methods=["DELETE"])
@@ -58,6 +59,27 @@ _enqueue_lock = threading.Lock()
 
 
 _PLAIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ()+_-]{0,39}")
+
+
+def download_size():
+    """What an episode of a series usually takes, and the room at the target."""
+    from .. import disk_guard, diskwatch, history, paths
+
+    url = request.args.get("url", "")
+    if not url:
+        return jsonify({"error": "url is required"}), 400
+    path_id = request.args.get("custom_path_id", type=int)
+    try:
+        usual = history.usual_size(url)
+    except ValueError:
+        usual = None
+    target = str(paths.base_for(path_id))
+    # The last measurement: a request never waits for a disk itself
+    known = (diskwatch.snapshot() or {}).get("locations") or []
+    free = next((d.get("free") for d in known if str(d["path"]) == target), None)
+    if free is not None:
+        free = max(0, free - disk_guard.min_free_bytes())
+    return jsonify({"episode": usual, "free": free})
 
 
 def start_download():

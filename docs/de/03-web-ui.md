@@ -35,6 +35,7 @@ Ein kleines Zeichen am Poster heißt: Diesen Titel hast du schon in einer Biblio
 - **Ziel** – die Bibliothek, in die die Dateien kommen (nur sichtbar, wenn du mehrere hast).
 - **Von Auto-Sync ausschließen** – Auto-Sync reiht diese Serie nie von selbst ein.
 - **Folgen** – einzelne Folgen, eine ganze Staffel (**Alle**) oder alles (**Alle auswählen**). Folgen, die schon in der Warteschlange stehen, sind markiert und lassen sich nicht doppelt wählen.
+- Unter der Liste steht, **wie viel Platz** die Auswahl ungefähr braucht, geschätzt aus deinen bisherigen Downloads. Reicht der Platz nicht, wird die Zeile rot.
 
 ## Warteschlange
 
@@ -75,7 +76,7 @@ Jede fertige und fehlgeschlagene Folge mit Zeit, Größe, Hoster und Sprache. Ob
 
 <img src="../images/de/bell.webp" width="820">
 
-Die Glocke sammelt, was passiert ist, während du weg warst: fertige und fehlgeschlagene Downloads, wartende Captchas, abgeschlossene Bibliotheksprüfungen, Treffer der Merkliste, abgelaufene Anmeldungen. **Alle als gelesen markieren** leert den Zähler.
+Die Glocke sammelt, was passiert ist, während du weg warst: fertige und fehlgeschlagene Downloads, wartende Captchas, abgeschlossene Bibliotheksprüfungen, Treffer der Merkliste, abgelaufene Anmeldungen. Fehlgeschlagene Downloads startest du dort mit **Wiederholen** neu. **Alle als gelesen markieren** leert den Zähler.
 
 ## Tastatur
 

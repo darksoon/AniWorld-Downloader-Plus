@@ -93,6 +93,7 @@ ADMIN_ENDPOINTS = {
     "api.watchlist_state",
     "api.watchlist_add",
     "api.watchlist_delete",
+    "api.watchlist_change",
     "api.watchlist_check",
     "api.film_series_check",
     "api.film_series_hide",

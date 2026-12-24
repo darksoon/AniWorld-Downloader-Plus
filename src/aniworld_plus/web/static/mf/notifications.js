@@ -398,7 +398,12 @@
           var body = link
             ? '<a class="app-notif-item" href="' + escHtml(link) + '" data-id="' + escHtml(seenKey(ev)) + '">' + inner + "</a>"
             : '<div class="app-notif-item" data-id="' + escHtml(seenKey(ev)) + '">' + inner + "</div>";
-          return '<li class="' + (isNew ? "is-new" : "is-read") + '">' + body + "</li>";
+          var again = ev.again
+            ? '<button type="button" class="btn btn-secondary app-notif-again" data-again="' + escHtml(ev.again) + '" data-id="' + escHtml(seenKey(ev)) + '" aria-label="' +
+              escHtml(t("shell.notif.retry", "Retry") + ": " + eventTitle(ev)) + '"><i class="fa-solid fa-rotate-right" aria-hidden="true"></i> ' +
+              escHtml(t("shell.notif.retry", "Retry")) + "</button>"
+            : "";
+          return '<li class="' + (isNew ? "is-new" : "is-read") + '">' + body + again + "</li>";
         })
         .join("");
     }
@@ -447,9 +452,25 @@
     makePop(button, panel, {
       focusPanel: true,
       arrows: true,
-      itemSelector: ".app-notif-item[href], .app-notif-readall:not([disabled]), .app-notif-showread:not([hidden])",
+      itemSelector: ".app-notif-item[href], .app-notif-again:not([disabled]), .app-notif-readall:not([disabled]), .app-notif-showread:not([hidden])",
       onOpen: function () {
         paintList();
+      }
+    });
+
+    list.addEventListener("click", async function (event) {
+      var btn = event.target.closest("[data-again]");
+      if (!btn) return;
+      btn.disabled = true;
+      try {
+        await apiSend(btn.dataset.again, "POST", {});
+        markSeen([btn.dataset.id]);
+        showToast(t("shell.notif.retried", "Back in the queue"));
+        panel.focus();
+        refresh();
+      } catch (error) {
+        showToast(error.message);
+        btn.disabled = false;
       }
     });
 

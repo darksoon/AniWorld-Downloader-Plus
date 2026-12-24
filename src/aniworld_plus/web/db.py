@@ -266,6 +266,8 @@ _MIGRATIONS = {
         # downloads of this user skip the request step (like Jellyseerr's
         # "auto-approve" permission); admins never need it
         "auto_approve": "INTEGER NOT NULL DEFAULT 0",
+        # sign-ins from before this moment (Unix time) no longer count
+        "password_changed_at": "REAL",
     },
     "custom_paths": {"default_sites": "TEXT NOT NULL DEFAULT ''"},
     # episodes on disk under numbers the site does not list (NULL: not known yet)
@@ -415,7 +417,8 @@ def get_user(user_id):
     with session() as conn:
         return _row(
             conn,
-            "SELECT id, username, role, auth_method, auto_approve FROM users WHERE id = ?",
+            "SELECT id, username, role, auth_method, auto_approve, password_changed_at"
+            " FROM users WHERE id = ?",
             (user_id,),
         )
 
@@ -465,6 +468,18 @@ def delete_user(user_id):
             return False, "Cannot delete the last admin"
         conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
     return True, None
+
+
+def set_password(user_id, password):
+    """Give a local account a new password; its other sign-ins end with that."""
+    with session() as conn:
+        return bool(
+            conn.execute(
+                "UPDATE users SET password_hash = ?, password_changed_at = ?"
+                " WHERE id = ? AND auth_method = 'local'",
+                (generate_password_hash(password), time.time(), user_id),
+            ).rowcount
+        )
 
 
 def update_user_role(user_id, role):

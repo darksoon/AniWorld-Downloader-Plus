@@ -600,3 +600,17 @@
 .tg-events input { width: 18px; height: 18px; accent-color: var(--accent); }
 .tg-events .toggle-inline { display: flex; align-items: center; gap: 10px; min-height: 28px; }
 #telegramStatus { white-space: normal; text-transform: none; letter-spacing: 0; }
+
+/* Tables on a phone: users become small cards, the others scroll sideways */
+.users-table td:last-child { white-space: nowrap; text-align: right; }
+@media (max-width: 768px) {
+  .sv3-card .data-table:not(.users-table) { display: block; overflow-x: auto; }
+  .users-table, .users-table tbody { display: block; }
+  .users-table thead, .users-table td:first-child, .users-table td:nth-child(4) { display: none; }
+  .users-table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 14px 0; border-top: 1px solid var(--border); }
+  .users-table td { padding: 0; border: 0; }
+  .users-table td:nth-child(2) { flex: 1 1 100%; font-weight: 600; overflow-wrap: anywhere; }
+  .users-table td:last-child { flex: 1 1 100%; text-align: left; white-space: normal; }
+  .users-table td > .muted { display: none; }
+  .users-table .btn { min-height: 38px; }
+}

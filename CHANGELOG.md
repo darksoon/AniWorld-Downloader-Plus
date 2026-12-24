@@ -4,6 +4,36 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.23.0
+
+### 🇩🇪 Deutsch
+
+**Neu**
+
+- **Passwort ändern:** Jeder ändert sein Passwort unter „Mein Konto“ im Kontomenü. Admins vergeben in der Benutzerverwaltung ein neues. Alle anderen Geräte des Kontos werden dabei abgemeldet.
+- **Wiederholen in der Glocke:** Fehlgeschlagene Downloads lassen sich direkt aus der Benachrichtigung neu starten.
+- **Solange mit Untertiteln:** Merklisten-Serien laden auf Wunsch schon Folgen mit deutschen Untertiteln. Die Synchro kommt nach, sobald es sie gibt. Der Haken sitzt unter „Verbessern“ → „Wartet“.
+- **Platzbedarf im Download-Dialog:** Unter der Folgenliste steht, wie viel Platz die Auswahl ungefähr braucht, und ob er reicht.
+
+**Behoben**
+
+- Kalender-Abo unter Windows: Die Uhrzeiten stimmen jetzt auch dort.
+- Die Benutzerverwaltung passt wieder auf den Handy-Bildschirm.
+
+### 🇬🇧 English
+
+**New**
+
+- **Change your password:** everybody changes their own password under "My account" in the account menu. Admins set a new one in the user management. All other devices of the account are signed out.
+- **Retry in the bell:** failed downloads can be started again right from the notification.
+- **Subtitles until then:** series on the watch list can load episodes with German subtitles for now. The dub follows once it is out. The tick is under "Improve" → "Waiting".
+- **Room needed in the download dialog:** below the episode list you see roughly how much room the selection takes, and whether it fits.
+
+**Fixed**
+
+- Calendar subscription on Windows: the times are right there as well.
+- The user management fits the phone screen again.
+
 ## 5.22.0
 
 ### 🇩🇪 Deutsch

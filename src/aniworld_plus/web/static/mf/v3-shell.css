@@ -737,3 +737,14 @@ button.sidebar-version:not(:disabled):hover { color: var(--text-primary); }
 @media (max-width: 768px) {
   .update-banner { left: 16px; right: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); max-width: none; }
 }
+
+/* Under the text of a failed download, in line with it */
+.app-notif-again {
+  min-height: 38px;
+  margin: -4px 18px 14px 76px;
+  padding: 0 14px;
+  font-size: 0.84rem;
+}
+@media (max-width: 768px) {
+  .app-notif-again { margin-left: 66px; }
+}

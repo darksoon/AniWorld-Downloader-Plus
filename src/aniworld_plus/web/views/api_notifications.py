@@ -140,7 +140,7 @@ def _queue_events(conn):
     finished_ids = set()
     rows = db._rows(
         conn,
-        "SELECT id, title, status, total_episodes, errors, captcha_url, parked, "
+        "SELECT id, title, status, total_episodes, errors, captcha_url, parked, username, "
         "parked_at, created_at, started_at, completed_at FROM download_queue "
         "WHERE (status IN ('completed', 'failed') AND completed_at IS NOT NULL) "
         "OR (status = 'queued' AND parked = 1) "
@@ -190,17 +190,21 @@ def _queue_events(conn):
             ok = max(0, total - failed)
         if row["status"] == "failed":
             failed = max(failed, total - ok, 1)
-        events.append(
-            _download_event(
-                f"dl:{row['id']}",
-                title,
-                ok,
-                failed,
-                _iso(row["completed_at"]),
-                "/history",
-                "/queue",
-            )
+        event = _download_event(
+            f"dl:{row['id']}",
+            title,
+            ok,
+            failed,
+            _iso(row["completed_at"]),
+            "/history",
+            "/queue",
         )
+        if failed:
+            # everything again, or only what failed of a finished item
+            again = "retry" if row["status"] == "failed" else "resume"
+            event["again"] = f"/api/queue/{row['id']}/{again}"
+            event["owner"] = row["username"]
+        events.append(event)
     return events, finished_ids
 
 
@@ -635,12 +639,25 @@ def notifications():
         return jsonify({"error": "limit must be a whole number"}), 400
     limit = max(1, min(limit, MAX_LIMIT))
     events = apply_read_state(build(limit, admin=_is_admin()), _scope())
+    _only_own_retries(events)
     return jsonify(
         {
             "events": events,
             "now": _iso(time.time()),
         }
     )
+
+
+def _only_own_retries(events):
+    """Nobody is offered to repeat a download of somebody else."""
+    from .api_queue import _may_manage, _viewer
+
+    viewer = _viewer()
+    for event in events:
+        if "again" in event and not _may_manage(
+            viewer, {"username": event.pop("owner")}
+        ):
+            del event["again"]
 
 
 def mark_read():

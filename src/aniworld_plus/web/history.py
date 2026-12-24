@@ -20,7 +20,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, timedelta
 from pathlib import Path
-from urllib.parse import unquote, urlencode
+from statistics import median
+from urllib.parse import unquote, urlencode, urlsplit
 
 from ..logger import get_logger
 from . import db
@@ -350,6 +351,31 @@ def record(
             _schedule_probe(path_text)
         except Exception as exc:
             logger.debug("Download history: format probe not started: %s", exc)
+
+
+def usual_size(series_url):
+    """Bytes an episode usually has: of this series, else of its site, or None."""
+    from ..providers import normalize_url
+
+    _ensure()
+    host = urlsplit(series_url).hostname or ""
+    with db.session() as conn:
+        for where, value, enough in (
+            ("series_url = ?", normalize_url(series_url), 1),
+            ("series_url LIKE ?", f"%://{host}/%" if host else "", 5),
+        ):
+            sizes = [
+                row[0]
+                for row in conn.execute(
+                    "SELECT size FROM homelab_download_history"
+                    f" WHERE status = 'ok' AND size > 0 AND {where}"
+                    " ORDER BY id DESC LIMIT 60",
+                    (value,),
+                )
+            ]
+            if len(sizes) >= enough:
+                return int(median(sizes))
+    return None
 
 
 def used_folder(folder):

@@ -38,7 +38,9 @@ Nobody needs Jellyfin. Create accounts with a name and a password (at least 8 ch
 | Change the order, pause, clear finished ones | yes | no |
 | Check the library, Auto-Sync, watch list, settings | yes | no |
 
-There is no self-registration. Passwords cannot be changed yet: delete the account and create it again.
+There is no self-registration.
+
+**Changing a password:** everybody changes their own in the account menu at the top right → **My account**. When somebody forgot theirs, an admin sets a new one with **New password** in the user management. Either way all other devices of that account are signed out.
 
 ## Signing in with Jellyfin
 

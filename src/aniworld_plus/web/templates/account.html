@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}My account - AniWorld Downloader{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='mf/account.css') }}?v={{ app_version }}" />
+{% endblock %}
+
+{% block content %}
+<div class="container acc-page">
+  <h1 data-i18n="account.title">My account</h1>
+  <p class="acc-name">{{ account.username }}</p>
+  {% if changed %}<p class="acc-note is-ok" role="status" data-i18n="account.changed">The password is changed. All other devices are signed out.</p>{% endif %}
+  {% if error %}<p class="acc-note is-bad" role="alert" data-error>{{ error }}</p>{% endif %}
+  {% if account.auth_method == 'local' %}
+  <form method="post" class="acc-card">
+    <h2 data-i18n="account.password">Change password</h2>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+    <input type="text" name="username" value="{{ account.username }}" autocomplete="username" hidden />
+    <label><span data-i18n="account.current">Current password</span>
+      <input type="password" name="current" autocomplete="current-password" required /></label>
+    <label><span data-i18n="account.new">New password (at least 8 characters)</span>
+      <input type="password" name="password" autocomplete="new-password" minlength="{{ min_length }}" required /></label>
+    <label><span data-i18n="account.repeat">Repeat new password</span>
+      <input type="password" name="confirm" autocomplete="new-password" minlength="{{ min_length }}" required /></label>
+    <button type="submit" class="btn btn-primary" data-i18n="account.save">Save password</button>
+    <p class="acc-hint" data-i18n="account.hint">Every other device signed in with this account has to sign in again.</p>
+  </form>
+  {% else %}
+  <p class="acc-card" data-i18n="account.elsewhere">You sign in with an account from another service, such as Jellyfin. Change the password there.</p>
+  {% endif %}
+</div>
+<script>
+  (function () {
+    var box = document.querySelector("[data-error]");
+    if (box) box.textContent = t("account.error." + box.textContent.trim(), box.textContent);
+  })();
+</script>
+{% endblock %}

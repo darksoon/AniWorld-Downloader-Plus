@@ -790,16 +790,16 @@
       {% call card("h-users", "fa-users", "settings.users", "User Management", wide=True) %}
           {% if not force_sso %}
           <div class="inline-form">
-            <input type="text" id="newUsername" placeholder="Username" autocomplete="off" />
-            <input type="password" id="newPassword" placeholder="Password" autocomplete="new-password" />
+            <input type="text" id="newUsername" placeholder="Username" data-i18n-placeholder="settings.new_username" aria-label="Username" autocomplete="off" />
+            <input type="password" id="newPassword" placeholder="Password" data-i18n-placeholder="settings.new_user_password" aria-label="Password" autocomplete="new-password" />
             <select id="newRole">
-              <option value="user">User</option>
+              <option value="user" data-i18n="shell.account.role_user">User</option>
               <option value="admin">Admin</option>
             </select>
             <button class="btn btn-primary" id="addUserBtn" data-i18n="common.add">Add</button>
           </div>
           {% endif %}
-          <table class="data-table">
+          <table class="data-table users-table">
             <thead>
               <tr>
                 <th>ID</th>

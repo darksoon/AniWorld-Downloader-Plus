@@ -97,5 +97,21 @@ window.addTranslations("de", {
   "shell.account.api_keys": "API-Schlüssel",
   "shell.account.users": "Benutzer",
   "shell.account.about": "Über",
-  "shell.account.sign_out": "Abmelden"
+  "shell.account.sign_out": "Abmelden",
+  "shell.account.mine": "Mein Konto",
+  "shell.notif.retry": "Wiederholen",
+  "shell.notif.retried": "Wieder in der Warteschlange",
+  "account.title": "Mein Konto",
+  "account.password": "Passwort ändern",
+  "account.current": "Aktuelles Passwort",
+  "account.new": "Neues Passwort (mindestens 8 Zeichen)",
+  "account.repeat": "Neues Passwort wiederholen",
+  "account.save": "Passwort speichern",
+  "account.hint": "Alle anderen Geräte, die mit diesem Konto angemeldet sind, müssen sich neu anmelden.",
+  "account.changed": "Das Passwort ist geändert. Alle anderen Geräte sind abgemeldet.",
+  "account.elsewhere": "Du meldest dich mit einem Konto eines anderen Dienstes an, zum Beispiel Jellyfin. Ändere das Passwort dort.",
+  "account.error.Password must be at least 8 characters.": "Das Passwort braucht mindestens 8 Zeichen.",
+  "account.error.Passwords do not match.": "Die Passwörter stimmen nicht überein.",
+  "account.error.Too many failed attempts. Try again later.": "Zu viele Fehlversuche. Versuch es später noch einmal.",
+  "account.error.The current password is wrong.": "Das aktuelle Passwort ist falsch."
 });

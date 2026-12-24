@@ -35,6 +35,7 @@ A small mark on a poster means you already have this title in a library.
 - **Target** – the library the files go to (only shown when you have more than one).
 - **Exclude from Auto-Sync** – Auto-Sync will never queue this series by itself.
 - **Episodes** – tick single episodes, a whole season (**All**) or everything (**Select all**). Episodes already in the queue are marked and cannot be picked twice.
+- Below the list you see **how much room** the selection will take, estimated from your earlier downloads. The line turns red when it does not fit.
 
 ## Queue
 
@@ -75,7 +76,7 @@ Every finished and failed episode with time, size, hoster and language. On top: 
 
 <img src="../images/en/bell.webp" width="820">
 
-The bell collects what happened while you were away: finished and failed downloads, waiting captchas, finished library checks, watch-list hits, expired logins. **Mark all as read** clears the badge.
+The bell collects what happened while you were away: finished and failed downloads, waiting captchas, finished library checks, watch-list hits, expired logins. **Retry** starts a failed download again right there. **Mark all as read** clears the badge.
 
 ## Keyboard
 

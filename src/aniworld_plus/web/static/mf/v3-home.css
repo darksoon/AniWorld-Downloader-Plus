@@ -906,3 +906,4 @@ html[data-theme="light"] .v3home-hero-art {
 .watch-btn.is-on { color: #f5c542; border-color: rgba(245, 197, 66, 0.45); }
 .watch-btn.is-on span { color: var(--text, inherit); }
 .watch-note { margin: 6px 0 0; font-size: 0.85rem; color: var(--text-muted, #9aa3b2); }
+.watch-btn { max-width: 100%; white-space: normal; text-align: left; }

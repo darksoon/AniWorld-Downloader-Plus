@@ -186,7 +186,7 @@ def _sign_in(user):
     session["user_id"] = user["id"]
     session["user_name"] = user["username"]
     session["user_role"] = user["role"]
-    session["_role_checked"] = time.time()
+    session["_role_checked"] = session["_since"] = time.time()
 
 
 def refresh_session_role():
@@ -198,7 +198,7 @@ def refresh_session_role():
         return None
 
     user = db.get_user(user_id)
-    if not user:
+    if not user or (user["password_changed_at"] or 0) > session.get("_since", 0):
         session.clear()
         return redirect(url_for("auth.login"))
     session["user_role"] = user["role"]
@@ -250,6 +250,10 @@ def _validate_account(username, password):
         return (
             "Username may only contain letters, digits, dots, hyphens and underscores."
         )
+    return _validate_password(password)
+
+
+def _validate_password(password):
     if len(password) < MIN_PASSWORD_LENGTH:
         return f"Password must be at least {MIN_PASSWORD_LENGTH} characters."
     return None
@@ -493,6 +497,67 @@ def admin_create_user():
     except sqlite3.IntegrityError:
         return jsonify({"error": "That username is already taken"}), 409
     return jsonify({"id": user_id, "username": username, "role": role})
+
+
+@auth_bp.route("/account", methods=["GET", "POST"])
+@login_required
+def account():
+    """The signed-in user's own page: a new password for local accounts."""
+    user = db.get_user(session.get("user_id"))
+    if not user:
+        return redirect(url_for("auth.login"))
+    error = None
+    if request.method == "POST" and user["auth_method"] == "local":
+        error = _change_password(user)
+        if not error:
+            return redirect(url_for("auth.account", changed=1))
+    return render_template(
+        "account.html",
+        account=user,
+        error=error,
+        changed=request.args.get("changed") == "1" and not error,
+        min_length=MIN_PASSWORD_LENGTH,
+    )
+
+
+def _change_password(user):
+    """Check the form and save the new password. Returns an error text or None."""
+    fresh = request.form.get("password") or ""
+    ip = request.remote_addr
+    throttle = current_app.extensions["login_throttle"]
+    error = _validate_password(fresh)
+    if error:
+        return error
+    if fresh != (request.form.get("confirm") or ""):
+        return "Passwords do not match."
+    # Somebody at an open browser must not guess the old one either
+    if throttle.attempt(ip, user["username"]):
+        return "Too many failed attempts. Try again later."
+    if not db.verify_user(user["username"], request.form.get("current") or ""):
+        return "The current password is wrong."
+    throttle.record_success(user["username"], ip)
+    db.set_password(user["id"], fresh)
+    session["_since"] = time.time()  # this sign-in stays, all others end
+    logger.info("Password changed: user=%s", user["username"])
+    return None
+
+
+@auth_bp.route("/admin/api/users/<int:user_id>/password", methods=["PUT"])
+@admin_required
+def admin_set_password(user_id):
+    data = request.get_json(silent=True)
+    password = data.get("password") if isinstance(data, dict) else None
+    if not isinstance(password, str):
+        return jsonify({"error": "password is required"}), 400
+    error = _validate_password(password)
+    if error:
+        return jsonify({"error": error}), 400
+    if not db.set_password(user_id, password):
+        return jsonify({"error": "Only local accounts have a password here"}), 404
+    if user_id == session.get("user_id"):
+        session["_since"] = time.time()
+    logger.info("Password reset by an admin: user id=%s", user_id)
+    return jsonify({"ok": True})
 
 
 @auth_bp.route("/admin/api/users/<int:user_id>", methods=["DELETE"])

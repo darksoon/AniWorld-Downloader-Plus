@@ -170,6 +170,9 @@
             {{ icon('theme') }}<span data-i18n="shell.account.dark">Dark mode</span>
             <span class="app-menu-switch" aria-hidden="true"></span>
           </button>
+          {% if signed_in %}
+          <a role="menuitem" class="app-menu-item" href="{{ url_for('auth.account') }}">{{ icon('user') }}<span data-i18n="shell.account.mine">My account</span></a>
+          {% endif %}
           {% if signed_in and current_user.role == 'admin' %}
           <div class="app-menu-sep" role="separator"></div>
           <a role="menuitem" class="app-menu-item" href="{{ url_for('pages.settings') }}#api">{{ icon('key') }}<span data-i18n="shell.account.api_keys">API keys</span></a>

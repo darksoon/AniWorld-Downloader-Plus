@@ -648,7 +648,7 @@
       rebuildLanguageOptions();
       fillProviderSelect(["megakino", "moflix"].includes(currentSite) ? [] : window.STATIC_PROVIDERS);
     }
-    loadCustomPaths();
+    loadCustomPaths().then(() => token === openToken && loadUsualSize());
     loadAutosyncExclusion(url);
     loadWatchState(url);
 
@@ -965,6 +965,44 @@
     syncSelectAll();
   });
 
+  /* How much room the ticked episodes will take, from earlier downloads */
+  let usualSize = null;
+
+  async function loadUsualSize() {
+    usualSize = null;
+    paintSize();
+    if (!seriesUrl || isMangaFire(seriesUrl)) return;
+    const token = openToken;
+    const query = new URLSearchParams({ url: seriesUrl, language: languageSelect.value });
+    if (customPathSelect.value) query.set("custom_path_id", customPathSelect.value);
+    try {
+      const data = await apiFetch(`/api/download/size?${query}`);
+      if (token === openToken) usualSize = data;
+    } catch (e) {
+      // only a hint
+    }
+    paintSize();
+  }
+
+  function paintSize() {
+    const hint = el("sizeHint");
+    const n = accordion.querySelectorAll(selector(false)).length;
+    hint.hidden = !n || !usualSize || !usualSize.episode;
+    if (hint.hidden) return;
+    const gigabytes = (bytes) =>
+      `${(bytes / 1024 ** 3).toLocaleString(window.UI_LANGUAGE || undefined, { maximumFractionDigits: 1 })} GB`;
+    const needed = n * usualSize.episode;
+    const values = { n, size: gigabytes(needed), free: gigabytes(usualSize.free || 0) };
+    const full = usualSize.free !== null && needed > usualSize.free;
+    hint.classList.toggle("is-bad", full);
+    hint.textContent = full
+      ? t("index.size_full", "{n} selected, about {size}. Only {free} are free.", values)
+      : t("index.size", "{n} selected, about {size}", values);
+  }
+
+  accordion.addEventListener("change", () => window.setTimeout(paintSize));
+  customPathSelect.addEventListener("change", loadUsualSize);
+
   function syncSelectAll() {
     const boxes = accordion.querySelectorAll(".episode-item input[type=checkbox]");
     selectAll.checked = boxes.length > 0 && Array.from(boxes).every((box) => box.checked);
@@ -975,6 +1013,7 @@
     accordion.querySelectorAll("input[type=checkbox]").forEach((box) => {
       box.checked = selectAll.checked;
     });
+    paintSize();
   });
 
   async function loadAllSeasons() {

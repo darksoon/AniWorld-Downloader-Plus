@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import threading
 import time
 from datetime import UTC, datetime
@@ -28,6 +29,7 @@ except ValueError:
     CHECK_HOURS = 4.0
 # The page, the push and the bell all promise German, so it is fixed
 WATCH_LANGUAGE = "German Dub"
+MEANWHILE_LANGUAGE = "German Sub"  # until then, for entries that want it
 # Only the episode sites carry per-episode language badges
 SUPPORTED_HOSTS = ("aniworld.to/", "s.to/", "serienstream.to/")
 
@@ -63,6 +65,16 @@ def _now():
 
 def _ensure(conn):
     conn.execute(_SCHEMA)
+    known = {row[1] for row in conn.execute("PRAGMA table_info(homelab_watchlist)")}
+    if "meanwhile" not in known:
+        try:
+            conn.execute(
+                "ALTER TABLE homelab_watchlist"
+                " ADD COLUMN meanwhile INTEGER NOT NULL DEFAULT 0"
+            )
+        except sqlite3.OperationalError as exc:  # another thread was faster
+            if "duplicate column" not in str(exc):
+                raise
 
 
 def supported(url):
@@ -155,6 +167,45 @@ def _update(entry_id, **values):
             f"UPDATE homelab_watchlist SET {cols} WHERE id = ?",
             (*values.values(), entry_id),
         )
+
+
+def set_meanwhile(entry_id, enabled):
+    """Whether episodes not dubbed yet are loaded with subtitles for now."""
+    with _lock, db.session() as conn:
+        _ensure(conn)
+        return bool(
+            conn.execute(
+                "UPDATE homelab_watchlist SET meanwhile = ? WHERE id = ?",
+                (int(enabled), entry_id),
+            ).rowcount
+        )
+
+
+def _queue_meanwhile(entry, title, dubbed):
+    """Queue what is only out with subtitles. The dub joins the file later."""
+    from . import ignored_episodes
+    from .autosync import _default_provider
+
+    url, path_id = entry["series_url"], entry.get("custom_path_id")
+    _title, _poster, found = available_episodes(url, MEANWHILE_LANGUAGE)
+    skip = {normalize_url(u) for u in dubbed}
+    for language in (entry["language"], MEANWHILE_LANGUAGE):
+        skip |= _downloaded_urls(url, language)
+        skip |= db.active_episode_urls(url, language, path_id)
+    fresh = ignored_episodes.split([u for u in found if normalize_url(u) not in skip])
+    if not fresh[0]:
+        return 0
+    db.add_to_queue(
+        title=title,
+        series_url=url,
+        episodes=fresh[0],
+        language=MEANWHILE_LANGUAGE,
+        provider=_default_provider(),
+        custom_path_id=path_id,
+        source="watchlist",
+    )
+    logger.info("watchlist: %s, %d episode(s) with subtitles", title, len(fresh[0]))
+    return len(fresh[0])
 
 
 def _downloaded_urls(series_url, language):
@@ -304,6 +355,8 @@ def check_entry(entry, dry=False):
         updates["found_count"] = len(found)
     if not dry and updates:
         _update(entry["id"], **updates)
+    if entry.get("meanwhile") and not dry:
+        result["meanwhile"] = _queue_meanwhile(entry, title, found)
     return result
 
 

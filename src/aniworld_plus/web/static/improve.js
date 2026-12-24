@@ -948,7 +948,10 @@
           <a class="imp-name" href="${esc(row.series_url)}" target="_blank" rel="noopener noreferrer">${esc(title)}</a>
           <span class="imp-meta" title="${esc(row.last_error || "")}"><span class="${cls}"><i class="fa-solid ${icon}" aria-hidden="true"></i> ${esc(text)}</span>${checked ? ` · ${esc(checked)}` : ""}</span>
         </div>
-        <div class="imp-actions"><button type="button" class="btn btn-ghost imp-btn" data-remove="${esc(row.id)}" data-key="r${esc(row.id)}" data-title="${esc(title)}">${esc(t("watchlist.remove", "Remove"))}</button></div>
+        <div class="imp-actions"><label class="imp-sub" title="${esc(t("watchlist.meanwhile_hint", "Episodes not dubbed yet are loaded with German subtitles. The dub joins the file once it is out."))}">
+          <input type="checkbox" data-sub="${esc(row.id)}" data-key="s${esc(row.id)}" ${row.meanwhile ? "checked" : ""}
+            aria-label="${esc(t("watchlist.meanwhile_for", "Load {title} with subtitles until then", { title }))}"> ${esc(t("watchlist.meanwhile", "Subtitles until then"))}</label>
+        <button type="button" class="btn btn-ghost imp-btn" data-remove="${esc(row.id)}" data-key="r${esc(row.id)}" data-title="${esc(title)}">${esc(t("watchlist.remove", "Remove"))}</button></div>
       </div>`;
     }
 
@@ -971,6 +974,22 @@
       if (data.running) timer = setTimeout(load, 4000);
       paint(list, rows.length ? rows.map(rowOf).join("") : empty("fa-star", t("watchlist.empty", "Nothing on the watch list yet.")));
     }
+
+    list.addEventListener("change", async (event) => {
+      const box = event.target.closest("[data-sub]");
+      if (!box) return;
+      box.disabled = true;
+      try {
+        await apiSend(`/api/watchlist/${box.dataset.sub}`, "PUT", { meanwhile: box.checked });
+        showToast(box.checked
+          ? t("watchlist.meanwhile_on", "Episodes with German subtitles are loaded until the dub is out")
+          : t("watchlist.meanwhile_off", "Waiting for the dub only"));
+      } catch (error) {
+        showToast(error.message);
+      }
+      list._html = null;
+      load();
+    });
 
     list.addEventListener("click", async (event) => {
       const btn = event.target.closest("[data-remove]");

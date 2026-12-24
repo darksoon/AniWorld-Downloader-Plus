@@ -129,3 +129,5 @@ a.imp-name:hover { text-decoration: underline; }
   /* above the tab bar of the phone */
   .imp-pick { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
 }
+.imp-sub { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; color: var(--text-secondary); font-size: 0.86rem; cursor: pointer; }
+.imp-sub input { width: 20px; height: 20px; accent-color: var(--accent); }
