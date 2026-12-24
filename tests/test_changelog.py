@@ -18,4 +18,11 @@ def test_the_version_has_its_notes():
         text,
         re.MULTILINE | re.DOTALL,
     )
-    assert section and section[1].strip(), f"CHANGELOG.md has no notes for {version}"
+    assert section, f"CHANGELOG.md has no notes for {version}"
+    for language in ("Deutsch", "English"):
+        notes = re.search(
+            rf"^### [^\n]*{language}\n(.*?)(?=^### |\Z)",
+            section[1],
+            re.MULTILINE | re.DOTALL,
+        )
+        assert notes and "\n- " in notes[1], f"{version} has no notes in {language}"
