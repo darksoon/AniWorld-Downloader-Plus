@@ -4,6 +4,24 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.21.1
+
+### 🇩🇪 Deutsch
+
+Enthält alles aus 5.21.0, das keine eigene Release-Seite hat.
+
+**Behoben**
+
+- Befehle wie `aniworldplus config show` legen keine `.env` mehr an, wenn es noch keine gibt.
+
+### 🇬🇧 English
+
+Contains everything from 5.21.0, which has no release page of its own.
+
+**Fixed**
+
+- Commands such as `aniworldplus config show` no longer create a `.env` when there is none yet.
+
 ## 5.21.0
 
 ### 🇩🇪 Deutsch

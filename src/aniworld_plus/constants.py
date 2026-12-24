@@ -5,6 +5,8 @@ Importing this module has no side effects: it does not read or write the
 names, so existing ``from .config import ...`` imports keep working.
 """
 
+import re
+
 # Exit codes used by every CLI path.
 EXIT_OK = 0
 EXIT_FAILURE = 1
@@ -98,3 +100,24 @@ LANGUAGE_ALIASES = {
     "en-dub": "English Dub",
     "dub-en": "English Dub",
 }
+
+# The programme is named behind the "#", in front of it is only the website
+_MEDIATHEK = r"^https?://(?:www\.)?mediathekviewweb\.de/?#query=[^\s&]*&"
+MEDIATHEK_SERIES_PATTERN = re.compile(rf"{_MEDIATHEK}sendung=[^\s&]+$")
+MEDIATHEK_SEASON_PATTERN = re.compile(
+    rf"{_MEDIATHEK}sendung=[^\s&]+&staffel=\d{{1,4}}$"
+)
+MEDIATHEK_EPISODE_PATTERN = re.compile(
+    rf"{_MEDIATHEK}(?:sendung=[^\s&]+&staffel=\d{{1,4}}&folge=\d{{1,4}}"
+    r"|titel=[^\s&]+&thema=[^\s&]+(?:&datum=\d{4}-\d\d-\d\d)?)$"
+)
+MEDIATHEK_PATTERN = re.compile(
+    "|".join(
+        pattern.pattern
+        for pattern in (
+            MEDIATHEK_SERIES_PATTERN,
+            MEDIATHEK_SEASON_PATTERN,
+            MEDIATHEK_EPISODE_PATTERN,
+        )
+    )
+)

@@ -8,12 +8,12 @@ import re
 import time
 from urllib.parse import urlsplit
 
-from ...config import (
+from ...constants import (
     MEDIATHEK_EPISODE_PATTERN,
     MEDIATHEK_PATTERN,
     MEDIATHEK_SEASON_PATTERN,
+    SUPPORTED_PROVIDERS,
 )
-from ...constants import SUPPORTED_PROVIDERS
 from . import EXIT_OK, EXIT_PROBLEM, UsageError
 
 # What the web UI's queue groups are called, in order

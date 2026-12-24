@@ -12,7 +12,15 @@ from niquests.adapters import HTTPAdapter
 
 # Re-exported: these used to be defined here and are imported from config.
 from .appinfo import PROJECT_REPO, VERSION  # noqa: F401
-from .constants import ACTION_METHODS, LANG_LABELS, SUPPORTED_PROVIDERS  # noqa: F401
+from .constants import (  # noqa: F401
+    ACTION_METHODS,
+    LANG_LABELS,
+    MEDIATHEK_EPISODE_PATTERN,
+    MEDIATHEK_PATTERN,
+    MEDIATHEK_SEASON_PATTERN,
+    MEDIATHEK_SERIES_PATTERN,
+    SUPPORTED_PROVIDERS,
+)
 from .env import (
     CA_BUNDLE_ENV_VARS,
     ENV_TEMPLATE_PATH,
@@ -534,27 +542,6 @@ def _mpv_config_dir():
 MPV_CONFIG_DIR = _mpv_config_dir()
 MPV_SCRIPTS_DIR = MPV_CONFIG_DIR / "scripts"
 
-
-# The programme is named behind the "#", in front of it is only the website
-_MEDIATHEK = r"^https?://(?:www\.)?mediathekviewweb\.de/?#query=[^\s&]*&"
-MEDIATHEK_SERIES_PATTERN = re.compile(rf"{_MEDIATHEK}sendung=[^\s&]+$")
-MEDIATHEK_SEASON_PATTERN = re.compile(
-    rf"{_MEDIATHEK}sendung=[^\s&]+&staffel=\d{{1,4}}$"
-)
-MEDIATHEK_EPISODE_PATTERN = re.compile(
-    rf"{_MEDIATHEK}(?:sendung=[^\s&]+&staffel=\d{{1,4}}&folge=\d{{1,4}}"
-    r"|titel=[^\s&]+&thema=[^\s&]+(?:&datum=\d{4}-\d\d-\d\d)?)$"
-)
-MEDIATHEK_PATTERN = re.compile(
-    "|".join(
-        pattern.pattern
-        for pattern in (
-            MEDIATHEK_SERIES_PATTERN,
-            MEDIATHEK_SEASON_PATTERN,
-            MEDIATHEK_EPISODE_PATTERN,
-        )
-    )
-)
 
 MOFLIX_SERIES_PATTERN = re.compile(
     r"^https?://(?:www\.)?moflix-stream\.xyz/titles/(?P<title_id>[0-9]+)"
