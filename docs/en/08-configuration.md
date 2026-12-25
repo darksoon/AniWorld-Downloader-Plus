@@ -124,6 +124,7 @@ Toggles: `1` = on, `0` = off. Secrets (tokens, passwords, API keys) are left emp
 | `ANIWORLD_WEB_SESSION_DAYS` | `1` | Days a sign-in lasts without a visit. |
 | `ANIWORLD_REQUESTS` | `1` | Downloads of normal users need an approval. `0`: every user downloads directly. |
 | `ANIWORLD_REQUEST_LIMIT` | `0` | Requests per user in 7 days, `0` means no limit. |
+| `ANIWORLD_REQUEST_FREE_EPISODES` | `0` | How many episodes each user loads in 24 hours without approval. `0`: everything needs one. |
 | `ANIWORLD_JELLYFIN_URL` | – | Jellyfin server whose accounts may sign in. Empty means off. |
 | `ANIWORLD_JELLYFIN_ADMINS` | `1` | Jellyfin admins become admins here. |
 | `ANIWORLD_BACKUPS` | `7` | How many daily backups stay in the folder `backups` next to the database. `0` makes none. |
@@ -188,6 +189,7 @@ Explained in [Users & requests](10-users-requests.md).
 | `ANIWORLD_TELEGRAM_BOT_TOKEN` | – | Easier on the settings page: Notifications, Telegram. Token of your bot (from @BotFather). Empty = no messages. |
 | `ANIWORLD_TELEGRAM_CHAT_ID` | – | The chat the bot writes to. |
 | `ANIWORLD_TELEGRAM_EVENTS` | `captcha,better,dub,requests` | What to report, separated by commas: captcha, better, dub, requests, done |
+| `ANIWORLD_TELEGRAM_QUIET` | – | Quiet hours like `23:00-07:00`: messages arrive without a sound. Empty = none. |
 | `ANIWORLD_TELEGRAM_ENV_FILE` | – | Instead of the two above: a file with BOT_TOKEN= and CHAT_ID= lines. |
 | `ANIWORLD_PUBLIC_URL` | `http://localhost:8080` | Address you open the web UI with, for the links in the messages |
 

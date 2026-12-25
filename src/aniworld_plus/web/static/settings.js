@@ -200,6 +200,7 @@
     el("downloadPath").value = settings.download_path || "";
     el("tempDir").value = settings.temp_dir || "";
     el("requestLimit").value = settings.request_limit || 0;
+    el("requestFree").value = settings.request_free || 0;
     el("jellyfinUrl").value = settings.jellyfin_url || "";
     el("jellyfinKey").value = settings.jellyfin_key_set ? SECRET_PLACEHOLDER : "";
     el("uiLanguage").value = settings.ui_language;
@@ -223,7 +224,7 @@
   }
 
   /* ===== Login and requests ===== */
-  [["requestLimit", "request_limit"], ["jellyfinUrl", "jellyfin_url"]].forEach(([id, key]) => {
+  [["requestLimit", "request_limit"], ["requestFree", "request_free"], ["jellyfinUrl", "jellyfin_url"]].forEach(([id, key]) => {
     el(id).addEventListener("change", () => save({ [key]: el(id).value.trim() }));
   });
 
@@ -1065,6 +1066,9 @@
     const local = /^https?:\/\/(localhost|127\.)/.test(stored);
     el("telegramUrl").value = local ? window.location.origin : stored;
     el("telegramFile").hidden = telegram.source !== "file";
+    const [from = "", to = ""] = (telegram.quiet || "").split("-");
+    el("telegramQuietFrom").value = from;
+    el("telegramQuietTo").value = to;
     const on = telegram.events || [];
     el("telegramEvents").querySelectorAll("input").forEach((box) => {
       box.checked = on.includes(box.value);
@@ -1072,8 +1076,10 @@
   }
 
   function telegramPayload() {
+    const [from, to] = [el("telegramQuietFrom").value, el("telegramQuietTo").value];
     return {
       telegram: {
+        quiet: from || to ? `${from}-${to}` : "",
         token: el("telegramToken").value.trim(),
         chat_id: el("telegramChat").value.trim(),
         public_url: el("telegramUrl").value.trim(),

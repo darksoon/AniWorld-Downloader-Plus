@@ -622,3 +622,9 @@
 .bk-list small { display: block; color: var(--text-secondary); }
 .sv3-card .sv3-actions { flex-wrap: wrap; }
 #backupWaiting:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+
+/* Quiet hours */
+.tg-quiet { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 14px; }
+.tg-quiet .field-label { flex-basis: 100%; margin: 0; }
+.tg-quiet label { display: inline-flex; align-items: center; gap: 8px; }
+.tg-quiet input { min-height: 44px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-primary); color: var(--text-primary); font: inherit; font-size: 16px; }

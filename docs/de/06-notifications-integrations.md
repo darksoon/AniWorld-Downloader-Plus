@@ -25,6 +25,8 @@ Es gibt einen Chat für die ganze Installation, die Meldungen kommen in der Spra
 
 **Chat finden** klappt nicht, wenn ein anderes Programm die Nachrichten desselben Bots liest (z. B. n8n). Trag die Chat-ID dann von Hand ein oder leg für Plus einen eigenen Bot an.
 
+**Ruhezeit:** In dieser Zeit kommen Nachrichten an, aber ohne Ton. Die Testnachricht klingelt immer.
+
 Statt über die Seite geht es auch mit einer Datei mit den Zeilen `BOT_TOKEN=` und `CHAT_ID=`, auf die `ANIWORLD_TELEGRAM_ENV_FILE` zeigt. Token und Chat-ID aus den Einstellungen haben Vorrang.
 
 ## Kalender-Abo

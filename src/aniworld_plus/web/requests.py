@@ -31,9 +31,11 @@ PENDING, APPROVED, DECLINED, AVAILABLE, FAILED, CLOSED = (
 STATUSES = (PENDING, APPROVED, DECLINED, AVAILABLE, FAILED, CLOSED)
 MAX_EPISODES = 5000
 MAX_OPEN_PER_USER = 50
+BY_ITSELF = "*"  # decided_by of a request nobody had to approve; no name has a "*"
 PUSHES_PER_HOUR = 10  # messages one user can cause
 
 _push_lock = threading.Lock()
+_free_lock = threading.Lock()
 _pushed = {}  # user id -> moments of the last hour
 # what a request keeps of the download dialog's data; nothing else is stored
 _KEEP = (
@@ -82,6 +84,14 @@ def weekly_limit():
     """Requests a user may make per 7 days; 0 means no limit."""
     try:
         return max(0, int(os.getenv("ANIWORLD_REQUEST_LIMIT", "0")))
+    except ValueError:
+        return 0
+
+
+def daily_free():
+    """Episodes a user may load per 24 hours without anybody's approval."""
+    try:
+        return max(0, int(os.getenv("ANIWORLD_REQUEST_FREE_EPISODES", "0")))
     except ValueError:
         return 0
 
@@ -214,6 +224,49 @@ def _same_target(stored, kept):
     )
 
 
+def _through(request_id, user):
+    """Approve a new request that fits into what this user has free today."""
+    free = daily_free()
+    row = get(request_id)
+    # Where the address says nothing about the series, an admin has a look
+    if not free or not row or _public(row)["look"]:
+        return False
+    since = (datetime.now(UTC) - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
+    with _free_lock:
+        with db.session() as conn:
+            _ensure(conn)
+            used = conn.execute(
+                "SELECT COALESCE(SUM(episodes), 0) FROM homelab_requests"
+                " WHERE user_id = ? AND decided_by = ? AND decided_at >= ?",
+                (user["id"], BY_ITSELF, since),
+            ).fetchone()[0]
+        if used + row["episodes"] > free:
+            return False
+        try:
+            approve(request_id, BY_ITSELF, seen=row["episodes"])
+        except Exception as exc:
+            # It stays open, so an admin sees it
+            logger.warning(
+                "Request %s could not go through: %s", request_id, public_error(exc)
+            )
+            return False
+    return True
+
+
+def people():
+    """Who asked for how much in the last 7 days, the busiest first."""
+    since = (datetime.now(UTC) - timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S")
+    with db.session() as conn:
+        _ensure(conn)
+        rows = conn.execute(
+            "SELECT username, COUNT(*) AS requests, SUM(episodes) AS episodes,"
+            " SUM(status = ?) AS open FROM homelab_requests WHERE created_at >= ?"
+            " GROUP BY user_id, username ORDER BY episodes DESC LIMIT 50",
+            (PENDING, since),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def create(user, data, episodes):
     """Store a download request. Returns the new request's id."""
     kept = _clean(data, episodes)
@@ -263,7 +316,7 @@ def create(user, data, episodes):
             ),
         )
         new_id = cur.lastrowid
-    if not _may_push(user["id"]):
+    if _through(new_id, user) or not _may_push(user["id"]):
         return new_id
     _push(
         "requests",

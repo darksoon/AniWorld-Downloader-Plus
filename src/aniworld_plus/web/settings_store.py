@@ -28,6 +28,7 @@ from ..models.common.naming import (
 )
 from . import paths, schedule, telegram, update_check, webhook
 from .media import SITE_KEYS, SITE_LABELS, SITES_OFF_BY_DEFAULT, WORKING_PROVIDERS
+from .queue_pause import valid_window
 
 logger = get_logger(__name__)
 
@@ -69,6 +70,7 @@ TELEGRAM_KEYS = {
     "chat_id": "ANIWORLD_TELEGRAM_CHAT_ID",
     "events": "ANIWORLD_TELEGRAM_EVENTS",
     "public_url": "ANIWORLD_PUBLIC_URL",
+    "quiet": "ANIWORLD_TELEGRAM_QUIET",
 }
 
 _IP_LOOKUP_URLS = (
@@ -444,6 +446,7 @@ def access_settings():
     return {
         "requests_enabled": download_requests.enabled(),
         "request_limit": download_requests.weekly_limit(),
+        "request_free": download_requests.daily_free(),
         "jellyfin_url": os.environ.get("ANIWORLD_JELLYFIN_URL", "").strip(),
         "jellyfin_admins": os.environ.get("ANIWORLD_JELLYFIN_ADMINS", "1") != "0",
         "jellyfin_key_set": bool(
@@ -459,6 +462,12 @@ def _collect_access(data, updates):
         if not (text.isascii() and text.isdigit() and int(text) <= 1000):
             raise SettingsError("The request limit must be a number from 0 to 1000")
         updates["ANIWORLD_REQUEST_LIMIT"] = str(int(text))
+    if "request_free" in data:
+        raw = data["request_free"]
+        text = "0" if raw in (None, "") else str(raw).strip()
+        if not (text.isascii() and text.isdigit() and int(text) <= 1000):
+            raise SettingsError("The free episodes must be a number from 0 to 1000")
+        updates["ANIWORLD_REQUEST_FREE_EPISODES"] = str(int(text))
     if "jellyfin_url" in data:
         url = str(data["jellyfin_url"] or "").strip().rstrip("/")
         if url:
@@ -604,6 +613,7 @@ def telegram_settings():
         "events": telegram.events(),
         "available_events": list(telegram.EVENTS),
         "public_url": telegram.base_url(),
+        "quiet": telegram.quiet_hours(),
     }
 
 
@@ -646,6 +656,11 @@ def _collect_telegram(payload, updates):
         updates[TELEGRAM_KEYS["events"]] = ",".join(
             event for event in telegram.EVENTS if event in wanted
         )
+    if "quiet" in payload:
+        quiet = str(payload["quiet"] or "").strip()
+        if not valid_window(quiet):
+            raise SettingsError("The quiet hours need two different times")
+        updates[TELEGRAM_KEYS["quiet"]] = quiet
     if "public_url" in payload:
         url = str(payload["public_url"] or "").strip().rstrip("/")
         if url and not _http_url(url):
@@ -948,6 +963,7 @@ def _env_sections():
                 ("ANIWORLD_WEB_AUTH", _one_or_zero(_flag("ANIWORLD_WEB_AUTH"))),
                 ("ANIWORLD_REQUESTS", _one_or_zero(access["requests_enabled"])),
                 ("ANIWORLD_REQUEST_LIMIT", str(access["request_limit"])),
+                ("ANIWORLD_REQUEST_FREE_EPISODES", str(access["request_free"])),
                 ("ANIWORLD_JELLYFIN_URL", access["jellyfin_url"]),
                 ("ANIWORLD_JELLYFIN_ADMINS", _one_or_zero(access["jellyfin_admins"])),
             ],
@@ -981,6 +997,7 @@ def _env_sections():
                 ),
                 (TELEGRAM_KEYS["events"], ",".join(telegram.events())),
                 (TELEGRAM_KEYS["public_url"], telegram.base_url()),
+                (TELEGRAM_KEYS["quiet"], telegram.quiet_hours()),
             ],
         ),
     ]

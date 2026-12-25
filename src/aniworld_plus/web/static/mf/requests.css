@@ -35,3 +35,7 @@
 .rq-eps { font-size: 0.78rem; color: var(--text-muted, #9aa3b2); }
 .rq-eps summary { cursor: pointer; }
 .rq-eps ul { margin: 6px 0 0; padding-left: 18px; max-height: 180px; overflow: auto; word-break: break-all; }
+
+.rq-people:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; color: var(--text-secondary); font-size: 0.85rem; }
+.rq-person { padding: 5px 10px; border: 1px solid var(--border); border-radius: 8px; overflow-wrap: anywhere; }
+.rq-person b { color: var(--text-primary); }

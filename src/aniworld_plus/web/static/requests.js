@@ -2,6 +2,7 @@
 (function () {
   const list = document.getElementById("rqList");
   const count = document.getElementById("rqCount");
+  const peopleBox = document.getElementById("rqPeople");
   const quota = document.getElementById("rqQuota");
   const admin = !!window.RQ_ADMIN;
   let status = "pending";
@@ -53,7 +54,7 @@
       `<span><i class="fa-solid fa-film" aria-hidden="true"></i>${esc(t("requests.episodes", "{n} episode(s)", { n: r.episodes }))}</span>`,
       `<span><i class="fa-solid fa-language" aria-hidden="true"></i>${esc(r.language || "")}</span>`,
       `<span><i class="fa-regular fa-clock" aria-hidden="true"></i>${esc(when(r.created_at))}</span>`,
-      r.decided_by ? `<span><i class="fa-solid fa-user-check" aria-hidden="true"></i>${esc(r.decided_by)}</span>` : ""
+      r.decided_by ? `<span><i class="fa-solid fa-user-check" aria-hidden="true"></i>${esc(r.decided_by === "*" ? t("requests.by_itself", "without approval") : r.decided_by)}</span>` : ""
     ].join("");
     let actions = "";
     if (r.status === "pending" && admin) {
@@ -101,6 +102,10 @@
     quota.textContent = !admin && data.limit
       ? t("requests.quota", "{used} of {limit} requests in the last 7 days", { used: data.used, limit: data.limit })
       : "";
+    const people = data.people || [];
+    peopleBox.hidden = !people.length;
+    peopleBox.innerHTML = `<span>${esc(t("requests.people", "Last 7 days"))}</span>` + people.map((p) =>
+      `<span class="rq-person"><b>${esc(p.username || "?")}</b> ${esc(t("requests.person", "{requests} request(s), {episodes} episode(s)", p))}</span>`).join("");
     list.innerHTML = rows.length
       ? rows.map(row).join("")
       : `<div class="empty-state"><i class="fa-solid fa-inbox" aria-hidden="true"></i><p>${esc(

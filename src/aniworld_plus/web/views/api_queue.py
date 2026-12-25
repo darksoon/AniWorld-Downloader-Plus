@@ -145,7 +145,9 @@ def start_download():
             return jsonify(
                 {"error": download_requests.public_error(exc)}
             ), 429 if limited else 400
-        return jsonify({"requested": request_id, "queued": 0}), 202
+        row = download_requests.get(request_id)
+        through = bool(row and row["decided_by"] == download_requests.BY_ITSELF)
+        return jsonify({"requested": request_id, "queued": 0, "through": through}), 202
 
     with _enqueue_lock:
         return _enqueue(data, episodes, language, provider, custom_path_id)

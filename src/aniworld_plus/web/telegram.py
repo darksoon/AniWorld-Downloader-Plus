@@ -11,6 +11,7 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime
 
 from ..logger import get_logger
 
@@ -101,13 +102,31 @@ def _call(token, method, params, timeout=20):
         raise TelegramError("network") from None
 
 
+def quiet_hours():
+    """ "23:00-07:00", or "" when every message may ring."""
+    from .queue_pause import valid_window
+
+    window = _env("ANIWORLD_TELEGRAM_QUIET")
+    return window if valid_window(window) else ""
+
+
+def _quiet(now=None):
+    from .queue_pause import _window_state
+
+    window = quiet_hours()
+    return bool(window) and _window_state(window, now or datetime.now())[0]
+
+
 def send(text):
-    """Send to the configured chat. Never raises."""
+    """Send to the configured chat, without a sound at night. Never raises."""
     cfg = config()
     if not cfg:
         return
+    message = {"chat_id": cfg["chat"], "text": text}
+    if _quiet():
+        message["disable_notification"] = "true"
     try:
-        _call(cfg["token"], "sendMessage", {"chat_id": cfg["chat"], "text": text})
+        _call(cfg["token"], "sendMessage", message)
     except TelegramError as exc:
         logger.warning("Telegram message could not be sent (%s)", exc.code)
 

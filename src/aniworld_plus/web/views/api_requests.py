@@ -62,6 +62,7 @@ def requests_list():
             "admin": admin,
             "limit": download_requests.weekly_limit(),
             "used": download_requests.used_this_week(user["id"]) if user else 0,
+            "people": [] if mine else download_requests.people(),
         }
     )
 

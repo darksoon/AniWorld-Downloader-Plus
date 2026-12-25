@@ -19,7 +19,7 @@ WEB = Path(settings_store.__file__).parent
 
 @pytest.fixture(autouse=True)
 def clean(monkeypatch):
-    for key in ("BOT_TOKEN", "CHAT_ID", "EVENTS", "ENV_FILE"):
+    for key in ("BOT_TOKEN", "CHAT_ID", "EVENTS", "ENV_FILE", "QUIET"):
         monkeypatch.delenv(f"ANIWORLD_TELEGRAM_{key}", raising=False)
     monkeypatch.setenv("ANIWORLD_PUBLIC_URL", "http://plus.test")
 
@@ -104,6 +104,9 @@ def test_the_token_never_leaves_the_server(client, env_file, ready):
         {"events": ["everything"]},
         {"events": "captcha"},
         {"events": [["captcha"]]},
+        {"quiet": "23:00-"},
+        {"quiet": "23:00-23:00"},
+        {"quiet": "25:00-07:00"},
         {"public_url": "javascript:alert(1)"},
         {"public_url": "http://user:pw@nas"},
         {"public_url": "http://nas:port"},
@@ -214,3 +217,18 @@ def test_the_card_is_admin_only_and_fully_translated(client):
     codes = ("no_token", "not_set", "token", "chat", "busy", "network", "failed")
     keys |= {f"settings.telegram.err_{code}" for code in codes}
     assert not [key for key in keys if f'"{key}":' not in known]
+
+
+def test_messages_make_no_sound_at_night(client, env_file, ready, api, monkeypatch):
+    assert save(client, quiet="23:00-07:00").status_code == 200
+    assert dotenv_values(env_file)["ANIWORLD_TELEGRAM_QUIET"] == "23:00-07:00"
+    assert client.get("/api/settings").get_json()["telegram"]["quiet"] == "23:00-07:00"
+    day = telegram.datetime(2026, 1, 1)
+    for hour, quiet in ((22, False), (23, True), (3, True), (7, False)):
+        assert telegram._quiet(day.replace(hour=hour)) is quiet
+    monkeypatch.setattr(telegram, "_quiet", lambda: True)
+    telegram.send("x")
+    telegram.test()
+    assert ["disable_notification" in form for _, form in api.calls] == [True, False]
+    save(client, quiet="")
+    assert telegram.quiet_hours() == ""

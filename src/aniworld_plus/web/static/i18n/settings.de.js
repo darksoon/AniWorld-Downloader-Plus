@@ -56,6 +56,8 @@ window.addTranslations("de", {
   "settings.backup_e_other": "Das ist keine Sicherung von AniWorld-Downloader Plus",
   "settings.backup_e_large": "Die Sicherung ist zu groß",
   "settings.backup_e_damaged": "Die Sicherung ist beschädigt",
+  "settings.request_free": "Folgen pro Benutzer und Tag ohne Freigabe",
+  "settings.request_free_hint": "Kleine Anfragen laden sofort, alles darüber wartet auf dich. 0: Du gibst alles selbst frei.",
   "settings.jellyfin_key": "Jellyfin-API-Schlüssel (optional)",
   "settings.jellyfin_key_hint": "Zeigt unter „Fehlende Folgen“ zuerst die Serien, die zuletzt jemand gesehen hat. Anlegen in Jellyfin unter Dashboard, API-Schlüssel. Plus liest damit nur.",
   "settings.jellyfin_no_url": "Gespeichert. Die Jellyfin-Adresse fehlt noch.",

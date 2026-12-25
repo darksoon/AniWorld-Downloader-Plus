@@ -455,3 +455,62 @@ def test_every_raised_text_is_a_known_one():
         )
     leak = download_requests.public_error(ValueError("/root/secret"))
     assert "secret" not in leak
+
+
+def _ask(client, *numbers):
+    episodes = [f"{URL}/staffel-1/episode-{n}" for n in numbers]
+    return client.post("/api/download", json={**BODY, "episodes": episodes}).get_json()
+
+
+def test_a_few_episodes_a_day_need_nobody(people, monkeypatch):
+    client, admin, user = people
+    pushed = []
+    monkeypatch.setattr(download_requests, "_push", lambda *texts: pushed.append(texts))
+    monkeypatch.setattr(download_requests, "_pushed", {})
+    monkeypatch.setenv("ANIWORLD_REQUEST_FREE_EPISODES", "3")
+    _login(client, user, "amy", "user")
+    assert _ask(client, 1, 2)["through"] is True
+    assert len(db.get_queue()) == 1 and not pushed
+    # many small ones do not get around it
+    assert _ask(client, 3, 4)["through"] is False
+    assert len(db.get_queue()) == 1 and len(pushed) == 1
+    assert client.get("/api/requests").get_json()["people"] == []
+    with db.session() as conn:
+        conn.execute(
+            "UPDATE homelab_requests SET decided_at = datetime('now', '-2 days')"
+            " WHERE decided_by = '*'"
+        )
+        conn.execute("DELETE FROM homelab_requests WHERE status = 'pending'")
+    assert _ask(client, 5)["through"] is True
+    _login(client, admin, "chef", "admin")
+    seen = client.get("/api/requests").get_json()["people"]
+    assert seen == [{"username": "amy", "requests": 2, "episodes": 3, "open": 0}]
+
+
+def test_what_cannot_be_queued_stays_open(people, monkeypatch):
+    client, _admin, user = people
+    monkeypatch.setattr(download_requests, "_push", lambda *texts: None)
+    _login(client, user, "amy", "user")
+    assert _ask(client, 1)["through"] is False, "off unless somebody sets it"
+    monkeypatch.setenv("ANIWORLD_REQUEST_FREE_EPISODES", "9")
+
+    def broken(*args):
+        raise RuntimeError("x")
+
+    from aniworld_plus.web.views import api_queue
+
+    monkeypatch.setattr(api_queue, "enqueue_request", broken)
+    body = {**BODY, "language": "German Sub"}
+    assert client.post("/api/download", json=body).get_json()["through"] is False
+    assert {r["status"] for r in download_requests.listing()} == {"pending"}
+
+
+def test_the_free_episodes_are_a_number(client, monkeypatch, tmp_path):
+    from aniworld_plus.web import settings_store
+
+    monkeypatch.setattr(settings_store, "ANIWORLD_CONFIG_DIR", tmp_path)
+    monkeypatch.setenv("ANIWORLD_REQUEST_FREE_EPISODES", "0")
+    put = client.put
+    assert put("/api/settings", json={"request_free": "-1"}).status_code == 400
+    assert put("/api/settings", json={"request_free": 5}).status_code == 200
+    assert client.get("/api/settings").get_json()["request_free"] == 5

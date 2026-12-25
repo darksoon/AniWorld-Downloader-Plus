@@ -25,6 +25,8 @@ There is one chat for the whole installation, messages use the language of the w
 
 **Find chat** does not work while another program reads the messages of the same bot (n8n, for example). Enter the chat ID by hand then, or create a bot just for Plus.
 
+**Quiet hours:** messages still arrive in that time, but without a sound. The test message always rings.
+
 A file with the lines `BOT_TOKEN=` and `CHAT_ID=` works as well, `ANIWORLD_TELEGRAM_ENV_FILE` points at it. Token and chat ID from the settings come first.
 
 ## Calendar subscription

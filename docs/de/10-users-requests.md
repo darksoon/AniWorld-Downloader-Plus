@@ -15,6 +15,7 @@ Alles auf dieser Seite ist **freiwillig**. Nach der Installation ist die Anmeldu
 | **Anmeldung verlangen** | Ohne Konto kommt niemand mehr rein. Gilt **nach einem Neustart**. | aus | `ANIWORLD_WEB_AUTH` |
 | **Benutzer stellen Anfragen** | Downloads normaler Benutzer warten auf eine Freigabe. Aus: Jeder Benutzer lädt direkt. | an* | `ANIWORLD_REQUESTS` |
 | **Anfragen pro Benutzer in 7 Tagen** | Obergrenze, `0` heißt unbegrenzt. | `0` | `ANIWORLD_REQUEST_LIMIT` |
+| **Folgen pro Benutzer und Tag ohne Freigabe** | Kleine Anfragen laden sofort. Was nicht mehr ins Tageskontingent passt, wartet auf einen Admin. | `0` | `ANIWORLD_REQUEST_FREE_EPISODES` |
 | **Jellyfin-Adresse** | Jellyfin-Konten können sich anmelden. Leer heißt aus. | leer | `ANIWORLD_JELLYFIN_URL` |
 | **Jellyfin-Admins sind auch hier Admin** | Aus: Jellyfin-Konten sind immer normale Benutzer. | an* | `ANIWORLD_JELLYFIN_ADMINS` |
 

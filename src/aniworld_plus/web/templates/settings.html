@@ -681,6 +681,12 @@
             </label>
             {% endfor %}
           </fieldset>
+          <div class="tg-quiet" role="group" aria-labelledby="telegramQuiet">
+            <span class="field-label" id="telegramQuiet" data-i18n="settings.telegram.quiet">Quiet hours</span>
+            <label><span data-i18n="settings.telegram.quiet_from">from</span> <input type="time" id="telegramQuietFrom" /></label>
+            <label><span data-i18n="settings.telegram.quiet_to">to</span> <input type="time" id="telegramQuietTo" /></label>
+          </div>
+          <p class="hint" data-i18n="settings.telegram.quiet_hint">Messages still arrive then, just without a sound. Leave both empty to always hear them.</p>
           <p class="hint" id="telegramFile" data-i18n="settings.telegram.file_hint" hidden>Set up through the file in ANIWORLD_TELEGRAM_ENV_FILE. A token and chat ID entered here take its place.</p>
           <p class="hint" data-i18n="settings.telegram.secret_hint">The token is stored in your .env and never shown again.</p>
           <div class="action-row">
@@ -790,6 +796,9 @@
         <label class="sv3-label" style="display:block;margin-top:16px" for="requestLimit" data-i18n="settings.request_limit">Requests per user in 7 days</label>
         <input type="number" id="requestLimit" class="sv3-input" min="0" max="1000" step="1" inputmode="numeric" aria-describedby="requestLimitHint" />
         <p class="sv3-note" id="requestLimitHint" data-i18n="settings.request_limit_hint">0 means no limit.</p>
+        <label class="sv3-label" style="display:block;margin-top:16px" for="requestFree" data-i18n="settings.request_free">Episodes per user and day without approval</label>
+        <input type="number" id="requestFree" class="sv3-input" min="0" max="1000" step="1" inputmode="numeric" aria-describedby="requestFreeHint" />
+        <p class="sv3-note" id="requestFreeHint" data-i18n="settings.request_free_hint">Small requests load right away, everything beyond waits for you. 0: you approve everything.</p>
         <label class="sv3-label" style="display:block;margin-top:16px" for="jellyfinUrl" data-i18n="settings.jellyfin_url">Jellyfin address (optional)</label>
         <input type="url" id="jellyfinUrl" class="sv3-input" placeholder="http://jellyfin:8096" spellcheck="false" autocomplete="off" aria-describedby="jellyfinUrlHint" />
         <p class="sv3-note" id="jellyfinUrlHint" data-i18n="settings.jellyfin_url_hint">With an address, Jellyfin accounts can sign in here. Leave empty to switch it off.</p>

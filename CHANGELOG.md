@@ -4,6 +4,24 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.27.0
+
+### 🇩🇪 Deutsch
+
+**Neu**
+
+- **Ruhezeit für Telegram:** In der gewählten Zeit kommen Nachrichten an, aber ohne Ton.
+- **Kleine Anfragen ohne Freigabe:** Du legst fest, wie viele Folgen jeder Benutzer pro Tag ohne Freigabe laden darf. Alles darüber wartet wie bisher auf einen Admin.
+- **Anfragen je Konto:** Admins sehen auf der Anfragen-Seite, wer in den letzten 7 Tagen wie viel angefragt hat.
+
+### 🇬🇧 English
+
+**New**
+
+- **Quiet hours for Telegram:** messages still arrive in the chosen time, but without a sound.
+- **Small requests without approval:** you set how many episodes each user may load per day without approval. Everything beyond waits for an admin as before.
+- **Requests for each account:** admins see on the requests page who asked for how much in the last 7 days.
+
 ## 5.26.0
 
 ### 🇩🇪 Deutsch

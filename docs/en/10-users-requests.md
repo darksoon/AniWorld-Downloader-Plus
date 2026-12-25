@@ -15,6 +15,7 @@ Everything on this page is **optional**. After the installation the login is off
 | **Require a login** | Nobody gets in without an account. Takes effect **after a restart**. | off | `ANIWORLD_WEB_AUTH` |
 | **Users send requests** | Downloads of normal users wait for an approval. Off: every user downloads directly. | on* | `ANIWORLD_REQUESTS` |
 | **Requests per user in 7 days** | Upper limit, `0` means no limit. | `0` | `ANIWORLD_REQUEST_LIMIT` |
+| **Episodes per user and day without approval** | Small requests load right away. What no longer fits into the day waits for an admin. | `0` | `ANIWORLD_REQUEST_FREE_EPISODES` |
 | **Jellyfin address** | Jellyfin accounts can sign in. Empty means off. | empty | `ANIWORLD_JELLYFIN_URL` |
 | **Jellyfin admins are admins here** | Off: Jellyfin accounts are always normal users. | on* | `ANIWORLD_JELLYFIN_ADMINS` |
 

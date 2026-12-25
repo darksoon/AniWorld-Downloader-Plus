@@ -1114,7 +1114,9 @@
         const res = await apiSend("/api/download", "POST", body);
         if (res && res.requested) {
           showToast(
-            t("index.requested", "Request sent. An admin decides; see Requests for its state.")
+            res.through
+              ? t("index.requested_through", "Added to the queue")
+              : t("index.requested", "Request sent. An admin decides; see Requests for its state.")
           );
           if (window.refreshRequestBadge) window.refreshRequestBadge();
           return;
