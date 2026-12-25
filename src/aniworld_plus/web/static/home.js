@@ -531,10 +531,9 @@
       customPathSelect.appendChild(option);
     });
 
-    // Pre-select a path that was marked as the default for this site
-    const preferred = customPaths.find((path) =>
-      (path.default_sites || "").split(",").includes(currentSite)
-    );
+    // The person's own choice first, then a path marked as the default for this site
+    const preferred = customPaths.find((path) => path.id === window.OWN_PATH_ID) ||
+      customPaths.find((path) => (path.default_sites || "").split(",").includes(currentSite));
     customPathSelect.value = preferred ? String(preferred.id) : "";
   }
 

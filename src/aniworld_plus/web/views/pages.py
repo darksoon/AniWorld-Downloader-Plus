@@ -17,7 +17,7 @@ from flask import (
 
 from ...config import ANIWORLD_CONFIG_DIR, LANG_LABELS
 from .. import calendar_feed as feed
-from .. import paths, settings_store, sitesearch, theming
+from .. import db, paths, settings_store, sitesearch, theming
 from ..media import WORKING_PROVIDERS
 
 bp = Blueprint("pages", __name__)
@@ -62,13 +62,18 @@ def _themed_response(text, mimetype):
 
 @bp.route("/")
 def index():
+    from ..auth import get_current_user
+
+    user = get_current_user() if current_app.config.get("AUTH_ENABLED") else None
+    own = db.get_own_defaults(user["id"]) if user else {}
     return render_template(
         "index.html",
+        own_path_id=own.get("path_id"),
         lang_labels=LANG_LABELS,
         sto_lang_labels=STO_LANGUAGES,
         megakino_lang_labels=MEGAKINO_LANGUAGES,
         supported_providers=WORKING_PROVIDERS,
-        default_language=settings_store.default_language(),
+        default_language=own.get("language") or settings_store.default_language(),
         show_all_languages=settings_store.show_all_languages(),
         english_sub_disabled=settings_store.english_sub_disabled(),
         sites=settings_store.enabled_sites(),

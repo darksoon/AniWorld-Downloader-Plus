@@ -40,6 +40,8 @@ Nobody needs Jellyfin. Create accounts with a name and a password (at least 8 ch
 
 There is no self-registration.
 
+**Your own defaults:** under **My account → My downloads** everybody picks the language and the library their own download dialog starts with. Without a choice, what is set for everybody applies.
+
 **Changing a password:** everybody changes their own in the account menu at the top right → **My account**. When somebody forgot theirs, an admin sets a new one with **New password** in the user management. Either way all other devices of that account are signed out.
 
 ## Signing in with Jellyfin

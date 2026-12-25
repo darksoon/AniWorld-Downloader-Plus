@@ -40,6 +40,8 @@ Niemand braucht Jellyfin. Unter **Einstellungen → Erweitert → Benutzerverwal
 
 Eine Selbstregistrierung gibt es nicht.
 
+**Eigene Vorgaben:** Unter **Mein Konto → Meine Downloads** wählt jeder die Sprache und die Bibliothek, mit denen der eigene Download-Dialog startet. Ohne Auswahl gilt, was für alle eingestellt ist.
+
 **Passwort ändern:** Jeder ändert seins über das Kontomenü oben rechts → **Mein Konto**. Hat es jemand vergessen, setzt ein Admin in der Benutzerverwaltung mit **Neues Passwort** ein neues. In beiden Fällen werden alle anderen Geräte dieses Kontos abgemeldet.
 
 ## Anmeldung mit Jellyfin

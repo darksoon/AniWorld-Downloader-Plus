@@ -268,6 +268,9 @@ _MIGRATIONS = {
         "auto_approve": "INTEGER NOT NULL DEFAULT 0",
         # sign-ins from before this moment (Unix time) no longer count
         "password_changed_at": "REAL",
+        # what this person's download dialog starts with (NULL: as set for all)
+        "own_language": "TEXT",
+        "own_path_id": "INTEGER",
     },
     "custom_paths": {"default_sites": "TEXT NOT NULL DEFAULT ''"},
     # episodes on disk under numbers the site does not list (NULL: not known yet)
@@ -479,6 +482,26 @@ def set_password(user_id, password):
                 " WHERE id = ? AND auth_method = 'local'",
                 (generate_password_hash(password), time.time(), user_id),
             ).rowcount
+        )
+
+
+def get_own_defaults(user_id):
+    """What this person's download dialog starts with; None as set for all."""
+    with session() as conn:
+        found = _row(
+            conn,
+            "SELECT own_language AS language, own_path_id AS path_id"
+            " FROM users WHERE id = ?",
+            (user_id,),
+        )
+    return found or {"language": None, "path_id": None}
+
+
+def set_own_defaults(user_id, language, path_id):
+    with session() as conn:
+        conn.execute(
+            "UPDATE users SET own_language = ?, own_path_id = ? WHERE id = ?",
+            (language, path_id, user_id),
         )
 
 

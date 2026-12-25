@@ -25,7 +25,7 @@ from flask import (
 
 from ..config import ANIWORLD_CONFIG_DIR
 from ..logger import get_logger
-from . import apikeys, db
+from . import apikeys, db, settings_store
 
 logger = get_logger(__name__)
 
@@ -516,8 +516,38 @@ def account():
         account=user,
         error=error,
         changed=request.args.get("changed") == "1" and not error,
+        saved=request.args.get("saved") == "1" and not error,
         min_length=MIN_PASSWORD_LENGTH,
+        own=db.get_own_defaults(user["id"]),
+        languages=_languages(),
+        paths=db.get_custom_paths(),
     )
+
+
+def _languages():
+    from ..config import LANG_LABELS
+
+    skipped = settings_store.english_sub_disabled()
+    return [
+        label
+        for label in dict.fromkeys(LANG_LABELS.values())
+        if not (skipped and label == "English Sub")
+    ]
+
+
+@auth_bp.route("/account/defaults", methods=["POST"])
+def account_defaults():
+    """What the signed-in user's download dialog starts with."""
+    user = db.get_user(session.get("user_id"))
+    if not user:
+        return redirect(url_for("auth.login"))
+    language = request.form.get("language") or None
+    if language not in _languages():
+        language = None
+    known = {str(path["id"]): path["id"] for path in db.get_custom_paths()}
+    path_id = known.get(request.form.get("path") or "")
+    db.set_own_defaults(user["id"], language, path_id)
+    return redirect(url_for("auth.account", saved=1))
 
 
 def _change_password(user):

@@ -4,7 +4,8 @@
 .acc-card { display: grid; gap: 16px; margin: 0; padding: 20px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-card); }
 .acc-card h2 { margin: 0; font-size: 1.1rem; }
 .acc-card label { display: grid; gap: 6px; font-weight: 600; font-size: 0.9rem; }
-.acc-card input { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-primary); color: var(--text-primary); font: inherit; font-size: 16px; }
+.acc-card + .acc-card { margin-top: 16px; }
+.acc-card input, .acc-card select { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-primary); color: var(--text-primary); font: inherit; font-size: 16px; }
 .acc-card .btn { justify-self: start; min-height: 44px; }
 .acc-hint { margin: 0; color: var(--text-secondary); font-size: 0.85rem; }
 .acc-note { margin: 0 0 16px; padding: 12px 14px; border: 1px solid currentColor; border-radius: 10px; }

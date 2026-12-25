@@ -4,6 +4,20 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.26.0
+
+### 🇩🇪 Deutsch
+
+**Neu**
+
+- **Eigene Vorgaben je Konto:** Unter „Mein Konto“ → „Meine Downloads“ wählt jeder, mit welcher Sprache und Bibliothek der eigene Download-Dialog startet.
+
+### 🇬🇧 English
+
+**New**
+
+- **Defaults for each account:** under "My account" → "My downloads" everybody picks the language and library their own download dialog starts with.
+
 ## 5.25.0
 
 ### 🇩🇪 Deutsch
