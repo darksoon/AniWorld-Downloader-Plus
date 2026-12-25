@@ -114,6 +114,8 @@
       btn.classList.toggle("active", on);
       btn.setAttribute("aria-checked", on ? "true" : "false");
       btn.tabIndex = on ? 0 : -1;
+      // On a phone the row scrolls sideways; never move the page itself
+      if (on) btn.parentElement.scrollLeft = btn.offsetLeft - btn.parentElement.offsetLeft - 40;
     });
     {
       const name = (SEARCH_PLACEHOLDERS[site] || "Search...").replace(/^Search\s*/, "").replace(/\.\.\.$/, "");

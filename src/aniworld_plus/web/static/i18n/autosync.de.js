@@ -7,6 +7,7 @@ window.addTranslations("de", {
   "autosync.v3.follow": "Serie verfolgen",
   "autosync.v3.follow_hint": "Auto-Sync verfolgt jede Serie deiner Bibliothek: Lade eine Serie herunter, um ihr zu folgen",
   "autosync.v3.more": "Mehr",
+  "autosync.v3.preview_short": "Vorschau",
   "autosync.v3.preview_all": "Vorschau auf den nächsten Lauf",
   "autosync.v3.last_report": "Ergebnis des letzten Laufs",
   "autosync.v3.selected": "Ausgewählte Serie",

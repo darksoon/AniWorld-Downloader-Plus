@@ -707,11 +707,18 @@
     const item = event.target.closest("[data-menu]");
     if (!item) return;
     setMenu(false);
-    const fold = el(FOLDS[item.dataset.menu]);
+    openFold(item.dataset.menu);
+  });
+  el("asPreviewBtn").addEventListener("click", () => {
+    openFold("preview");
+    if (!preview) runPreview();
+  });
+
+  function openFold(name) {
+    const fold = el(FOLDS[name]);
     fold.open = true;
     fold.scrollIntoView({ behavior: "smooth", block: "start" });
-    if (item.dataset.menu === "preview" && !preview) runPreview();
-  });
+  }
 
   /* ===== The master switch: off hides this page, so it goes to the settings ===== */
   const enabledBox = el("asEnabled");

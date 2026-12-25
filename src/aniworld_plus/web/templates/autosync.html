@@ -53,6 +53,12 @@
         <h2 id="asListTitle"><span data-i18n="autosync.v3.followed">Followed series</span>
           <span class="as-count" id="asCount"></span></h2>
         <div class="as-list-actions">
+          <button type="button" class="btn btn-ghost as-follow" id="asPreviewBtn"
+            title="Preview the next run" data-i18n-title="autosync.v3.preview_all"
+            aria-label="Preview the next run" data-i18n-aria="autosync.v3.preview_all">
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+            <span data-i18n="autosync.v3.preview_short">Preview</span>
+          </button>
           <a class="btn btn-ghost as-follow" href="{{ url_for('pages.index') }}"
             title="Auto-Sync follows every series in your library: download one to follow it"
             data-i18n-title="autosync.v3.follow_hint"
@@ -66,10 +72,6 @@
               <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
             </button>
             <div class="as-menu" id="asMoreMenu" role="menu" hidden>
-              <button type="button" role="menuitem" class="as-menu-item" data-menu="preview">
-                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-                <span data-i18n="autosync.v3.preview_all">Preview the next run</span>
-              </button>
               <button type="button" role="menuitem" class="as-menu-item" data-menu="report">
                 <i class="fa-solid fa-list-check" aria-hidden="true"></i>
                 <span data-i18n="autosync.v3.last_report">Result of the last run</span>

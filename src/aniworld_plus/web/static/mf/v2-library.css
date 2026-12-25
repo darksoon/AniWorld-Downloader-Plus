@@ -448,3 +448,6 @@ button.v2lib-ep[aria-pressed="true"] { border-color: transparent; background: va
 }
 @keyframes v2lib-sheet-in { from { transform: translateY(60px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .v2lib-side { animation: none; } }
+
+/* Nothing to show: the whole width, not one poster's */
+.v2lib .lib-grid > .empty-state { grid-column: 1 / -1; }

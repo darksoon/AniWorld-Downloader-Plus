@@ -907,3 +907,11 @@ html[data-theme="light"] .v3home-hero-art {
 .watch-btn.is-on span { color: var(--text, inherit); }
 .watch-note { margin: 6px 0 0; font-size: 0.85rem; color: var(--text-muted, #9aa3b2); }
 .watch-btn { max-width: 100%; white-space: normal; text-align: left; }
+
+/* Phones: the sites in one row to swipe, not four rows above the content */
+@media (max-width: 768px) {
+  .v3home .v3home-site-list { flex-wrap: nowrap; max-width: 100%; margin-right: -18px; padding: 3px 18px 3px 3px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
+  .v3home .v3home-site-list::-webkit-scrollbar { display: none; }
+  .v3home .v3home-site-list .segmented-btn { flex: none; }
+}

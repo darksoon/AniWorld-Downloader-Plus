@@ -4,6 +4,30 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.27.1
+
+### 🇩🇪 Deutsch
+
+**Verbessert**
+
+- **Startseite am Handy:** Die Seitenauswahl ist eine Zeile zum Wischen statt vier Zeilen.
+- **Auto-Sync:** Die Vorschau auf den nächsten Lauf ist ein eigener Knopf und nicht mehr im Menü versteckt.
+
+**Behoben**
+
+- Bei leerer Bibliothek war das Bild zusammengequetscht.
+
+### 🇬🇧 English
+
+**Improved**
+
+- **Home page on phones:** the sites are one row to swipe instead of four rows.
+- **Auto-Sync:** the preview of the next run has its own button and no longer hides in the menu.
+
+**Fixed**
+
+- The picture of an empty library was squeezed.
+
 ## 5.27.0
 
 ### 🇩🇪 Deutsch
