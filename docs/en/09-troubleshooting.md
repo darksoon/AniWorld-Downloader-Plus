@@ -35,6 +35,17 @@ Plus shows `poster.jpg`/`folder.jpg` from the title folder. Without one it fetch
 **The library page is slow the first time**
 The first scan reads every folder. After that the scan is cached per title and only repeated when the folder changes.
 
+## Backup and restore
+
+Plus backs itself up every day and after every update: queue, history, watch list, accounts, matches and settings. The newest 7 are in the folder `backups` next to the database (`ANIWORLD_BACKUPS`). Videos are not included.
+
+Under **Settings → Advanced → Backup**:
+
+- **Download** gives you a file for a move or for another place. Tokens are left out, the accounts with their scrambled passwords are in it.
+- **Restore** works with a backup from the list or a file and takes effect **after a restart**. The present state is backed up first. What was still waiting for its download in the backup is not loaded again, and everybody signs in again.
+
+The daily backups are on the same disk as the database. Only a copy somewhere else helps against a broken disk.
+
 ## Web UI and access
 
 ### Reverse proxy and other host names

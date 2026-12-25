@@ -95,6 +95,7 @@
     const loadBtn = byId("missPickLoad");
     const picked = new Set();
     const places = new Map(); // library name -> query of its posters
+    let watched = {}; // folder name -> when it was last watched, and what is left
     let rows = [];
     let running = false;
     let job = null;
@@ -127,6 +128,25 @@
       return parts.join(" · ");
     }
 
+    /* Seen lately first, the rest by how much is missing */
+    const seenOf = (row) => watched[row.folder];
+    const inOrder = (a, b) =>
+      (seenOf(b)?.at || "").localeCompare(seenOf(a)?.at || "") ||
+      b.missing - a.missing || nameOf(a).localeCompare(nameOf(b));
+
+    function seenNote(row) {
+      const seen = seenOf(row);
+      if (!seen) return "";
+      const days = Math.floor((Date.now() - new Date(seen.at)) / 864e5);
+      const last = days < 1 ? t("improve.seen_today", "Watched today")
+        : days === 1 ? t("improve.seen_yesterday", "Watched yesterday")
+          : t("improve.seen_days", "Watched {n} days ago", { n: days });
+      const left = !seen.left ? t("improve.left_none", "nothing left to watch")
+        : seen.left === 1 ? t("improve.left_one", "1 episode left")
+          : t("improve.left_n", "{n} episodes left", { n: seen.left });
+      return `<span class="imp-meta imp-seen${seen.left ? "" : " is-out"}"><i class="fa-solid fa-play" aria-hidden="true"></i> ${esc(last)} · ${esc(left)}</span>`;
+    }
+
     function bar(row) {
       const percent = row.online_total ? Math.min(100, Math.floor((row.have / row.online_total) * 100)) : 0;
       return `<span class="imp-track"><span style="width:${percent}%"></span></span>`;
@@ -146,6 +166,7 @@
           <a class="imp-name" href="${esc(seriesHref(row))}">${esc(title)}</a>
           ${bar(row)}
           <span class="imp-meta">${esc(notes(row))}</span>
+          ${seenNote(row)}
         </div>
         <span class="imp-number">${esc(text)}</span>
         <button type="button" class="btn btn-secondary imp-btn" data-load="${esc(key)}" data-key="l${esc(key)}" ${n && !job ? "" : "disabled"}
@@ -217,7 +238,7 @@
       const results = (report && report.results) || [];
       rows = results
         .filter((row) => row.missing && row.series_url && !row.unavailable)
-        .sort((a, b) => b.missing - a.missing || nameOf(a).localeCompare(nameOf(b)));
+        .sort(inOrder);
       const known = new Set(rows.map(keyOf));
       picked.forEach((key) => { if (!known.has(key)) picked.delete(key); });
       const dubs = results.filter((row) => row.waiting && !row.missing && !row.unavailable);
@@ -325,6 +346,11 @@
       });
       load();
     }).catch(() => { /* the list works without posters */ });
+    apiFetch("/api/library/watched", { timeoutMs: 40000 }).then((data) => {
+      watched = data.titles || {};
+      rows.sort(inOrder);
+      if (Object.keys(watched).length) render();
+    }).catch(() => { /* only the order */ });
   }
 
   /* The tab "Waiting" sums up two lists that load on their own */

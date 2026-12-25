@@ -126,6 +126,8 @@ Toggles: `1` = on, `0` = off. Secrets (tokens, passwords, API keys) are left emp
 | `ANIWORLD_REQUEST_LIMIT` | `0` | Requests per user in 7 days, `0` means no limit. |
 | `ANIWORLD_JELLYFIN_URL` | – | Jellyfin server whose accounts may sign in. Empty means off. |
 | `ANIWORLD_JELLYFIN_ADMINS` | `1` | Jellyfin admins become admins here. |
+| `ANIWORLD_BACKUPS` | `7` | How many daily backups stay in the folder `backups` next to the database. `0` makes none. |
+| `ANIWORLD_JELLYFIN_API_KEY` | – | Jellyfin API key. Series watched lately then come first under "Missing episodes". |
 
 Explained in [Users & requests](10-users-requests.md).
 

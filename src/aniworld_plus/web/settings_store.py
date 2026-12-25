@@ -8,6 +8,7 @@ either way).
 """
 
 import os
+import re
 from urllib.parse import urlsplit
 
 import niquests as requests
@@ -445,6 +446,9 @@ def access_settings():
         "request_limit": download_requests.weekly_limit(),
         "jellyfin_url": os.environ.get("ANIWORLD_JELLYFIN_URL", "").strip(),
         "jellyfin_admins": os.environ.get("ANIWORLD_JELLYFIN_ADMINS", "1") != "0",
+        "jellyfin_key_set": bool(
+            os.environ.get("ANIWORLD_JELLYFIN_API_KEY", "").strip()
+        ),
     }
 
 
@@ -468,6 +472,12 @@ def _collect_access(data, updates):
                     "The Jellyfin address must look like http://jellyfin:8096"
                 )
         updates["ANIWORLD_JELLYFIN_URL"] = url
+    if "jellyfin_key" in data:
+        key = _secret_value("Jellyfin API key", data["jellyfin_key"] or "")
+        if key and not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", key):
+            raise SettingsError("The Jellyfin API key has only letters and digits")
+        if key is not None:
+            updates["ANIWORLD_JELLYFIN_API_KEY"] = key
 
 
 def _persist(updates, keys, what, quote=False):
@@ -853,6 +863,7 @@ def update_settings(data):
     # Quoted, a header or body is full of spaces, quotes and "#"
     _persist(updates, WEBHOOK_KEYS, "webhook", quote=True)
     _persist(updates, TELEGRAM_KEYS, "Telegram", quote=True)
+    _persist(updates, {"key": "ANIWORLD_JELLYFIN_API_KEY"}, "Jellyfin")
     if settings_saved():
         _persist_rest(updates)
 

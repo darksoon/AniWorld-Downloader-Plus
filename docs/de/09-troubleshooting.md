@@ -35,6 +35,17 @@ Plus zeigt `poster.jpg`/`folder.jpg` aus dem Titelordner. Ohne Datei holt es nac
 **Die Bibliothek lädt beim ersten Mal langsam**
 Der erste Scan liest jeden Ordner. Danach ist der Scan pro Titel zwischengespeichert und wird nur wiederholt, wenn sich der Ordner ändert.
 
+## Sichern und wiederherstellen
+
+Plus sichert sich jeden Tag und nach jedem Update selbst: Warteschlange, Verlauf, Merkliste, Konten, Zuordnungen und Einstellungen. Die neuesten 7 liegen im Ordner `backups` neben der Datenbank (`ANIWORLD_BACKUPS`). Videos sind nicht dabei.
+
+Unter **Einstellungen → Erweitert → Sicherung**:
+
+- **Herunterladen** gibt dir eine Datei für einen Umzug oder einen anderen Ort. Tokens fehlen darin, die Konten mit verschlüsselten Passwörtern sind drin.
+- **Wiederherstellen** geht mit einer Sicherung aus der Liste oder einer Datei und gilt **nach einem Neustart**. Der jetzige Stand wird vorher gesichert. Was in der Sicherung noch auf den Download wartete, wird nicht noch einmal geladen, und alle melden sich neu an.
+
+Die täglichen Sicherungen liegen auf derselben Platte wie die Datenbank. Gegen einen Plattenausfall hilft nur eine Kopie woanders.
+
 ## Weboberfläche und Zugriff
 
 ### Reverse Proxy und andere Hostnamen

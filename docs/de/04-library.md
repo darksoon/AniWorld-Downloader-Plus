@@ -55,6 +55,12 @@ Die Seite **Verbessern** (Seitenleiste, nur für Admins) sammelt, was deiner Sam
 - **Tonspuren** – Dateien, deren Tonspur [keine Sprachangabe](#tonsprache) hat oder deren Sprachen [zeitlich versetzt](#versetzter-ton) laufen.
 - **Wartet** – die [Merkliste](05-autosync-watchlist.md#merkliste) und die Serien deiner Bibliothek, deren Synchro noch nicht komplett ist.
 
+### Zuletzt gesehen
+
+Mit einem Jellyfin-API-Schlüssel stehen unter *Fehlende Folgen* die Serien oben, die in den letzten 60 Tagen jemand gesehen hat, mit der Angabe, wie viele Folgen noch übrig sind. So lädst du zuerst nach, was gerade gebraucht wird.
+
+Trag unter **Einstellungen → Erweitert** die Jellyfin-Adresse und den Schlüssel ein (in Jellyfin: *Dashboard → API-Schlüssel*). Plus liest damit nur und zeigt nicht, wer etwas gesehen hat. Zugeordnet wird über den Ordnernamen der Serie, er muss in beiden gleich sein.
+
 ### Tonsprache
 
 <img src="../images/de/audio-language.webp" width="820">

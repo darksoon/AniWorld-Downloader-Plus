@@ -32,6 +32,7 @@ def register(bp):
         "/library/check/ignore", view_func=library_check_ignore, methods=["POST"]
     )
     bp.add_url_rule("/library/check/status", view_func=library_check_status)
+    bp.add_url_rule("/library/watched", view_func=library_watched)
     bp.add_url_rule("/library/check/one", view_func=library_check_one, methods=["POST"])
     bp.add_url_rule(
         "/library/file/ignore", view_func=library_file_ignore, methods=["POST"]
@@ -265,6 +266,14 @@ def library_check_status():
     data = completeness.state()
     data["autosync_enabled"] = autosync_enabled()
     return jsonify(data)
+
+
+def library_watched():
+    """Series somebody watched in Jellyfin lately, by folder name."""
+    from .. import jellyfin_watch
+
+    _guard()
+    return jsonify(jellyfin_watch.watched(fresh=request.args.get("fresh") == "1"))
 
 
 def library_check_one():

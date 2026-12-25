@@ -201,6 +201,7 @@
     el("tempDir").value = settings.temp_dir || "";
     el("requestLimit").value = settings.request_limit || 0;
     el("jellyfinUrl").value = settings.jellyfin_url || "";
+    el("jellyfinKey").value = settings.jellyfin_key_set ? SECRET_PLACEHOLDER : "";
     el("uiLanguage").value = settings.ui_language;
     el("outputFormat").value = settings.output_format;
 
@@ -225,6 +226,82 @@
   [["requestLimit", "request_limit"], ["jellyfinUrl", "jellyfin_url"]].forEach(([id, key]) => {
     el(id).addEventListener("change", () => save({ [key]: el(id).value.trim() }));
   });
+
+  // Says at once whether Jellyfin takes the key
+  el("jellyfinKey").addEventListener("change", async () => {
+    const key = el("jellyfinKey").value.trim();
+    if (key === SECRET_PLACEHOLDER || !(await save({ jellyfin_key: key })) || !key) return;
+    el("jellyfinKey").value = SECRET_PLACEHOLDER;
+    try {
+      const data = await apiFetch("/api/library/watched?fresh=1", { timeoutMs: 40000 });
+      showToast(!data.on
+        ? t("settings.jellyfin_no_url", "Saved. The Jellyfin address is still missing.")
+        : {
+            refused: t("settings.jellyfin_refused", "Jellyfin does not accept this key"),
+            unreachable: t("settings.jellyfin_unreachable", "Jellyfin cannot be reached"),
+            failed: t("settings.jellyfin_failed", "Jellyfin gave an unexpected answer")
+          }[data.error] || t("settings.jellyfin_ok", "Connected, {n} series watched lately", { n: Object.keys(data.titles).length }));
+    } catch (error) {
+      showToast(error.message);
+    }
+  });
+
+  /* ===== Backups ===== */
+  const BACKUP_ERRORS = {
+    "This backup is not there any more": "settings.backup_e_gone",
+    "This is not a backup of AniWorld-Downloader Plus": "settings.backup_e_other",
+    "The backup is too large": "settings.backup_e_large",
+    "The backup is damaged": "settings.backup_e_damaged"
+  };
+
+  function paintBackups(data) {
+    el("backupWaiting").hidden = !data.waiting;
+    el("backupList").innerHTML = data.backups.length
+      ? data.backups.map((entry) => {
+          const when = entry.made ? new Date(entry.made).toLocaleString(window.UI_LANGUAGE || undefined, { dateStyle: "medium", timeStyle: "short" }) : entry.name;
+          return `<li><span><strong>${esc(when)}</strong><small>${esc(entry.version || "?")} · ${esc(formatSize(entry.size))}</small></span>
+            <button type="button" class="btn btn-secondary btn-xs" data-restore="${esc(entry.name)}" data-when="${esc(when)}"
+              aria-label="${esc(t("settings.backup_restore_one", "Restore {when}", { when }))}">${esc(t("settings.backup_restore", "Restore"))}</button></li>`;
+        }).join("")
+      : `<li class="muted">${esc(t("settings.backup_none", "No backup yet"))}</li>`;
+  }
+
+  async function backupCall(button, job, message) {
+    button.disabled = true;
+    try {
+      paintBackups(await job());
+      if (message) showToast(message);
+    } catch (error) {
+      const key = BACKUP_ERRORS[error.message];
+      showToast(key ? t(key, error.message) : error.message);
+    }
+    button.disabled = false;
+  }
+
+  const askRestore = (when) => window.confirm(t("settings.backup_confirm",
+    "Go back to {when}? What happened since then is gone from the queue, the history and the lists, and everybody has to sign in again. Your videos stay as they are. The present state is backed up first.", { when }));
+  const restoredText = () => t("settings.backup_waiting", "The backup is ready. Restart AniWorld-Downloader Plus to use it.");
+
+  el("backupMake").addEventListener("click", () => backupCall(el("backupMake"),
+    () => apiSend("/api/backup", "POST", {}), t("settings.backup_made", "Backup made")));
+  el("backupKeep").addEventListener("click", () => backupCall(el("backupKeep"), () => apiSend("/api/backup/restore", "DELETE", {})));
+  el("backupList").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-restore]");
+    if (button && askRestore(button.dataset.when)) {
+      backupCall(button, () => apiSend("/api/backup/restore", "POST", { name: button.dataset.restore }), restoredText());
+    }
+  });
+  el("backupUpload").addEventListener("click", () => el("backupFile").click());
+  el("backupFile").addEventListener("change", () => {
+    const file = el("backupFile").files[0];
+    el("backupFile").value = "";
+    if (file && askRestore(file.name)) {
+      backupCall(el("backupUpload"), () => apiFetch("/api/backup/upload", {
+        method: "POST", headers: { "Content-Type": "application/zip" }, body: file
+      }), restoredText());
+    }
+  });
+  apiFetch("/api/backup").then(paintBackups).catch(() => { /* the buttons still work */ });
 
   /* ===== Simple toggles and selects ===== */
   document.querySelectorAll("[data-setting]").forEach((box) => {
@@ -922,7 +999,7 @@
   }
 
   // Focusing a masked secret selects it, so typing replaces the mask
-  ["discordToken", "webhookHeaders", "telegramToken"].forEach((id) => {
+  ["discordToken", "webhookHeaders", "telegramToken", "jellyfinKey"].forEach((id) => {
     const field = document.getElementById(id);
     if (!field) return;
     field.addEventListener("focus", () => {

@@ -124,6 +124,8 @@ Schalter: `1` = an, `0` = aus. Geheimnisse (Tokens, Passwörter, API-Schlüssel)
 | `ANIWORLD_REQUEST_LIMIT` | `0` | Anfragen pro Benutzer in 7 Tagen, `0` heißt unbegrenzt. |
 | `ANIWORLD_JELLYFIN_URL` | – | Jellyfin-Server, dessen Konten sich anmelden dürfen. Leer heißt aus. |
 | `ANIWORLD_JELLYFIN_ADMINS` | `1` | Jellyfin-Admins sind auch hier Admin. |
+| `ANIWORLD_BACKUPS` | `7` | So viele tägliche Sicherungen bleiben im Ordner `backups` neben der Datenbank. `0` macht keine. |
+| `ANIWORLD_JELLYFIN_API_KEY` | – | Jellyfin-API-Schlüssel. Zuletzt gesehene Serien stehen damit unter „Fehlende Folgen“ oben. |
 
 Erklärt unter [Benutzer & Anfragen](10-users-requests.md).
 

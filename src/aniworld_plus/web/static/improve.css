@@ -131,3 +131,5 @@ a.imp-name:hover { text-decoration: underline; }
 }
 .imp-sub { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; color: var(--text-secondary); font-size: 0.86rem; cursor: pointer; }
 .imp-sub input { width: 20px; height: 20px; accent-color: var(--accent); }
+.imp-seen i { margin-right: 4px; font-size: 0.75em; }
+.imp-seen.is-out { color: var(--imp-wait); }

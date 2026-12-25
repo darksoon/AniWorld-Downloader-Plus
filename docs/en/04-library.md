@@ -55,6 +55,12 @@ The **Improve** page (sidebar, admins only) gathers what your collection still n
 - **Audio tracks** – files whose audio track [does not name its language](#audio-language) or whose languages run [out of time](#tracks-out-of-time).
 - **Waiting** – the [watch list](05-autosync-watchlist.md#watch-list) and the series of your library whose dub is not complete yet.
 
+### Watched lately
+
+With a Jellyfin API key the series somebody watched within the last 60 days come first under *Missing episodes*, with the number of episodes left. That way you first load what is needed right now.
+
+Enter the Jellyfin address and the key under **Settings → Advanced** (in Jellyfin: *Dashboard → API Keys*). Plus only reads with it and does not show who watched something. Titles are matched by the name of the series folder, which has to be the same in both.
+
 ### Audio language
 
 <img src="../images/en/audio-language.webp" width="820">

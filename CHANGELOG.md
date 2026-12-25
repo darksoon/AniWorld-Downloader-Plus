@@ -4,6 +4,22 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.25.0
+
+### 🇩🇪 Deutsch
+
+**Neu**
+
+- **Sicherung und Wiederherstellung:** Plus sichert Warteschlange, Verlauf, Merkliste, Konten, Zuordnungen und Einstellungen jeden Tag und nach jedem Update. Unter Einstellungen → Erweitert → Sicherung lässt sich ein Stand herunterladen oder zurückholen.
+- **Zuletzt gesehen:** Mit einem Jellyfin-API-Schlüssel stehen unter „Fehlende Folgen“ die Serien oben, die zuletzt jemand gesehen hat, samt den noch übrigen Folgen.
+
+### 🇬🇧 English
+
+**New**
+
+- **Backup and restore:** Plus backs up the queue, history, watch list, accounts, matches and settings every day and after every update. Under Settings → Advanced → Backup you can download a state or bring one back.
+- **Watched lately:** with a Jellyfin API key the series somebody watched lately come first under "Missing episodes", with the number of episodes left.
+
 ## 5.24.0
 
 ### 🇩🇪 Deutsch

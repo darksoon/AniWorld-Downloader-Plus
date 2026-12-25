@@ -793,6 +793,9 @@
         <label class="sv3-label" style="display:block;margin-top:16px" for="jellyfinUrl" data-i18n="settings.jellyfin_url">Jellyfin address (optional)</label>
         <input type="url" id="jellyfinUrl" class="sv3-input" placeholder="http://jellyfin:8096" spellcheck="false" autocomplete="off" aria-describedby="jellyfinUrlHint" />
         <p class="sv3-note" id="jellyfinUrlHint" data-i18n="settings.jellyfin_url_hint">With an address, Jellyfin accounts can sign in here. Leave empty to switch it off.</p>
+        <label class="sv3-label" style="display:block;margin-top:16px" for="jellyfinKey" data-i18n="settings.jellyfin_key">Jellyfin API key (optional)</label>
+        <input type="password" id="jellyfinKey" class="sv3-input" spellcheck="false" autocomplete="new-password" aria-describedby="jellyfinKeyHint" />
+        <p class="sv3-note" id="jellyfinKeyHint" data-i18n="settings.jellyfin_key_hint">Shows the series somebody watched lately first under "Missing episodes". Create it in Jellyfin under Dashboard, API Keys. Plus only reads with it.</p>
       {% endcall %}
 
 {% if auth_enabled %}
@@ -1030,6 +1033,21 @@
               want. Add "custom_path_id" to send a download to one of your custom paths.
             </p>
           </details>
+      {% endcall %}
+
+      {% call card("h-backup", "fa-box-archive", "settings.backup", "Backup", "settings.backup_hint", "Queue, history, watch list, accounts, matches and settings. One is made every day and after an update, the newest stay next to the database.", wide=True) %}
+          <div class="notice" id="backupWaiting" hidden>
+            <span data-i18n="settings.backup_waiting">The backup is ready. Restart AniWorld-Downloader Plus to use it.</span>
+            <button type="button" class="btn btn-secondary btn-xs" id="backupKeep" data-i18n="settings.backup_keep">Keep the present state</button>
+          </div>
+          <ul class="bk-list" id="backupList"></ul>
+          <div class="sv3-actions">
+            <button type="button" class="btn btn-primary" id="backupMake" data-i18n="settings.backup_make">Back up now</button>
+            <a class="btn btn-secondary" href="{{ url_for('api.backup_download') }}" data-i18n="settings.backup_download">Download</a>
+            <button type="button" class="btn btn-secondary" id="backupUpload" data-i18n="settings.backup_upload">Restore from a file</button>
+            <input type="file" id="backupFile" accept=".zip,application/zip" hidden />
+          </div>
+          <p class="hint" data-i18n="settings.backup_secrets">A downloaded backup has no tokens, so enter those again on another machine. It does hold the accounts with their scrambled passwords, so keep it to yourself.</p>
       {% endcall %}
 
       <div class="sv3-grid sv3-grid-cols sv3-card-wide">

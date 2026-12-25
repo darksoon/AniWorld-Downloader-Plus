@@ -9,6 +9,7 @@ from flask import Blueprint
 from . import (
     api_audio_tags,
     api_autosync,
+    api_backup,
     api_calendar,
     api_film_series,
     api_history,
@@ -60,6 +61,7 @@ ADMIN_ENDPOINTS = {
     "api.library_check_ignore",
     "api.library_cache_clear",
     "api.library_match",
+    "api.library_watched",
     "api.library_match_clear",
     "api.library_autosync_toggle",
     "api.library_queue_missing",
@@ -116,6 +118,12 @@ ADMIN_ENDPOINTS = {
     "api.calendar_feed_state",
     "api.calendar_feed_renew",
     "api.calendar_feed_off",
+    "api.backup_list",
+    "api.backup_make",
+    "api.backup_download",
+    "api.backup_restore",
+    "api.backup_keep",
+    "api.backup_upload",
 }
 
 
@@ -129,6 +137,7 @@ def register_blueprints(app):
         api_settings,
         api_library,
         api_autosync,
+        api_backup,
         api_calendar,
         api_keys,
         api_history,

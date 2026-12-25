@@ -12,6 +12,7 @@ from ..logger import get_logger
 from . import (
     apikeys,
     autosync,
+    backup,
     db,
     diskwatch,
     hostcheck,
@@ -187,6 +188,7 @@ def create_app(auth_enabled=False, sso_enabled=False, force_sso=False):
     # Outermost, so it sees the Host header before the base URL rewrites it
     app.wsgi_app = hostcheck.wrap(app.wsgi_app)
 
+    backup.apply_waiting()
     db.init_db()
 
     # Registered before the auth hooks so a valid key skips the session checks.
@@ -290,8 +292,11 @@ def create_app(auth_enabled=False, sso_enabled=False, force_sso=False):
             return None
         if not request.content_length:
             return None
-        if not (request.content_type or "").startswith("application/json"):
-            return jsonify({"error": "Content-Type must be application/json"}), 415
+        wanted = "application/json"
+        if request.endpoint == "api.backup_upload":
+            wanted = "application/zip"  # no form can send that either
+        if not (request.content_type or "").startswith(wanted):
+            return jsonify({"error": f"Content-Type must be {wanted}"}), 415
         return None
 
     register_blueprints(app)
@@ -315,6 +320,7 @@ def _start_background_services():
 
     _wire_captcha_hooks()
     diskwatch.ensure_started()
+    backup.ensure_started()
     worker.ensure_started()
     autosync.ensure_started()
     from . import watchlist

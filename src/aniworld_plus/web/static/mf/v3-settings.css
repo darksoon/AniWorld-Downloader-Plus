@@ -615,3 +615,10 @@
   .users-table .btn { min-height: 38px; }
 }
 .sv3-card .action-row { flex-wrap: wrap; }
+
+/* Backups */
+.bk-list { display: grid; gap: 6px; max-height: 330px; margin: 12px 0 0; padding: 0; overflow-y: auto; list-style: none; }
+.bk-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.bk-list small { display: block; color: var(--text-secondary); }
+.sv3-card .sv3-actions { flex-wrap: wrap; }
+#backupWaiting:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
