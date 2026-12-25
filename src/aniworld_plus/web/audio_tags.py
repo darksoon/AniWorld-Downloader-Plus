@@ -9,7 +9,8 @@ The language comes from, in this order: the download history, the speech itself
 is suggested and the user chooses.
 
 Nothing is written without a button press. Only the tag changes, never picture
-or sound, every change is recorded and can be taken back.
+or sound, every change is recorded and can be taken back. AVI has no room for a
+language, so such a file is packed as MKV on the way, stream by stream.
 """
 
 from __future__ import annotations
@@ -37,7 +38,8 @@ LANGUAGES = ("deu", "jpn", "eng", "fra", "spa", "ita", "kor", "zho")
 # Matroska and MP4 keep the older codes, players know both
 _FILE_CODES = {"deu": "ger", "fra": "fre", "zho": "chi"}
 _NONE = ("", "und", "unk")
-_EDITABLE = (".mkv", ".mp4", ".m4v")
+_REPACKED = ".avi"  # becomes an MKV when a language is written
+_EDITABLE = (".mkv", ".mp4", ".m4v", _REPACKED)
 PROBE_TIMEOUT = 60
 READERS = 4  # files read at the same time
 WRITE_TIMEOUT = 1800
@@ -280,6 +282,40 @@ def stop():
         child.kill()
 
 
+def _read(path, title, old, history):
+    """Take one file into the list unless it is the one already known there."""
+    try:
+        info = path.stat()
+    except OSError:
+        return
+    if old and old[0] == info.st_size and abs(old[1] - info.st_mtime) < 1:
+        return
+    probe = _probe(path)
+    if probe is None or not probe[0]:
+        return
+    languages, seconds = probe
+    if "" in languages:
+        for track, code in _hidden_language(path).items():
+            if track < len(languages) and not languages[track]:
+                languages[track] = code
+    _remember(path, title, info, languages, seconds, history.get(str(path)))
+
+
+def _gone(path):
+    """True when the file was removed, not when its library is not mounted."""
+    path = Path(path)
+    return not path.exists() and any(
+        path.is_relative_to(base) and _filled(base) for base in paths.scan_bases()
+    )
+
+
+def _forget(gone):
+    with _session() as conn:
+        conn.executemany(
+            "DELETE FROM homelab_audio_tags WHERE path = ?", [(path,) for path in gone]
+        )
+
+
 def _check():
     files = _library_files()
     with _session() as conn:
@@ -292,43 +328,16 @@ def _check():
     history = _from_history()
 
     def read(item):
-        path, title = item
         if _stop.is_set():
             return
         _state["done"] += 1
-        try:
-            info = path.stat()
-        except OSError:
-            return
-        old = known.get(str(path))
-        if old and old[0] == info.st_size and abs(old[1] - info.st_mtime) < 1:
-            return
-        probe = _probe(path)
-        if probe is None or not probe[0]:
-            return
-        languages, seconds = probe
-        if "" in languages:
-            for track, code in _hidden_language(path).items():
-                if track < len(languages) and not languages[track]:
-                    languages[track] = code
-        _remember(path, title, info, languages, seconds, history.get(str(path)))
+        _read(*item, known.get(str(item[0])), history)
 
     with ThreadPoolExecutor(READERS) as pool:
         list(pool.map(read, sorted(files.items())))
     if _stop.is_set():
         return
-    gone = [
-        path
-        for path in known
-        if Path(path) not in files
-        and not Path(path).exists()
-        # A library that is not mounted must not cost its records
-        and any(Path(path).is_relative_to(b) and _filled(b) for b in paths.scan_bases())
-    ]
-    with _session() as conn:
-        conn.executemany(
-            "DELETE FROM homelab_audio_tags WHERE path = ?", [(path,) for path in gone]
-        )
+    _forget([path for path in known if Path(path) not in files and _gone(path)])
     if speech_available():
         _hear()
     if not _stop.is_set():
@@ -384,14 +393,19 @@ def _still_there(written, languages):
     }
 
 
-def _hear():
-    """Let the speech model listen to every track still without a language."""
+def _hear(only=None):
+    """Let the speech model listen to every track still without a language.
+
+    ``only``: the paths to listen to, None for all.
+    """
     global _child
     with _session() as conn:
         rows = conn.execute(
             "SELECT path, tracks, seconds FROM homelab_audio_tags WHERE heard = 0"
             " ORDER BY path"
         ).fetchall()
+    if only is not None:
+        rows = [row for row in rows if row["path"] in only]
     if not rows or _stop.is_set():
         return
     _state.update(phase="listen", done=0, total=len(rows))
@@ -493,6 +507,7 @@ def _write(path, languages, info):
     before = _probe(path)
     if before is None:
         raise TagError(ERRORS[4])
+    target = _target(path)
     codes = {
         int(track): _FILE_CODES.get(code, code) or "und"
         for track, code in languages.items()
@@ -509,7 +524,7 @@ def _write(path, languages, info):
             raise TagError(ERRORS[4])
     else:
         _rewrite(path, codes, info)
-    after = _probe(path)
+    after = _probe(target)
     wanted = list(before[0])
     for track, code in languages.items():
         wanted[int(track)] = code
@@ -517,6 +532,11 @@ def _write(path, languages, info):
         logger.warning("audio tags: %s: tags are %s, not %s", path, after, wanted)
         raise TagError(ERRORS[4])
     return after[0]
+
+
+def _target(path):
+    """Where the file is once a language was written into it."""
+    return path.with_suffix(".mkv") if path.suffix.lower() == _REPACKED else path
 
 
 def _swap_lock():
@@ -564,6 +584,8 @@ def _contents(path):
     streams = []
     for stream in data.get("streams") or []:
         kept = {k: v for k, v in stream.items() if not _VOLATILE.match(k)}
+        kept.pop("is_avc", None)  # how H.264 is wrapped, not what it holds
+        kept.pop("nal_length_size", None)
         if kept.get("field_order") in ("progressive", "unknown"):
             del kept["field_order"]  # the usual case, not every muxer notes it
         kept["title"] = (stream.get("tags") or {}).get("title")
@@ -576,24 +598,89 @@ def _contents(path):
 
 def _rewrite(path, codes, info):
     """Copy all streams into a new file with the tags, then take its place."""
-    command = ["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(path)]
+    command = ["ffmpeg", "-v", "error", "-nostdin", "-y"]
+    target = _target(path)
+    if target != path:
+        command += ["-fflags", "+genpts"]  # AVI does not note when to show a frame
+    command += ["-i", str(path)]
     # Without "unofficial" the Dolby Vision settings are dropped silently
     command += ["-map", "0", "-c", "copy", "-strict", "unofficial"]
     for track, code in codes.items():
         command += [f"-metadata:s:a:{track}", f"language={code}"]
-    replace_by_copy(path, info, lambda fresh: [*command, str(fresh)])
+    if target == path:
+        replace_by_copy(path, info, lambda fresh: [*command, str(fresh)])
+        return
+    data = _hashes(path)
+    replace_by_copy(
+        path,
+        info,
+        lambda fresh: [*command, str(fresh)],
+        proof=lambda fresh: bool(data) and _hashes(fresh) == data,
+        target=target,
+        smallest=0.6,  # AVI spends many bytes on its index
+    )
+    _renamed(path, target)
 
 
-def replace_by_copy(path, info, command, good=(0,), proof=None, drift=0):
+def _hashes(path):
+    """A checksum of the data of every stream, None when it cannot be read.
+
+    H.264 is written differently in AVI and Matroska and has none.
+    """
+    command = ["ffmpeg", "-v", "error", "-nostdin", "-i", str(path), "-map", "0"]
+    done = _run([*command, "-c", "copy", "-f", "streamhash", "-"])
+    streams = _contents(path)
+    if done.returncode != 0 or streams is None:
+        return None
+    lines = done.stdout.split()
+    if len(lines) != len(streams[0]):
+        return None
+    return [
+        "" if stream.get("codec_name") == "h264" else line
+        for stream, line in zip(streams[0], lines, strict=True)
+    ]
+
+
+def _renamed(path, target):
+    """Let the records follow a file that got another name."""
+    from . import history
+
+    with _session() as conn:
+        conn.execute("DELETE FROM homelab_audio_tags WHERE path = ?", (str(target),))
+        conn.execute(
+            "UPDATE homelab_audio_tags SET path = ? WHERE path = ?",
+            (str(target), str(path)),
+        )
+        # A file lying in the library itself is its own title
+        conn.execute(
+            "UPDATE homelab_audio_tags SET title = ? WHERE title = ?",
+            (str(target), str(path)),
+        )
+        conn.execute(history._TABLE)
+        conn.execute(
+            "UPDATE homelab_download_history SET path = ? WHERE path = ?",
+            (str(target), str(path)),
+        )
+
+
+def replace_by_copy(
+    path, info, command, good=(0,), proof=None, drift=0, target=None, smallest=0.9
+):
     """Let ``command(new file)`` copy the file and put the copy in its place.
 
     Only when every stream arrived and ``proof(new file)``, if given, agrees.
-    ``drift``: seconds the length may change on purpose.
+    ``drift``: seconds the length may change on purpose. ``target``: the name of
+    the copy when it differs; nothing that lies there already is replaced.
+    ``smallest``: the part of the old size the copy must have at least.
     """
+    target = target or path
+    if target != path and os.path.lexists(target):
+        logger.warning("audio tags: %s exists already", target)
+        raise TagError(ERRORS[4])
     if shutil.disk_usage(path.parent).free < info.st_size * 1.1:
         logger.warning("audio tags: no room to rewrite %s", path)
         raise TagError(ERRORS[4])
-    fresh = path.with_name(f"{_LEFTOVER}-{uuid.uuid4().hex[:12]}{path.suffix}")
+    fresh = path.with_name(f"{_LEFTOVER}-{uuid.uuid4().hex[:12]}{target.suffix}")
     try:
         done = _run(command(fresh))
         if done.returncode not in good:
@@ -606,7 +693,7 @@ def replace_by_copy(path, info, command, good=(0,), proof=None, drift=0):
             or new is None
             or old[:2] != new[:2]
             or abs(old[2] - new[2]) > 2 + drift
-            or fresh.stat().st_size < info.st_size * 0.9
+            or fresh.stat().st_size < info.st_size * smallest
             or (proof is not None and not proof(fresh))
         ):
             logger.warning("audio tags: the copy of %s differs", path)
@@ -621,7 +708,11 @@ def replace_by_copy(path, info, command, good=(0,), proof=None, drift=0):
             os.fsync(handle.fileno())
         with _swap_lock():
             _same_file(path, info)
-            os.replace(fresh, path)
+            if target != path and os.path.lexists(target):
+                raise TagError(ERRORS[4])
+            os.replace(fresh, target)
+            if target != path:
+                path.unlink()
     finally:
         try:
             fresh.unlink(missing_ok=True)
@@ -694,7 +785,33 @@ def undo(titles):
     return _start(_undo, set(titles))
 
 
+def _refresh(titles):
+    """Look again at titles whose files are not the checked ones any more."""
+    stale = {}
+    for row in _rows(titles):
+        try:
+            info = Path(row["path"]).stat()
+        except OSError:
+            if _gone(row["path"]):
+                stale.setdefault(row["title"], []).append(row["path"])
+            continue
+        if info.st_size != row["size"] or abs(info.st_mtime - row["mtime"]) >= 1:
+            stale.setdefault(row["title"], [])
+    if not stale:
+        return
+    _forget([path for gone in stale.values() for path in gone])
+    known = {row["path"]: (row["size"], row["mtime"]) for row in _rows(set(stale))}
+    history, read = _from_history(), set()
+    for path, title in _library_files().items():
+        if str(title) in stale:
+            _read(path, title, known.get(str(path)), history)
+            read.add(str(path))
+    if speech_available():
+        _hear(read)
+
+
 def _apply(titles):
+    _refresh(set(titles))
     work = [(row, _plan(row, titles[row["title"]])) for row in _rows(titles)]
     _change("write", [(row, plan) for row, plan in work if plan], False)
 
@@ -729,7 +846,10 @@ def _change_one(row, languages, undoing):
         _save(row["path"], written=json.dumps(written), written_at=_now())
     try:
         tracks = _write(path, languages, info)
+        path = _target(path)
     except (TagError, OSError):
+        if not path.exists():
+            path = _target(path)
         found = _probe(path)
         if found is not None:  # unknown: keep the note, the next check sorts it out
             _settle(path, found[0], written)
@@ -777,7 +897,7 @@ def report():
     for row in rows:
         tracks = json.loads(row["tracks"])
         written = json.loads(row["written"])
-        if "" in tracks:
+        if "" in tracks and not _gone(row["path"]):
             guesses = json.loads(row["guesses"])
             found = {
                 guesses.get(str(i), ("", ""))[0]
@@ -790,6 +910,7 @@ def report():
                 entry["languages"][code] = entry["languages"].get(code, 0) + 1
             entry["pending"] += "" in found and can_hear and not row["heard"]
             entry["choice"] |= len(tracks) == 1
+            entry["repack"] += Path(row["path"]).suffix.lower() == _REPACKED
             entry["by_name"] += any(how == "name" for _code, how in guesses.values())
             if row["error"]:
                 entry["errors"][row["error"]] = entry["errors"].get(row["error"], 0) + 1
@@ -819,6 +940,7 @@ def _entry(row):
         "languages": {},  # "" counts files whose language is not certain
         "pending": 0,  # how many of those have not been listened to yet
         "choice": False,  # whether choosing a language by hand does anything
+        "repack": 0,  # files that become an MKV when the language is written
         "by_name": 0,  # files whose language only the file name tells
         "errors": {},
         "at": None,

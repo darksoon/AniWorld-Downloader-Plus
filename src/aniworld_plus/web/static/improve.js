@@ -698,6 +698,7 @@
         <div class="imp-main"><span class="imp-name">${esc(row.title)}</span>
           <span class="imp-chips"><span class="imp-meta">${esc(files(row.files))}</span>${chips(row)}</span>
           ${row.by_name ? `<span class="imp-meta">${esc(t("sound.by_name", "{files} only by the file name", { files: files(row.by_name) }))}</span>` : ""}
+          ${row.repack ? `<span class="imp-meta">${esc(t("sound.repack", "{files}: AVI, becomes MKV when saved, without any loss", { files: files(row.repack) }))}</span>` : ""}
           ${errors ? `<span class="imp-meta imp-warn">${esc(errors)}</span>` : ""}</div>
         <div class="imp-actions">${picker(row)}<button type="button" class="btn btn-secondary imp-btn" data-save="${esc(row.key)}" data-key="b${esc(row.key)}" ${usable ? "" : "disabled"}
           aria-label="${esc(t("sound.save_title", "Save the language of {title}", { title: row.title }))}">${esc(t("sound.save", "Save"))}</button></div>

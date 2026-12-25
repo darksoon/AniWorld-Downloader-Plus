@@ -69,7 +69,8 @@ Players such as Jellyfin pick the audio by its language tag. Without one the fir
 
 - **Save** writes the recognised language into the files of a title, the ticks take several. With the selection you set the language yourself; it then counts for every file of the title with a single audio track.
 - Picture and sound stay as they are. **Undo** under *Saved* takes the tag out again.
-- Files a torrent client still shares (hard link), that are being written or that changed since the check are left alone. Saving works for MKV, MP4 and M4V.
+- Files a torrent client still shares (hard link) or that are being written are left alone. When a file was replaced since the check, **Save** reads it again first.
+- Saving works for MKV, MP4, M4V and AVI. **AVI** cannot hold a language and is packed as MKV on the way: picture and sound are taken over unchanged, and the AVI file only goes once the copy has been checked. *Undo* takes the language out, the file stays an MKV.
 - **MKV takes seconds with `mkvtoolnix`** (part of the Docker image). Without it, and for MP4, the file is copied once.
 
 Recognising the spoken language is an extra: `pip install "aniworld-plus[speech]"`. It runs entirely on your machine, only the speech model (about 75 MB) is fetched from Hugging Face the first time. Expect a few seconds per file. The Docker image lacks it, because a package it needs is not out for its Python version yet.

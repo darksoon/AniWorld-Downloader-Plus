@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import time
+from pathlib import Path
 
 import pytest
 
@@ -194,17 +195,15 @@ def test_name_and_speech_disagreeing_means_uncertain(library, fake):
     assert only(tags.report()["titles"])["languages"] == {"": 1}
 
 
-@pytest.mark.parametrize("why", ["changed", "fresh", "linked", "type"])
+@pytest.mark.parametrize("why", ["fresh", "linked", "type"])
 def test_files_that_must_not_be_touched(library, fake, why):
-    name = "a.avi" if why == "type" else "a.mkv"
+    name = "a.webm" if why == "type" else "a.mkv"
     path = put(library, name)
     fake[name] = [""]
     if why == "fresh":
         os.utime(path)
     tags._check()
     guess_all("deu")
-    if why == "changed":
-        path.write_bytes(b"another video")
     if why == "linked":
         os.link(path, path.with_name("seed.bin"))
     tags._apply({str(library / "Show"): None})
@@ -252,6 +251,35 @@ def test_real_files(library, monkeypatch, suffix, propedit):
     assert [p.name for p in path.parent.iterdir()] == [path.name]
 
 
+def test_a_changed_file_is_read_again(library, fake, monkeypatch):
+    path = put(library, "a.mkv")
+    fake["a.mkv"] = [""]
+    tags._check()
+    guess_all("eng")
+    path.write_bytes(b"another video")
+    os.utime(path, (OLD, OLD))
+    key = str(library / "Show")
+    tags._apply({key: None})  # what was recognised belonged to the old file
+    assert fake["a.mkv"] == [""]
+    assert only(tags.report()["titles"])["languages"] == {"": 1}
+    tags._apply({key: "deu"})
+    assert fake["a.mkv"] == ["deu"]
+
+
+def test_a_replaced_file_leaves_the_list(library, fake):
+    path = put(library, "a.mp4")
+    fake["a.mp4"], fake["b.mkv"] = [""], [""]
+    tags._check()
+    guess_all("eng")
+    path.unlink()
+    put(library, "b.mkv")
+    assert tags.report()["titles"] == []
+    tags._apply({str(library / "Show"): None})
+    entry = only(tags.report()["titles"])
+    assert (Path(entry["path"]).name, entry["languages"]) == ("b.mkv", {"": 1})
+    assert fake["b.mkv"] == [""]
+
+
 needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs FFmpeg")
 
 
@@ -262,6 +290,60 @@ def _state_of(path):
                 "SELECT * FROM homelab_audio_tags WHERE path = ?", (str(path),)
             ).fetchone()
         )
+
+
+def _make_avi(path, video="mpeg4"):
+    command = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi"]
+    command += ["-i", "testsrc=s=320x240:d=3", "-f", "lavfi", "-i", "sine=d=3"]
+    command += ["-c:v", video, "-bf", "2", "-c:a", "ac3", str(path)]
+    subprocess.run(command, check=True)
+    os.utime(path, (OLD, OLD))
+
+
+@needs_ffmpeg
+def test_avi_with_other_data_in_the_copy_stays(library, monkeypatch):
+    path = put(library, "a.avi")
+    _make_avi(path)
+    tags._check()
+    hashes = tags._hashes
+    monkeypatch.setattr(
+        tags, "_hashes", lambda p: hashes(p) if p == path else ["0,v,SHA256=0"]
+    )
+    tags._apply({str(library / "Show"): "deu"})
+    assert [p.name for p in path.parent.iterdir()] == ["a.avi"]
+    assert _state_of(path)["error"] == tags.ERRORS[5]
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("video", ["mpeg4", "libx264"])
+def test_avi_becomes_mkv(library, video):
+    path = put(library, "a.avi")
+    _make_avi(path, video)
+    sound = tags._contents(path)
+    tags._check()
+    assert only(tags.report()["titles"])["repack"] == 1
+    key = str(library / "Show")
+    tags._apply({key: "deu"})
+    fresh = path.with_suffix(".mkv")
+    assert [p.name for p in path.parent.iterdir()] == ["a.mkv"]
+    assert tags._probe(fresh)[0] == ["deu"]
+    assert tags._contents(fresh)[:2] == sound[:2]
+    assert _state_of(fresh)["error"] is None
+    assert only(tags.report()["written"])["languages"] == {"deu": 1}
+    tags._undo({key})
+    assert tags._probe(fresh)[0] == [""]
+
+
+@needs_ffmpeg
+def test_avi_never_replaces_another_file(library):
+    path = put(library, "a.avi")
+    _make(path)
+    other = put(library, "a.mkv")
+    before = path.read_bytes()
+    tags._check()
+    tags._apply({str(library / "Show"): "deu"})
+    assert (path.read_bytes(), other.read_bytes()) == (before, b"video")
+    assert _state_of(path)["error"] == tags.ERRORS[4]
 
 
 @needs_ffmpeg

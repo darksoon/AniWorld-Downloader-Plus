@@ -4,6 +4,22 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.27.2
+
+### 🇩🇪 Deutsch
+
+**Behoben**
+
+- **Tonspuren:** Bei AVI-Dateien tat „Eintragen“ nichts, weil AVI keine Sprache speichern kann. Die Datei wird jetzt dabei verlustfrei zu MKV umgepackt.
+- **Tonspuren:** Wurde eine Datei seit der Prüfung ersetzt, blieb ihr alter Eintrag stehen und ließ sich nicht eintragen. Gelöschte Dateien verschwinden jetzt aus der Liste, geänderte werden beim Eintragen neu eingelesen.
+
+### 🇬🇧 English
+
+**Fixed**
+
+- **Audio language:** *Save* did nothing for AVI files, because AVI cannot hold a language. The file is now packed as MKV on the way, without any loss.
+- **Audio language:** when a file was replaced since the check, its old entry stayed and could not be saved. Removed files now leave the list, changed ones are read again when you save.
+
 ## 5.27.1
 
 ### 🇩🇪 Deutsch

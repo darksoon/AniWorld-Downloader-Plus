@@ -79,6 +79,7 @@ window.addTranslations("de", {
   "sound.e_type": "Dateityp kann keine Sprache speichern",
   "sound.e_failed": "ließ sich nicht ändern",
   "sound.e_loss": "nicht geändert, beim Umkopieren ginge etwas verloren",
+  "sound.repack": "{files}: AVI, wird beim Eintragen verlustfrei zu MKV",
   "sound.by_name": "{files} nur nach dem Dateinamen",
   "sound.title": "Sprache der Tonspuren",
   "watchlist.meanwhile": "Solange mit Untertiteln",

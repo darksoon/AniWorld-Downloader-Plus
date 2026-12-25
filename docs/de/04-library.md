@@ -69,7 +69,8 @@ Player wie Jellyfin wählen die Tonspur nach ihrer Sprachangabe. Fehlt sie, läu
 
 - **Eintragen** schreibt die erkannte Sprache in die Dateien eines Titels, mit den Häkchen nimmst du mehrere. Über die Auswahl legst du die Sprache selbst fest, sie gilt dann für alle Dateien des Titels mit nur einer Tonspur.
 - Bild und Ton bleiben unverändert. **Rückgängig** unter *Eingetragen* nimmt die Angabe wieder heraus.
-- Dateien, die ein Torrent-Programm noch teilt (Hardlink), gerade geschrieben werden oder sich seit der Prüfung geändert haben, bleiben unangetastet. Eintragen geht bei MKV, MP4 und M4V.
+- Dateien, die ein Torrent-Programm noch teilt (Hardlink) oder gerade geschrieben werden, bleiben unangetastet. Wurde eine Datei seit der Prüfung ersetzt, liest **Eintragen** sie zuerst neu ein.
+- Eintragen geht bei MKV, MP4, M4V und AVI. **AVI** kann keine Sprache speichern und wird dabei zu MKV umgepackt: Bild und Ton werden unverändert übernommen, die AVI-Datei verschwindet erst, wenn die Kopie geprüft ist. *Rückgängig* nimmt die Sprache heraus, die Datei bleibt MKV.
 - **MKV geht mit `mkvtoolnix` in Sekunden** (im Docker-Image enthalten). Ohne das Paket und bei MP4 wird die Datei einmal umkopiert.
 
 Die Erkennung der gesprochenen Sprache ist ein Zusatz: `pip install "aniworld-plus[speech]"`. Sie läuft komplett auf deinem Gerät, nur das Sprachmodell (rund 75 MB) wird beim ersten Mal von Hugging Face geladen. Rechne mit einigen Sekunden je Datei. Im Docker-Image fehlt sie, weil ein nötiges Paket noch nicht für dessen Python-Version erschienen ist.
