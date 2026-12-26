@@ -151,3 +151,95 @@ def test_only_admins(auth_app):
     assert client.get("/api/backup/download").status_code == 403
     for name in ("list", "make", "download", "restore", "keep", "upload"):
         assert f"api.backup_{name}" in ADMIN_ENDPOINTS
+
+
+def test_a_restore_can_be_taken_back(home):
+    (home / "custom.css").write_text("a{}")
+    name = backup.make()
+    (home / ".env").write_text("ANIWORLD_LANGUAGE=German Sub\nOTHER=2\n")
+    (home / "homelab_queue_pause.json").unlink()
+    (home / "custom.css").write_text("b{}")
+    backup.restore_held(name)
+    assert (home / "custom.css").read_text() == "a{}"
+    (home / "custom.css").write_text("c{}")  # changed by hand meanwhile
+    backup.restore_held(name)  # a second one does not forget the first state
+    backup.cancel_restore()
+    env = (home / ".env").read_text()
+    assert "ANIWORLD_LANGUAGE=German Sub" in env and "tok" not in env
+    assert not (home / "homelab_queue_pause.json").exists()
+    assert (home / "custom.css").read_text() == "c{}"
+    assert not backup.state()["waiting"] and not backup._undo().exists()
+
+
+def test_a_failed_restore_changes_nothing(home, monkeypatch):
+    from aniworld_plus import env
+
+    name = backup.make()
+    (home / "homelab_queue_pause.json").write_text('{"paused": false}')
+
+    def full(*args):
+        raise OSError("No space left")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(env, "persist_env_values", full)
+        with pytest.raises(OSError):
+            backup.restore_held(name)
+    assert not backup.state()["waiting"]
+    assert not json.loads((home / "homelab_queue_pause.json").read_text())["paused"]
+
+
+def test_a_film_moved_aside_comes_back(tmp_path):
+    from aniworld_plus.web import upgrades
+
+    name = backup.make()
+    film = tmp_path / "Film.mkv"
+    film.with_name("Film.mkv.upgrade").write_text("old")
+    upgrades.entries()  # makes the table
+    with db.session() as conn:
+        conn.execute(
+            "INSERT INTO homelab_upgrades (kind, source_url, path, status, backup)"
+            " VALUES ('library', 'x', ?, 'queued', ?)",
+            (str(film), f"{film}.upgrade"),
+        )
+    backup.restore_held(name)
+    backup.apply_waiting()
+    assert film.read_text() == "old"
+
+
+def test_sign_ins_and_deleted_keys_stay_ended():
+    user = db.create_user("kim", "a-long-password")
+    first = db.create_api_key("a", "hash-a", "a", "admin")
+    db.create_api_key("b", "hash-b", "b", "read")
+    name = backup.make()
+    db.delete_api_key(first)
+    backup.restore_held(name)
+    ready = backup.time.time()
+    backup.apply_waiting()
+    assert db.get_user(user)["password_changed_at"] >= ready
+    assert not db.verify_api_key("hash-a") and db.verify_api_key("hash-b")
+
+
+def test_a_new_machine_gets_the_keys():
+    db.create_api_key("a", "hash-a", "a", "admin")
+    name = backup.make()
+    backup.restore_held(name)
+    os.unlink(db.DB_PATH)
+    db.init_db()
+    backup.apply_waiting()
+    assert db.verify_api_key("hash-a")
+
+
+def test_a_damaged_or_future_one_stops_nothing(client):
+    held = io.BytesIO()
+    with zipfile.ZipFile(held, "w", zipfile.ZIP_DEFLATED) as pack:
+        pack.writestr("about.json", json.dumps({"a": list(range(500))}))
+    data = bytearray(held.getvalue())
+    data[60:90] = b"\xff" * 30
+    backup.folder().mkdir()
+    (backup.folder() / "aniworld-20990101-000000.zip").write_bytes(data)
+    assert client.get("/api/backup").status_code == 200
+    (backup.folder() / "aniworld-20990101-000000.zip").write_bytes(
+        packed({"about.json": '{"made": "2099-01-01T00:00:00+00:00"}'})
+    )
+    assert backup.daily() and not backup.daily()
+    assert "2099" not in backup.held()[0]["name"]

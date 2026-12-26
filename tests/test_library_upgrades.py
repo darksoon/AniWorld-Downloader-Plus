@@ -741,3 +741,43 @@ def test_a_click_during_the_search_wins(library, monkeypatch):
     monkeypatch.setattr(lib, "find", find)
     assert lib.run() == []
     assert upgrades.entries()[0]["status"] == "dismissed"
+
+
+def test_other_spellings_are_the_same_film():
+    fits = lib._titles_fit
+    assert fits(["Ponyo - Das große Abenteuer"], "Ponyo - Das grosse Abenteuer")
+    assert fits(["Kaetzchen im All"], "Kätzchen im All") == "exact"
+    assert fits(["KonoSuba Legend of Crimson"], "KonoSuba: Te Legend of Crimson")
+    assert not fits(["Natürlich blond 2 - Jetzt"], "Natürlich blond 3 - Jetzt")
+
+
+def test_what_is_searched():
+    detail = low(
+        titles=["Der Imaginäre: Ein Film", "屋根裏のラジャー", "The Imaginary"]
+    )
+    assert lib._search_titles(detail) == [
+        "Der Imaginäre: Ein Film",
+        "The Imaginary",
+        "Der Imaginäre",
+    ]
+    assert lib._search_titles(low(titles=["崖の上のポニョ"])) == ["崖の上のポニョ"]
+
+
+def test_dead_links_do_not_use_up_the_tries(monkeypatch):
+    class Page(_Page):
+        @property
+        def provider_data(self):
+            from aniworld_plus.config import Audio, Subtitles
+
+            names = ("Vidoza", "Vidmoly", "Filemoon", "VOE")
+            return {(Audio.GERMAN, Subtitles.NONE): dict.fromkeys(names, "x")}
+
+    _site(monkeypatch, page=Page)
+
+    def measure(url, provider):
+        if provider != "VOE":
+            raise LookupError("dead link")
+        return dict(FULL), "https://cdn.example/master.m3u8"
+
+    monkeypatch.setattr(lib, "_measure", measure)
+    assert lib.find(_detail())[0]["provider"] == "VOE"

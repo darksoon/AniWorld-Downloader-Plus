@@ -99,6 +99,9 @@ def test_the_badge_gets_numbers_and_the_folders_without_one(library):
     assert "Ponyo (2008)" in found["unnumbered"]
     assert "Hellboy (2019)" not in found["unnumbered"]
     assert {"Hellboy (2019)", "Ponyo (2008)"} <= set(found["folders"])
+    (library / "Hijack" / "Season 02").mkdir(parents=True)
+    shows = media.downloaded_titles()["shows"]
+    assert shows == [{"names": ["Hijack"], "seasons": [2]}]
 
 
 # ---------------------------------------------------------------------------

@@ -42,7 +42,7 @@ Plus sichert sich jeden Tag und nach jedem Update selbst: Warteschlange, Verlauf
 Unter **Einstellungen → Erweitert → Sicherung**:
 
 - **Herunterladen** gibt dir eine Datei für einen Umzug oder einen anderen Ort. Tokens fehlen darin, die Konten mit verschlüsselten Passwörtern sind drin.
-- **Wiederherstellen** geht mit einer Sicherung aus der Liste oder einer Datei und gilt **nach einem Neustart**. Der jetzige Stand wird vorher gesichert. Was in der Sicherung noch auf den Download wartete, wird nicht noch einmal geladen, und alle melden sich neu an.
+- **Wiederherstellen** geht mit einer Sicherung aus der Liste oder einer Datei und gilt **nach einem Neustart**. Der jetzige Stand wird vorher gesichert. Was in der Sicherung noch auf den Download wartete, wird nicht noch einmal geladen, und alle melden sich neu an. API-Schlüssel, die du seitdem gelöscht hast, bleiben gelöscht. Bis zum Neustart nimmt **Doch beim jetzigen Stand bleiben** alles zurück.
 
 Die täglichen Sicherungen liegen auf derselben Platte wie die Datenbank. Gegen einen Plattenausfall hilft nur eine Kopie woanders.
 

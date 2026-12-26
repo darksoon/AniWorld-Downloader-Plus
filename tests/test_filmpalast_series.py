@@ -173,3 +173,18 @@ def test_seasons_stay_apart_without_a_season_in_the_template(
         "Arcane/Arcane E001.mkv",
         "Arcane - Staffel 2/Arcane - Staffel 2 E001.mkv",
     ]
+
+
+def test_episodes_on_disk_are_ticked(page, tmp_path, monkeypatch):
+    from aniworld_plus.web import paths
+
+    monkeypatch.setattr(paths, "scan_bases", lambda: [tmp_path])
+    season = tmp_path / "Arcane" / "Season 01"
+    season.mkdir(parents=True)
+    (season / "Arcane S01E002.mkv").touch()
+    url = page("arcane-s01e01", "Arcane S01E01", SLUGS)
+    found = api_media._single_page_episodes(resolve_provider(url), url)
+    assert [(e["episode_number"], e["downloaded"]) for e in found] == [
+        (1, False),
+        (2, True),
+    ]

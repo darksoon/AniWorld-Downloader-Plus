@@ -72,6 +72,16 @@ except ImportError:
 _SEASON_SUFFIX = re.compile(
     r"\s*[-–]?\s*(?:\bstr?af+el\s*(\d+)|\b(\d+)\.?\s*str?af+el)\s*$", re.IGNORECASE
 )
+
+
+def season_of_title(title):
+    """("Hijack", 2) for "Hijack - 2 Staffel"; the season is None without one."""
+    match = _SEASON_SUFFIX.search(title or "")
+    if not match:
+        return title or "", None
+    return title[: match.start()], int(match[1] or match[2])
+
+
 MEGAKINO_DOMAIN_SOURCE = "https://raw.githubusercontent.com/Yezun-hikari/new-domain-check/refs/heads/main/monitors/megakino/domain.txt"
 
 

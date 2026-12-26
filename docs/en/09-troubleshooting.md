@@ -42,7 +42,7 @@ Plus backs itself up every day and after every update: queue, history, watch lis
 Under **Settings → Advanced → Backup**:
 
 - **Download** gives you a file for a move or for another place. Tokens are left out, the accounts with their scrambled passwords are in it.
-- **Restore** works with a backup from the list or a file and takes effect **after a restart**. The present state is backed up first. What was still waiting for its download in the backup is not loaded again, and everybody signs in again.
+- **Restore** works with a backup from the list or a file and takes effect **after a restart**. The present state is backed up first. What was still waiting for its download in the backup is not loaded again, and everybody signs in again. API keys you have deleted since then stay deleted. Until the restart, **Keep the present state** takes everything back.
 
 The daily backups are on the same disk as the database. Only a copy somewhere else helps against a broken disk.
 

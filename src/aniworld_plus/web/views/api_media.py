@@ -401,30 +401,39 @@ def episodes():
         return jsonify({"error": "Could not load the episodes (see log)"}), 500
 
 
+def _episodes_on_disk(title):
+    return media.downloaded_episodes(SimpleNamespace(title_cleaned=title))
+
+
 def _single_page_episodes(provider, url):
     episode = provider.episode_cls(url=url, selected_language="German Dub")
 
     if provider.name == "MegaKino" and episode.is_series:
+        from ...models.megakino.series import season_of_title
+
+        have = _episodes_on_disk(season_of_title(episode.title_cleaned)[0])
+        season = episode.season_number
         return [
             {
                 "url": f"{url}#mkep={entry['number']}",
                 "episode_number": entry["number"],
                 "title_de": "",
                 "title_en": entry["label"] or f"Episode {entry['number']}",
-                "downloaded": False,
+                "downloaded": (season, entry["number"]) in have,
                 "available_languages": ["German Dub"] if entry["providers"] else [],
             }
             for entry in episode.series_episodes
         ]
 
     if provider.name == "FilmPalast" and episode.is_series:
+        have = _episodes_on_disk(episode.series_title)
         return [
             {
                 "url": entry["url"],
                 "episode_number": entry["number"],
                 "title_de": "",
                 "title_en": f"Episode {entry['number']}",
-                "downloaded": False,
+                "downloaded": (entry["season"], entry["number"]) in have,
                 "available_languages": ["German Dub"],
             }
             for entry in episode.series_episodes

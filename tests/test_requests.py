@@ -487,6 +487,25 @@ def test_a_few_episodes_a_day_need_nobody(people, monkeypatch):
     assert seen == [{"username": "amy", "requests": 2, "episodes": 3, "open": 0}]
 
 
+def test_only_what_is_loaded_counts(people, monkeypatch):
+    client, _admin, user = people
+    monkeypatch.setattr(download_requests, "_push", lambda *texts: None)
+    monkeypatch.setenv("ANIWORLD_REQUEST_FREE_EPISODES", "4")
+    _login(client, user, "amy", "user")
+    assert _ask(client, 1, 2)["through"] and _ask(client, 1, 3)["through"]
+    # too many wait, but do not hold up what still fits
+    assert not _ask(client, 5, 6)["through"]
+    assert _ask(client, 5, 4)["through"], "only 4 is new, 5 waits already"
+    assert not _ask(client, 7)["through"]
+    waiting = download_requests.listing(status="pending")
+    assert [row["episodes"] for row in waiting] == [3]
+
+
+def test_an_address_in_capitals_is_looked_at():
+    row = {"payload": '{"episodes": ["https://HANIME.tv/videos/hentai/x"]}'}
+    assert download_requests._public(row)["look"]
+
+
 def test_what_cannot_be_queued_stays_open(people, monkeypatch):
     client, _admin, user = people
     monkeypatch.setattr(download_requests, "_push", lambda *texts: None)

@@ -4,6 +4,42 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.27.4
+
+### 🇩🇪 Deutsch
+
+**Verbessert**
+
+- **Bessere Versionen für Filme:** Die Suche probiert jetzt auch den Originaltitel und den Titel ohne Untertitel, wenn der volle Name nichts findet. Andere Schreibweisen (`große`/`grosse`, `ä`/`ae`, kleine Tippfehler der Seite) zählen als derselbe Film, Jahr und Länge müssen weiter passen. Tote Links verbrauchen keinen der drei Versuche pro Seite mehr.
+- **Sicherung:** „Doch beim jetzigen Stand bleiben“ nimmt auch Einstellungen und Listen zurück, vorher nur die Datenbank. Neu dabei sind stumme Serien, als „in Ordnung“ markierte Dateien und eigenes CSS samt Shader.
+
+**Behoben**
+
+- **Schon vorhanden:** Bei Serien von MegaKino und FilmPalast zeigt der Download-Dialog, welche Folgen schon da sind. Auf der Startseite bekommt „Titel - 1 Staffel“ den Haken, wenn genau diese Staffel da ist.
+- **Wiederherstellen:**
+  - Ein Film, der gerade getauscht wird, verschwindet dabei nicht mehr.
+  - Schlägt es fehl, etwa weil der Datenträger voll ist, bleibt alles beim Alten.
+  - Alle Anmeldungen vor dem Neustart enden, und gelöschte API-Schlüssel bleiben gelöscht.
+- **Tägliche Sicherung:** Eine beschädigte Sicherung oder eine mit Datum in der Zukunft hält sie nicht mehr auf.
+- **Freie Folgen pro Tag:** Gezählt wird nur, was wirklich in die Warteschlange kommt. Eine offene Anfrage hält Folgen, die noch frei wären, nicht mehr auf.
+
+### 🇬🇧 English
+
+**Improved**
+
+- **Better versions of films:** the search now also tries the original title and the title without its subtitle when the full name finds nothing. Other spellings (`große`/`grosse`, `ä`/`ae`, small typos of the site) count as the same film, year and length still have to fit. Dead links no longer use up one of the three tries per page.
+- **Backup:** "Keep the present state" also takes back settings and lists, before it was only the database. Muted series, files marked as fine and custom CSS and shader are now included.
+
+**Fixed**
+
+- **Already there:** for series from MegaKino and FilmPalast the download dialog shows which episodes you have. On the home page "Title - 1 Staffel" gets its tick when exactly that season is there.
+- **Restore:**
+  - A film that is being swapped no longer disappears.
+  - When it fails, for example because the disk is full, everything stays as it was.
+  - All sign-ins from before the restart end, and deleted API keys stay deleted.
+- **Daily backup:** a damaged backup or one dated in the future no longer stops it.
+- **Free episodes per day:** only what really enters the queue counts. An open request no longer holds up episodes that would still be free.
+
 ## 5.27.3
 
 Übernommen aus offenen Pull Requests von Yezun-hikari und bago88 beim Original. / Taken from open pull requests by Yezun-hikari and bago88 on the original project.

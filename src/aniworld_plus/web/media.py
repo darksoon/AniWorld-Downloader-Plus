@@ -438,8 +438,10 @@ def downloaded_titles():
     ``folders`` are all names (see downloaded_folder_names), ``imdb`` the
     numbers of the films. A site that names the number of a film is compared by
     that alone; only folders without one, ``unnumbered``, still go by title.
+    ``shows`` has the seasons on disk, for sites with a page per season.
     """
     names, unnumbered, numbers = set(), set(), set()
+    shows = []
     for base in paths.scan_bases():
         if not base.is_dir():
             continue
@@ -452,6 +454,9 @@ def downloaded_titles():
                 continue
             own = {entry.name, *nfo_titles(entry)}
             names |= own
+            seasons = _season_folders(entry)
+            if seasons:
+                shows.append({"names": sorted(own), "seasons": seasons})
             number = film_ids(entry)["imdb"]
             if number:
                 numbers.add(number)
@@ -461,7 +466,20 @@ def downloaded_titles():
         "folders": sorted(names),
         "unnumbered": sorted(unnumbered),
         "imdb": sorted(numbers),
+        "shows": shows,
     }
+
+
+def _season_folders(folder):
+    """The numbers of the season folders in a series folder."""
+    from ..models.common.titles import _SEASON_FOLDER_RE
+
+    try:
+        with os.scandir(folder) as entries:
+            found = [_SEASON_FOLDER_RE.match(e.name) for e in entries if e.is_dir()]
+    except OSError:
+        return []
+    return sorted({int(match[1]) for match in found if match})
 
 
 def downloaded_folder_names():

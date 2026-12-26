@@ -231,26 +231,48 @@ def _through(request_id, user):
     # Where the address says nothing about the series, an admin has a look
     if not free or not row or _public(row)["look"]:
         return False
-    since = (datetime.now(UTC) - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
     with _free_lock:
         with db.session() as conn:
             _ensure(conn)
-            used = conn.execute(
-                "SELECT COALESCE(SUM(episodes), 0) FROM homelab_requests"
-                " WHERE user_id = ? AND decided_by = ? AND decided_at >= ?",
-                (user["id"], BY_ITSELF, since),
-            ).fetchone()[0]
+            used = _used_today(conn, user["id"])
         if used + row["episodes"] > free:
             return False
         try:
-            approve(request_id, BY_ITSELF, seen=row["episodes"])
+            queue_id = approve(request_id, BY_ITSELF, seen=row["episodes"])
         except Exception as exc:
             # It stays open, so an admin sees it
             logger.warning(
                 "Request %s could not go through: %s", request_id, public_error(exc)
             )
             return False
+        # What was in the queue already does not count
+        with db.session() as conn:
+            conn.execute(
+                "UPDATE homelab_requests SET episodes = COALESCE((SELECT total_episodes"
+                " FROM download_queue WHERE id = ?), episodes) WHERE id = ?",
+                (queue_id, request_id),
+            )
     return True
+
+
+def _used_today(conn, user_id):
+    """Episodes this user got in the last 24 hours without an approval."""
+    since = (datetime.now(UTC) - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
+    return conn.execute(
+        "SELECT COALESCE(SUM(episodes), 0) FROM homelab_requests"
+        " WHERE user_id = ? AND decided_by = ? AND decided_at >= ?",
+        (user_id, BY_ITSELF, since),
+    ).fetchone()[0]
+
+
+def _own_way(conn, user, count):
+    """Would this many episodes go through as a request of their own?"""
+    free, limit = daily_free(), weekly_limit()
+    return (
+        0 < count
+        and _used_today(conn, user["id"]) + count <= free
+        and not (limit and _used(conn, user["id"]) >= limit)
+    )
 
 
 def people():
@@ -283,7 +305,11 @@ def create(user, data, episodes):
             if not _same_target(stored, kept):
                 continue
             known = {_key(e) for e in stored.get("episodes", [])}
-            stored["episodes"] += [e for e in episodes if _key(e) not in known]
+            fresh = [e for e in episodes if _key(e) not in known]
+            if _own_way(conn, user, len(fresh)):
+                episodes = fresh  # they need not wait with the others
+                break
+            stored["episodes"] += fresh
             if len(stored["episodes"]) > MAX_EPISODES:
                 raise RequestError(f"At most {MAX_EPISODES} episodes per request")
             conn.execute(
@@ -354,7 +380,7 @@ def _public(row):
     episodes = [str(_key(e)) for e in payload.get("episodes", [])]
     out["episode_urls"] = episodes[:200]
     # Nothing in these addresses ties them to the series: the admin has to look
-    out["look"] = any("hanime.tv/" in url for url in episodes)
+    out["look"] = any("hanime.tv/" in url.lower() for url in episodes)
     return out
 
 

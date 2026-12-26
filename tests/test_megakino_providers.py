@@ -324,3 +324,21 @@ def test_a_season_only_the_address_names_gets_its_own_path(monkeypatch, tmp_path
         for end in ("", "-staffel-2")
     }
     assert len(paths) == 2
+
+
+def test_episodes_on_disk_are_ticked(monkeypatch, tmp_path):
+    from aniworld_plus.web import paths
+
+    monkeypatch.setattr(paths, "scan_bases", lambda: [tmp_path])
+    season = tmp_path / "Hijack" / "Season 01"
+    season.mkdir(parents=True)
+    (season / "Hijack S01E001.mkv").touch()
+
+    def ticked(title):
+        url = serial(monkeypatch, title)
+        found = api_media._single_page_episodes(resolve_provider(url), url)
+        return [entry["downloaded"] for entry in found]
+
+    assert ticked("Hijack - 1 Staffel") == [True]
+    assert ticked("Hijack - 2 Staffel") == [False]
+    assert ticked("Hijacked - 1 Staffel") == [False]

@@ -19,6 +19,7 @@ import sqlite3
 import threading
 import time
 import zipfile
+import zlib
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
@@ -33,9 +34,14 @@ SETTINGS = "settings.env"
 ABOUT = "about.json"
 STATE_FILES = (
     "homelab_ignored_episodes.json",
+    "homelab_ignored_files.json",
+    "homelab_notify_off.json",
     "homelab_queue_pause.json",
     "homelab_upgrades_backfill.json",
 )
+LOOKS = ("custom.css", "custom.frag")  # plain text, not JSON
+# What a damaged ZIP can raise while it is read
+UNREADABLE = (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, OSError)
 MAX_UPLOAD = 200 * 1024 * 1024
 MAX_UNPACKED = 1024 * 1024 * 1024
 DAY = 24 * 3600
@@ -60,6 +66,11 @@ def _home():
 
 def folder():
     return _home() / "backups"
+
+
+def _undo():
+    """What a restore has overwritten, until the restart makes it final."""
+    return _home() / "restore-undo.json"
 
 
 def _waiting():
@@ -97,7 +108,7 @@ def _write(target, settings):
             pack.writestr(ABOUT, json.dumps(about))
             pack.writestr(SETTINGS, settings)
             pack.write(copy, DATABASE)
-            for name in STATE_FILES:
+            for name in (*STATE_FILES, *LOOKS):
                 path = _home() / name
                 if path.is_file():
                     pack.write(path, name)
@@ -144,7 +155,7 @@ def _about(path):
         with zipfile.ZipFile(path) as pack:
             about = json.loads(pack.read(ABOUT))
         return about if isinstance(about, dict) else {}
-    except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+    except (*UNREADABLE, KeyError, ValueError):
         return {}
 
 
@@ -155,7 +166,7 @@ def held():
     except OSError:
         return []
     rows = []
-    for path in sorted(found, key=lambda p: p.name, reverse=True):
+    for path in found:
         about = _about(path)
         try:
             size = path.stat().st_size
@@ -169,7 +180,19 @@ def held():
                 "version": about.get("version"),
             }
         )
+    # One dated in the future (the clock was wrong) is not the newest
+    rows.sort(key=lambda row: ((_age(row) or 0) >= 0, row["name"]), reverse=True)
     return rows
+
+
+def _age(row, now=None):
+    """Seconds since a backup was made, None when it does not say."""
+    try:
+        made = datetime.fromisoformat(row["made"]).timestamp()
+    except (TypeError, ValueError):
+        return None
+    # The date in it has no fractions, so a new one may seem a moment old
+    return (time.time() if now is None else now) - made
 
 
 def state():
@@ -207,28 +230,63 @@ def _restore(handle, part, db):
                 raise BackupError("The backup is too large")
             values = _settings(pack.read(SETTINGS) if SETTINGS in sizes else b"")
             states = {
-                name: json.loads(pack.read(name))
+                name: json.dumps(json.loads(pack.read(name)))
                 for name in STATE_FILES
                 if name in sizes
+            }
+            states |= {
+                name: pack.read(name).decode("utf-8") for name in LOOKS if name in sizes
             }
             db._create_private(part)
             with pack.open(DATABASE) as source, open(part, "wb") as target:
                 shutil.copyfileobj(source, target)
-    except (zipfile.BadZipFile, RuntimeError, OSError, ValueError) as exc:
+    except (*UNREADABLE, ValueError) as exc:
         if isinstance(exc, BackupError):
             raise
         logger.warning("Backup could not be read: %s", exc)
         raise BackupError("The backup is damaged") from exc
     _prepare(part)
+    cancel_restore()  # another one that was waiting: its settings go first
     make()  # the way back when it was the wrong one
-    os.replace(part, _waiting())
-    for name, data in states.items():
-        _private(_home() / name, json.dumps(data).encode())
-    if values:
-        from ..env import persist_env_values
+    _remember(states, values)
+    try:
+        for name, text in states.items():
+            _private(_home() / name, text.encode())
+        if values:
+            from ..env import persist_env_values
 
-        persist_env_values(_home() / ".env", values)
+            persist_env_values(_home() / ".env", values)
+        # Last: from here on the next start uses the backup
+        os.replace(part, _waiting())
+    except BaseException:
+        cancel_restore()
+        raise
     logger.info("Backup will be used from the next start on")
+
+
+def _text(path):
+    try:
+        return path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+
+
+def _remember(states, values):
+    """Note what is there now and what comes in its place."""
+    from ..env import _env_lines, _read_env_file
+
+    env = _home() / ".env"
+    present = {}
+    for line in _env_lines(_read_env_file(env)) if env.exists() else []:
+        key, equals, value = line.partition("=")
+        if equals and key.strip() in values:
+            present[key.strip()] = value.strip()
+    undo = {
+        "files": {name: [_text(_home() / name), new] for name, new in states.items()},
+        # A setting that was not there yet goes back to being empty
+        "settings": {key: [present.get(key, ""), new] for key, new in values.items()},
+    }
+    _private(_undo(), json.dumps(undo).encode())
 
 
 def _private(path, data):
@@ -281,10 +339,6 @@ def _prepare(path):
                 "UPDATE download_queue SET status = 'cancelled'"
                 " WHERE status IN ('queued', 'running')"
             )
-            # Everybody signs in again, a password may be another one now
-            columns = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
-            if "password_changed_at" in columns:
-                conn.execute("UPDATE users SET password_changed_at = ?", (time.time(),))
             conn.commit()
     except sqlite3.Error as exc:
         logger.warning("Backup: database not usable: %s", exc)
@@ -292,8 +346,41 @@ def _prepare(path):
 
 
 def cancel_restore():
-    """Keep the present database after all. The settings stay as restored."""
+    """Stay with the present state: database, state files and settings.
+
+    What was changed by hand since the restore stays as it is now.
+    """
     _waiting().unlink(missing_ok=True)
+    noted = _text(_undo())
+    if noted is None:
+        return
+    undo = json.loads(noted)
+    for name, (old, new) in undo["files"].items():
+        path = _home() / name
+        if _text(path) != new:
+            continue
+        if old is None:
+            path.unlink(missing_ok=True)
+        else:
+            _private(path, old.encode())
+    from ..env import persist_env_values, read_env_values
+
+    env = _home() / ".env"
+    now = read_env_values(env)
+    back = {
+        key: old
+        for key, (old, new) in undo["settings"].items()
+        if old != new and now.get(key) == _unquoted(new)
+    }
+    if back:
+        persist_env_values(env, back)
+    _undo().unlink(missing_ok=True)
+
+
+def _unquoted(value):
+    from dotenv import dotenv_values
+
+    return dotenv_values(stream=io.StringIO(f"X={value}"), interpolate=False).get("X")
 
 
 def apply_waiting():
@@ -303,11 +390,71 @@ def apply_waiting():
     waiting = _waiting()
     if not waiting.exists():
         return
+    present = Path(db.DB_PATH)
+    if present.exists():
+        _end_swaps(present)
+    try:
+        _end_access(waiting, present)
+    except sqlite3.Error:
+        logger.exception("The backup could not be used, the present state stays")
+        cancel_restore()
+        return
     # Its unwritten changes belong to the old one and would damage the new one
     for ending in ("-wal", "-shm", "-journal"):
-        Path(f"{db.DB_PATH}{ending}").unlink(missing_ok=True)
-    os.replace(waiting, db.DB_PATH)
+        Path(f"{present}{ending}").unlink(missing_ok=True)
+    os.replace(waiting, present)
+    _undo().unlink(missing_ok=True)
     logger.info("The database of the backup is in use now")
+
+
+def _end_swaps(present):
+    """Put films back that a swap has moved aside: only this database knows."""
+    try:
+        with closing(sqlite3.connect(present)) as conn:
+            rows = conn.execute(
+                "SELECT backup, path FROM homelab_upgrades"
+                " WHERE status = 'queued' AND backup IS NOT NULL"
+            ).fetchall()
+    except sqlite3.Error:  # damaged, or from before there were swaps
+        return
+    for aside, path in rows:
+        try:
+            os.replace(aside, path)
+        except OSError as exc:
+            logger.warning("Backup: could not put %s back: %s", aside, exc)
+
+
+def _end_access(waiting, present):
+    """Old sign-ins end, and an API key deleted since then stays deleted."""
+    with closing(sqlite3.connect(waiting)) as conn:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
+        if "password_changed_at" in columns:
+            conn.execute("UPDATE users SET password_changed_at = ?", (time.time(),))
+        valid = _present_keys(present)
+        tables = conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        if valid is not None and ("api_keys",) in tables.fetchall():
+            held_keys = conn.execute("SELECT id, key_hash FROM api_keys").fetchall()
+            conn.executemany(
+                "DELETE FROM api_keys WHERE id = ?",
+                [(key,) for key, digest in held_keys if digest not in valid],
+            )
+        conn.commit()
+
+
+def _present_keys(present):
+    """The API keys valid now, None when there never were any (a new machine)."""
+    if not present.exists():
+        return None
+    try:
+        with closing(sqlite3.connect(present)) as conn:
+            ever = conn.execute(
+                "SELECT seq FROM sqlite_sequence WHERE name = 'api_keys'"
+            ).fetchone()
+            if not ever:
+                return None
+            return {row[0] for row in conn.execute("SELECT key_hash FROM api_keys")}
+    except sqlite3.Error:  # a damaged database is a reason to restore
+        return None
 
 
 # ---------------------------------------------------------------------------
@@ -319,11 +466,8 @@ def _due(now=None):
     newest = next(iter(held()), None)
     if newest is None or newest["version"] != get_version():
         return True
-    try:
-        made = datetime.fromisoformat(newest["made"]).timestamp()
-    except (TypeError, ValueError):
-        return True
-    return (time.time() if now is None else now) - made >= DAY
+    age = _age(newest, now)
+    return age is None or not 0 <= age < DAY
 
 
 def daily():

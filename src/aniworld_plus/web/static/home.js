@@ -74,6 +74,7 @@
   let downloadedFolders = [];
   let unnumberedFolders = [];
   let downloadedImdb = new Set();
+  let downloadedShows = [];
   let customPaths = [];
 
   // Open series state
@@ -238,16 +239,28 @@
   /* Some sites name the IMDb number of a film. The same number is the same film
      whatever it is called, another number is another one ("Hellboy" 2004/2019).
      Only folders without a number are then still compared by title. */
+  /* MegaKino has a page per season, "Hijack - 2 Staffel" */
+  const SEASON_LABEL = /\s*[-\u2013]?\s*(?:\bstr?af+el\s*(\d+)|\b(\d+)\.?\s*str?af+el)\s*$/i;
+
   function isDownloaded(title, imdb) {
+    const season = SEASON_LABEL.exec(title);
+    if (season) {
+      const show = title.slice(0, season.index);
+      const number = Number(season[1] || season[2]);
+      return downloadedShows.some((entry) =>
+        entry.seasons.includes(number) && entry.names.some((name) => holdsTitle(name, normalizeTitle(show))));
+    }
     if (imdb && downloadedImdb.has(imdb)) return true;
     const folders = imdb ? unnumberedFolders : downloadedFolders;
     const normalized = normalizeTitle(title).replace(CUT_LABEL, "");
     if (!normalized) return false;
-    return folders.some((folder) => {
-      const name = normalizeTitle(folder);
-      if (!name.startsWith(normalized)) return false;
-      return isDecoration(name.slice(normalized.length).trimStart());
-    });
+    return folders.some((folder) => holdsTitle(folder, normalized));
+  }
+
+  function holdsTitle(folder, normalized) {
+    const name = normalizeTitle(folder);
+    if (!normalized || !name.startsWith(normalized)) return false;
+    return isDecoration(name.slice(normalized.length).trimStart());
   }
 
   function renderCards(grid, items) {
@@ -545,10 +558,12 @@
       downloadedFolders = data.folders || [];
       unnumberedFolders = data.unnumbered || downloadedFolders;
       downloadedImdb = new Set(data.imdb || []);
+      downloadedShows = data.shows || [];
     } catch (e) {
       downloadedFolders = [];
       unnumberedFolders = [];
       downloadedImdb = new Set();
+      downloadedShows = [];
     }
   }
 

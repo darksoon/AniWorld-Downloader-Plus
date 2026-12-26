@@ -30,6 +30,7 @@ import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from difflib import SequenceMatcher
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -41,13 +42,14 @@ logger = get_logger(__name__)
 
 KIND_LIBRARY = "library"
 TARGET_CLASS = 1080
+# Not kinox and AniWorld: they want a person to confirm before every video
 SITES = ("megakino", "filmpalast", "moflix", "filmo", "mediathek")
 PER_RUN = 200  # films searched per run; each one is saved as it is done
 RECHECK_HOURS = {"cam": 24, "sound": 24, "broken": 24, "low": 7 * 24}
 # Something gave no answer: again at the next runs, but not forever that often
 RETRY_HOURS = 5
 MAX_RETRIES = 4
-PROVIDERS_PER_PAGE = 3
+PROVIDERS_PER_PAGE = 3  # measured; dead links do not count
 STREAM_TRIES = 3
 HONEST_PLAYLISTS = ("VOE",)  # their stated bitrate was checked and is right
 PROBE_TIMEOUT = 40
@@ -500,10 +502,8 @@ def scan():
 # ---------------------------------------------------------------------------
 def _titles_fit(wanted, found):
     """ "exact", "part" (one is the other plus a subtitle) or None."""
-    from ..models.common.titles import _loose_key
-
-    key = _loose_key(_CUT_RE.sub("", found))
-    keys = [_loose_key(_CUT_RE.sub("", t)) for t in wanted]
+    key = _spelling(found)
+    keys = [_spelling(t) for t in wanted]
     keys = [k for k in keys if k]
     if not key or not keys:
         return None
@@ -513,7 +513,23 @@ def _titles_fit(wanted, found):
         short, long = sorted((key, other), key=len)
         if len(short) >= 5 and long.startswith(short):
             return "part"
+    # "KonoSuba: Te Legend of Crimson"; another number is another film, though
+    for other in keys:
+        if (
+            min(len(key), len(other)) >= 12
+            and re.findall(r"\d+", key) == re.findall(r"\d+", other)
+            and SequenceMatcher(None, key, other).ratio() >= 0.9
+        ):
+            return "part"
     return None
+
+
+def _spelling(title):
+    """The letters of a title, with "große", "grosse" and "Kaetzchen" alike."""
+    from ..models.common.titles import _loose_key
+
+    key = _loose_key(_CUT_RE.sub("", title).replace("ß", "ss"))
+    return re.sub(r"(?<=[aou])e", "", key)
 
 
 def _page_label(site, episode):
@@ -635,9 +651,19 @@ def _headers(provider):
 
 
 def _search_titles(detail):
-    """What to type into the search: the German title, then the original."""
+    """What to type into the search: the titles, then only their beginning.
+
+    A title in Japanese finds nothing on these sites. The searches want every
+    word, so one site's "Film: Subtitle" is not found as "Film - Subtitle".
+    """
     titles = [_CUT_RE.sub("", t) for t in detail.get("titles") or []]
-    return list(dict.fromkeys(titles))[:2]
+    titles = [t for t in titles if re.search(r"[A-Za-z]{2}", t)] or titles
+    starts = []
+    for title in titles[:3]:
+        start = re.split(r"\s*[:–]\s*|\s+-\s+", title)[0].strip()
+        if len(start) >= 4:
+            starts.append(start)
+    return list(dict.fromkeys([*titles[:2], *starts]))[:4]
 
 
 def _page_runtime(site, episode):
@@ -795,7 +821,10 @@ def _search_site(site, detail):
                     for p in _german_providers(site, episode)
                     if f"get_direct_link_from_{p.lower()}" in provider_functions
                 ]
-                for provider in usable[:PROVIDERS_PER_PAGE]:
+                alive = 0
+                for provider in usable:
+                    if alive == PROVIDERS_PER_PAGE:
+                        break
                     try:
                         new, stream = _measure(url, provider)
                     except LookupError as exc:
@@ -804,6 +833,7 @@ def _search_site(site, detail):
                         if str(exc) != "dead link":
                             missed.append(note)
                         continue
+                    alive += 1
                     good, why = _judge_stream(judged, new, stream, provider, fit)
                     if not good:
                         note = f"{site}/{provider}: {why}"
