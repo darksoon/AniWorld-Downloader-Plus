@@ -4,6 +4,34 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.27.3
+
+Übernommen aus offenen Pull Requests von Yezun-hikari und bago88 beim Original. / Taken from open pull requests by Yezun-hikari and bago88 on the original project.
+
+### 🇩🇪 Deutsch
+
+**Verbessert**
+
+- **Warteschlange:** Die Geschwindigkeit ist der Durchschnitt der letzten 10 Sekunden und springt nicht mehr ständig hin und her.
+
+**Behoben**
+
+- **BurningSeries:** Der Download-Dialog zeigt die Hoster aller Sprachen einer Folge, vorher nur die der Standardsprache.
+- **FilmPalast:** Doppelfolgen wie `S01E07E8` werden als Folge ihrer Serie erkannt.
+- Der Vidara-Mirror `odysseusa.cc` wird auch am Hostnamen erkannt.
+
+### 🇬🇧 English
+
+**Improved**
+
+- **Queue:** the speed is the average of the last 10 seconds and no longer keeps jumping.
+
+**Fixed**
+
+- **BurningSeries:** the download dialog lists the hosters of every language of an episode, before only those of the default language.
+- **FilmPalast:** double episodes such as `S01E07E8` are recognised as an episode of their show.
+- The Vidara mirror `odysseusa.cc` is also recognised by its host name.
+
 ## 5.27.2
 
 ### 🇩🇪 Deutsch

@@ -10,6 +10,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import deque
 from itertools import pairwise
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -690,10 +691,34 @@ def _reset_ffmpeg_progress(active):
         )
 
 
-def _format_bandwidth(byte_count, seconds):
-    """Return "N.N MB/s", or "" when nothing measurable was transferred."""
-    per_second = byte_count / seconds if seconds > 0 else 0
-    return f"{per_second / 1024 / 1024:.1f} MB/s" if per_second > 0 else ""
+class RateMeter:
+    """Transfer rate for the progress display, averaged over ten seconds.
+
+    HLS segments arrive in bursts of several MB, so the rate between two
+    progress lines jumps between zero and a multiple of the real speed.
+    """
+
+    WINDOW = 10.0
+    SHORTEST = 1.0  # seconds before there is anything worth showing
+
+    def __init__(self, start_bytes=None):
+        self._samples = deque()
+        if start_bytes is not None:
+            self.add(start_bytes)
+
+    def add(self, total_bytes, now=None):
+        now = time.monotonic() if now is None else now
+        self._samples.append((now, total_bytes))
+        while len(self._samples) > 2 and now - self._samples[1][0] >= self.WINDOW:
+            self._samples.popleft()
+
+    def label(self):
+        """ "N.N MB/s", or "" while there is too little to go by."""
+        (start, first), (end, last) = self._samples[0], self._samples[-1]
+        if end - start < self.SHORTEST:
+            return ""
+        rate = max(last - first, 0) / (end - start)
+        return f"{rate / 1024 / 1024:.1f} MB/s"
 
 
 def _parse_ffmpeg_time(time_str):
@@ -825,7 +850,7 @@ def _run_ffmpeg_with_progress(node, overwrite_output=True, label=""):
     last_frame = None
     last_time = None
     last_size_kb = None
-    last_size_ts = None
+    rate = RateMeter(start_bytes=0)
     last_change = time.monotonic()
     total_duration = 0.0
     cancelled = False
@@ -882,13 +907,9 @@ def _run_ffmpeg_with_progress(node, overwrite_output=True, label=""):
                     size_val = float(m.group(1))
                     size_unit = m.group(2).lower()
                     size_kb = size_val * {"m": 1024, "g": 1024 * 1024}.get(size_unit, 1)
-                    now = time.monotonic()
-                    if last_size_kb is not None and last_size_ts is not None:
-                        cur_bw_str = _format_bandwidth(
-                            (size_kb - last_size_kb) * 1024, now - last_size_ts
-                        )
+                    rate.add(size_kb * 1024)
+                    cur_bw_str = rate.label()
                     last_size_kb = size_kb
-                    last_size_ts = now
 
                 # Compute percentage
                 percent = 0.0
@@ -1068,8 +1089,7 @@ def _download_direct_http(episode_path, stream_url, file_name):
 
         total = int(resp.headers.get("Content-Length", 0))
         downloaded = 0
-        last_ts = time.monotonic()
-        last_bytes = 0
+        rate = RateMeter(start_bytes=0)
 
         _reset_ffmpeg_progress(active=True)
 
@@ -1080,13 +1100,8 @@ def _download_direct_http(episode_path, stream_url, file_name):
                 if _force_cancel_requested():
                     raise DownloadCancelled("Download cancelled")
 
-                now = time.monotonic()
-                dt = now - last_ts
-                bw_str = ""
-                if dt > 0.5:
-                    bw_str = _format_bandwidth(downloaded - last_bytes, dt)
-                    last_ts = now
-                    last_bytes = downloaded
+                rate.add(downloaded)
+                bw_str = rate.label()
 
                 # Without a Content-Length there is no percentage, but the
                 # bytes written so far are still worth showing.
