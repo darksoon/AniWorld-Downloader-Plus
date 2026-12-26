@@ -4,6 +4,22 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.27.5
+
+### 🇩🇪 Deutsch
+
+**Verbessert**
+
+- **Neue Animes:** AniWorld führt auch Titel als neu, von denen es noch keine Folge gibt. Sie sind jetzt als „Angekündigt“ gekennzeichnet, mit Starttermin, wenn die Seite einen nennt, und stehen hinter den Titeln, die schon da sind.
+- **Download-Dialog:** Bei angekündigten Folgen steht der Termin statt „[Nicht verfügbar]“. Sie lassen sich nicht mehr auswählen, weil es noch nichts zu laden gibt.
+
+### 🇬🇧 English
+
+**Improved**
+
+- **New Animes:** AniWorld also lists titles as new that have no episode yet. They are now marked as “Announced”, with their start date if the site names one, and come after the titles that are already out.
+- **Download dialog:** announced episodes show their date instead of “[Not available]”. They can no longer be selected, as there is nothing to download yet.
+
 ## 5.27.4
 
 ### 🇩🇪 Deutsch

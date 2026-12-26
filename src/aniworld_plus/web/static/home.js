@@ -191,6 +191,10 @@
       .then((data) => {
         state.loadedAt = Date.now();
         renderCards(grid, data.results || []);
+        // The server is still finding out which titles are only announced
+        if (data.checking && (state.asked = (state.asked || 0) + 1) <= 6) {
+          window.setTimeout(() => !section.hidden && !browse.hidden && loadRow(section, true), 12000);
+        }
       })
       .catch((error) => {
         grid.innerHTML = `
@@ -263,6 +267,35 @@
     return isDecoration(name.slice(normalized.length).trimStart());
   }
 
+  /* "2027-01-10" as a day; "" when there is none or it has passed already */
+  function releaseDay(day, options) {
+    const date = new Date(`${day}T12:00:00`);
+    if (!day || Number.isNaN(date.getTime())) return "";
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    if (date < today) return "";
+    return date.toLocaleDateString(window.UI_LANGUAGE === "de" ? "de-DE" : "en-GB", options);
+  }
+
+  function upcomingBadge(day) {
+    // The year only matters when the day is far away
+    const far = new Date(`${day}T12:00:00`) - Date.now() > 300 * 86400000;
+    const short = releaseDay(day, { day: "numeric", month: "short", ...(far ? { year: "numeric" } : {}) });
+    const label = short
+      ? t("index.upcoming_from", "From {day}").replace("{day}", short)
+      : t("index.upcoming", "Announced");
+    return `<span class="upcoming-badge"><i class="fa-regular fa-clock" aria-hidden="true"></i> ${esc(label)}</span>`;
+  }
+
+  function upcomingText(day) {
+    const long = releaseDay(day, { day: "numeric", month: "long", year: "numeric" });
+    return long
+      ? t("index.upcoming_on", "Announced for {day}").replace("{day}", long)
+      : t("index.upcoming", "Announced");
+  }
+
+  const isUpcoming = (item) => typeof item.upcoming === "string";
+
   function renderCards(grid, items) {
     if (!items.length) {
       grid.innerHTML = `<div class="empty-state">${t("index.no_results", "No results found.")}</div>`;
@@ -274,14 +307,16 @@
         const title = decodeEntities(item.title);
         const badge = isDownloaded(title, item.imdb_id)
           ? '<span class="downloaded-badge">&#10003;</span>'
-          : "";
+          : isUpcoming(item)
+            ? upcomingBadge(item.upcoming)
+            : "";
         const subtitle = item.genre
           ? `<span class="subtitle">${esc(item.genre)}</span>`
           : "";
         // A button, so the card is reachable by keyboard; it opens the
         // download dialog, hence the plus
         return `
-          <button type="button" class="poster-card" data-url="${esc(item.url)}">
+          <button type="button" class="poster-card${isUpcoming(item) ? " is-upcoming" : ""}" data-url="${esc(item.url)}">
             ${badge}
             <img src="${esc(item.poster_url || "")}" alt="" loading="lazy" />
             <span class="info">
@@ -582,9 +617,12 @@
     el("seriesDesc").textContent = "";
     accordion.innerHTML = "";
     selectAll.checked = false;
+    selectAll.disabled = false;
     episodeCache = {};
     episodeLoads = {};
     availableProviders = null;
+    downloadSelectedBtn.disabled = downloadBusy;
+    downloadAllBtn.disabled = downloadBusy;
   }
 
   function rebuildLanguageOptions() {
@@ -689,7 +727,18 @@
 
       // The provider probe narrows the language/provider selects, so resolve it
       // before revealing or the dropdowns would visibly change afterwards
-      if (firstEpisodes.length && !fixed && !manga) {
+      const announced = seasons.length === 1 && firstEpisodes.length > 0 && firstEpisodes.every(isUpcoming);
+      if (announced) {
+        // Nothing to download yet, the star above is what helps here
+        const days = firstEpisodes.map((episode) => episode.upcoming).filter(Boolean).sort();
+        el("seriesYear").innerHTML =
+          `<span class="upcoming-note"><i class="fa-regular fa-clock" aria-hidden="true"></i> ${esc(upcomingText(days[0] || ""))}</span>`;
+        downloadSelectedBtn.disabled = true;
+        downloadAllBtn.disabled = true;
+        selectAll.disabled = true;
+        accordion.querySelectorAll("[data-season-all]").forEach((box) => { box.disabled = true; });
+      }
+      if (firstEpisodes.length && !fixed && !manga && !announced) {
         await fetchProviders(firstEpisodes[0].url);
         if (token !== openToken) return;
       }
@@ -923,9 +972,11 @@
         const name = manga
           ? `${t("index.page", "Page")} ${episode.page_number}`
           : episode.title_en || episode.title_de;
+        const coming = isUpcoming(episode);
+        const missing = coming ? upcomingText(episode.upcoming) : t("index.not_available", "[Not available]");
         const title = name
           ? `<span class="ep-title">${esc(name)}</span>`
-          : `<span class="ep-title ep-title-missing">${t("index.not_available", "[Not available]")}</span>`;
+          : `<span class="ep-title ep-title-missing">${esc(missing)}</span>`;
         const done = episode.downloaded ? '<span class="ep-done">&#10003;</span>' : "";
         const value = manga
           ? `${episode.chapter_url || episode.url}##${episode.page_number}`
@@ -936,10 +987,10 @@
 
         return `
           <div class="episode-item">
-            <input type="checkbox" value="${esc(value)}" data-season="${index}"${extra} />
+            <input type="checkbox" value="${esc(value)}" data-season="${index}"${extra}${coming ? " disabled" : ""} />
             <span class="ep-num">${manga ? "P" : "E"}${episode.episode_number}</span>
             ${done}
-            <div class="ep-main">${title}${renderBadges(episode.available_languages)}</div>
+            <div class="ep-main">${title}${coming && name ? `<span class="ep-title-missing">${esc(missing)}</span>` : ""}${renderBadges(episode.available_languages)}</div>
           </div>`;
       })
       .join("");
@@ -975,7 +1026,7 @@
       el(`seasonBody-${index}`)
         .querySelectorAll("input[type=checkbox]")
         .forEach((box) => {
-          box.checked = event.target.checked;
+          box.checked = event.target.checked && !box.disabled;
         });
     }
     syncSelectAll();
@@ -1020,14 +1071,14 @@
   customPathSelect.addEventListener("change", loadUsualSize);
 
   function syncSelectAll() {
-    const boxes = accordion.querySelectorAll(".episode-item input[type=checkbox]");
+    const boxes = accordion.querySelectorAll(selector(true));
     selectAll.checked = boxes.length > 0 && Array.from(boxes).every((box) => box.checked);
   }
 
   selectAll.addEventListener("change", async () => {
     if (selectAll.checked) await loadAllSeasons();
     accordion.querySelectorAll("input[type=checkbox]").forEach((box) => {
-      box.checked = selectAll.checked;
+      box.checked = selectAll.checked && !box.disabled;
     });
     paintSize();
   });
@@ -1054,7 +1105,7 @@
   /* ===== Download ===== */
   function selector(all) {
     return all
-      ? ".episode-item input[type=checkbox]"
+      ? ".episode-item input[type=checkbox]:not(:disabled)"
       : ".episode-item input[type=checkbox]:checked";
   }
 

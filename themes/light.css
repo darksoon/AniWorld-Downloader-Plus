@@ -98,6 +98,8 @@
 
   /* Everything else */
   --badge-downloaded-bg: rgba(21, 128, 61, 0.95);
+  --badge-upcoming-bg: rgba(255, 251, 235, 0.95);
+  --badge-upcoming-text: #92400e;
   --card-hover-border: rgba(37, 99, 235, 0.4);
   --chip-hover-border: rgba(147, 51, 234, 0.55);
   --progress-track: rgba(15, 23, 42, 0.1);

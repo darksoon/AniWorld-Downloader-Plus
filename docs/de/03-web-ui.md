@@ -10,6 +10,7 @@
 - Die **Statuszeile** unter der Suche zeigt die Warteschlange (wartend, braucht einen Blick), ob Downloads pausiert sind und wie viel Platz frei ist. Ein Tipp darauf öffnet die Warteschlange.
 - **Deine Bibliothek** zeigt Titel, die du schon hast, mit Hinweis, wenn online neue Folgen da sind.
 - Weiter unten: Neu diese Woche, Genres und Reihen pro Seite.
+- In **Neue Animes** tragen Titel ohne Folgen das Zeichen **Angekündigt** oder ihren Starttermin (**Ab 10. Jan.**). Sie stehen hinter den Titeln, die schon da sind.
 
 ### Mediathek
 

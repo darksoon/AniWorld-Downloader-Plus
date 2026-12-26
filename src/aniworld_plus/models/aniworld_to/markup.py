@@ -1,6 +1,7 @@
 """Read the current AniWorld markup used by its catalogue and player."""
 
 import re
+from datetime import date
 from html import unescape
 
 
@@ -36,3 +37,34 @@ def language_flags(html):
         flag = re.search(r"#icon-flag-(german|english)\b", chip)
         if flag:
             yield ("japanese-" if kind == "sub" else "") + flag[1]
+
+
+def upcoming(row):
+    """The day an episode row is announced for, None for one that is out.
+
+    ISO date, or "" when the site names no day. A row with a language is out.
+    """
+    opening = re.match(r"\s*<tr\b[^>]*>", row)
+    classes = attributes(opening[0]).get("class", "").split() if opening else ()
+    if "upcoming" not in classes or any(language_flags(row)):
+        return None
+    day = re.search(r"(?<!\d)(\d{1,2})\.(\d{1,2})\.(\d{4})(?!\d)", text(row))
+    if not day:
+        return ""
+    try:
+        return date(int(day[3]), int(day[2]), int(day[1])).isoformat()
+    except ValueError:
+        return ""
+
+
+def announced(html):
+    """The first day of a title without any episode yet, None if one is out."""
+    rows = [
+        row
+        for row in re.findall(r"<tr\b[^>]*>.*?</tr>", html, re.DOTALL)
+        if "episode-row" in row
+    ]
+    days = [upcoming(row) for row in rows]
+    if not days or None in days:
+        return None
+    return min((day for day in days if day), default="")

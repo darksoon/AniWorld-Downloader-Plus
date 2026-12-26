@@ -154,6 +154,8 @@
 
   /* Odds and ends */
   --badge-downloaded-bg: rgba(34, 197, 94, 0.9);
+  --badge-upcoming-bg: rgba(15, 15, 26, 0.88);
+  --badge-upcoming-text: #fcd34d;
   --card-hover-border: rgba(124, 58, 237, 0.3);
   --chip-hover-border: rgba(147, 51, 234, 0.5);
   --progress-track: rgba(255, 255, 255, 0.07);
@@ -882,6 +884,29 @@ body[data-site="htv"] {
   text-overflow: ellipsis;
   white-space: nowrap;
   margin-top: 2px;
+}
+
+.upcoming-badge {
+  position: absolute;
+  z-index: 1; /* the dimmed picture would lie on top otherwise */
+  top: 8px;
+  left: 8px;
+  background: var(--badge-upcoming-bg);
+  border: 1px solid var(--warning);
+  color: var(--badge-upcoming-text);
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 3px 7px;
+  border-radius: 6px;
+}
+
+.poster-card.is-upcoming img {
+  opacity: 0.65;
+}
+
+.upcoming-note {
+  color: var(--warning);
+  font-weight: 600;
 }
 
 .downloaded-badge {

@@ -51,7 +51,7 @@ from ...search import (
     fetch_popular_series,
     random_anime,
 )
-from .. import media, settings_store, sitesearch
+from .. import announced, media, settings_store, sitesearch
 from ..settings_store import english_sub_disabled
 from .api_notifications import _is_admin
 
@@ -492,6 +492,7 @@ def _season_episodes(provider, url, series_url):
     fallback_languages_resolved = False
     if provider.name in ("SerienStream", "AniWorld"):
         episode_languages = dict(getattr(season, "episode_languages", {}) or {})
+    upcoming = getattr(season, "upcoming", {}) if provider.name == "AniWorld" else {}
     if season_languages is None and provider.name in SEASON_LEVEL_LANGUAGE_SITES:
         try:
             season_languages = list(getattr(season, "language_labels", []) or [])
@@ -544,6 +545,8 @@ def _season_episodes(provider, url, series_url):
                 or (provider.name == "Mediathek" and _film_on_disk(episode)),
                 "available_languages": languages,
                 "page_count": 0,
+                # a day, "" for announced without one, None for one that is out
+                "upcoming": upcoming.get(episode.url),
             }
         )
     return results
@@ -1129,15 +1132,19 @@ def _make_browse_view(key, fetch):
                 return jsonify({"error": text}), 502
         if results is None:
             return jsonify({"error": f"Failed to fetch {key.replace('_', ' ')}"}), 500
+        checking = False
+        if key == "new_animes":
+            results, checking = announced.mark(results)
         return jsonify(
             {
+                "checking": checking,
                 "results": [
                     {
                         **item,
                         "poster_url": media.proxy_image(item.get("poster_url", "")),
                     }
                     for item in results
-                ]
+                ],
             }
         )
 

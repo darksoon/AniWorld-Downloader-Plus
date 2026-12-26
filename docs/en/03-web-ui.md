@@ -10,6 +10,7 @@
 - The **status line** under the search shows the queue (waiting, needs a look), whether downloads are paused and how much disk space is left. Tap it to open the queue.
 - **Your library** shows titles you already have, with a badge when new episodes are available online.
 - Further down: new this week, genres, and per-site rows.
+- In **New Animes**, titles without episodes are marked **Announced** or with their start date (**From 10 Jan**). They come after the titles that are already out.
 
 ### Mediathek
 

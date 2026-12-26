@@ -12,7 +12,7 @@ from ...config import (
 from ..common import run_each
 from ..common.http import get_html
 from .episode import AniworldEpisode
-from .markup import class_content, language_flags, text
+from .markup import class_content, language_flags, text, upcoming
 
 # Flag images in an episode row, in the order the web UI shows the badges.
 FLAG_LABELS = (
@@ -119,6 +119,12 @@ class AniworldSeason:
         if self.__episode_languages is None:
             self.__episode_languages = self.__extract_episode_languages()
         return self.__episode_languages
+
+    @property
+    def upcoming(self):
+        """Announced episodes, keyed by URL: ISO date or "" without a day."""
+        days = {url: upcoming(row) for url, row in self._episode_rows.items()}
+        return {url: day for url, day in days.items() if day is not None}
 
     @property
     def episode_count(self):
