@@ -15,7 +15,36 @@ logger = logging.getLogger(__name__)
 # One push per queue item in this window, a season can hit several captchas
 REPEAT_SECONDS = 90
 _last_push = {}
+# Whoever has the queue page open sees the captcha there. The page asks every
+# few seconds while it is visible, so this long after the last time it is closed.
+WATCH_SECONDS = 30
+# Nobody reacted: stay silent this long, or until somebody solves one again
+QUIET_SECONDS = 6 * 3600
+_watched = None  # when the queue page last asked
+_missed = None  # when a captcha last ran out
 _last_lock = threading.Lock()
+
+
+def watching():
+    """The queue page is open somewhere, no push needed."""
+    global _watched
+    with _last_lock:
+        _watched = time.monotonic()
+
+
+def answered():
+    """Somebody takes care of captchas (again)."""
+    global _missed
+    with _last_lock:
+        _missed = None
+
+
+def missed():
+    """A captcha ran out. The next ones wait in the queue without a push."""
+    global _missed
+    with _last_lock:
+        if _missed is None or time.monotonic() - _missed >= QUIET_SECONDS:
+            _missed = time.monotonic()
 
 
 def message(queue_id):
@@ -52,6 +81,10 @@ def _fire(queue_id, timer=None):
         now = time.monotonic()
         last = _last_push.get(queue_id)
         if last is not None and now - last < REPEAT_SECONDS:
+            return
+        if _watched is not None and now - _watched < WATCH_SECONDS:
+            return
+        if _missed is not None and now - _missed < QUIET_SECONDS:
             return
         _last_push[queue_id] = now
     try:

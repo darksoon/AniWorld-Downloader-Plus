@@ -4,6 +4,20 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.28.1
+
+### 🇩🇪 Deutsch
+
+**Verbessert**
+
+- **Weniger Captcha-Meldungen:** Telegram meldet sich nicht mehr, solange du die Warteschlange offen hast. Reagierst du auf ein Captcha nicht, bleibt es bei einer Meldung, statt bei jeder Serie eine neue zu schicken. Sobald du wieder ein Captcha löst, oder nach sechs Stunden, meldet sich Plus wieder.
+
+### 🇬🇧 English
+
+**Improved**
+
+- **Fewer captcha messages:** Telegram stays silent while you have the queue page open. If you do not react to a captcha, it stays at one message instead of a new one for every series. Messages come back once you solve a captcha again, or after six hours.
+
 ## 5.28.0
 
 ### 🇩🇪 Deutsch

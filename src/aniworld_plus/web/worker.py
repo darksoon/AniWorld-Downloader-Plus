@@ -10,7 +10,7 @@ import time
 
 from ..logger import get_logger
 from ..providers import normalize_url, resolve_provider
-from . import db, disk_guard, history, mirror, paths, queue_pause, webhook
+from . import captcha_push, db, disk_guard, history, mirror, paths, queue_pause, webhook
 from .media import mangafire_format
 
 logger = get_logger(__name__)
@@ -367,6 +367,7 @@ def _process(item):
             # away only waits again, so the episode is parked for later.
             if _captcha_unsolved(exc) and not db.cancel_flags(queue_id)[0]:
                 logger.warning("Captcha not solved for %s, parking the episode", url)
+                captcha_push.missed()
                 remember("retry", exc)
                 parked[index] = entry
                 return False

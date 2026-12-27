@@ -71,7 +71,7 @@ AniWorld and SerienStream sometimes ask for a captcha. Plus then opens the page 
 2. Solve it in the window that opens (tick the box, pick images …) and press **Done**.
 3. The download continues by itself.
 
-**Skip for now (park)** sets the episode aside so the rest of the queue keeps running; a parked episode starts again with **Solve** on its entry. If nobody reacts within the timeout, Plus parks it by itself. With Telegram set up you get a push with a link the moment a captcha waits – see [Notifications](06-notifications-integrations.md#telegram).
+**Skip for now (park)** sets the episode aside so the rest of the queue keeps running; a parked episode starts again with **Solve** on its entry. If nobody reacts within the timeout, Plus parks it by itself. With Telegram set up you get a push with a link when a captcha waits. None comes while the queue page is open. If you do not react, it stays at one message until you solve one again, for six hours at most – see [Notifications](06-notifications-integrations.md#telegram).
 
 Plus never solves captchas for you.
 

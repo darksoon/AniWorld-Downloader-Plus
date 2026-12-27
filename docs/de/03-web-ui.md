@@ -71,7 +71,7 @@ AniWorld und SerienStream verlangen manchmal ein Captcha. Plus öffnet die Seite
 2. Lös es im Fenster (Häkchen setzen, Bilder auswählen …) und drück **Fertig**.
 3. Der Download läuft von selbst weiter.
 
-**Später (parken)** stellt die Folge zurück, damit der Rest weiterläuft; mit **Lösen** am geparkten Eintrag startet sie wieder. Reagiert niemand innerhalb der Wartezeit, parkt Plus sie selbst. Mit Telegram bekommst du sofort einen Push mit Link, wenn ein Captcha wartet – siehe [Benachrichtigungen](06-notifications-integrations.md#telegram).
+**Später (parken)** stellt die Folge zurück, damit der Rest weiterläuft; mit **Lösen** am geparkten Eintrag startet sie wieder. Reagiert niemand innerhalb der Wartezeit, parkt Plus sie selbst. Mit Telegram bekommst du einen Push mit Link, wenn ein Captcha wartet. Ist die Warteschlange offen, kommt keiner. Reagierst du nicht, bleibt es bei einer Meldung, bis du wieder eins löst, längstens sechs Stunden – siehe [Benachrichtigungen](06-notifications-integrations.md#telegram).
 
 Plus löst Captchas nie selbst.
 

@@ -824,6 +824,7 @@
     });
     if (state.status) params.set("status", state.status);
     if (state.q) params.set("q", state.q);
+    params.set("view", "1"); // tells the server that somebody is looking
     return `/api/queue?${params.toString()}`;
   }
 

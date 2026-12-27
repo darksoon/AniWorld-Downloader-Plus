@@ -8,7 +8,7 @@ from functools import wraps
 from flask import Response, current_app, jsonify, request
 
 from ...logger import get_logger
-from .. import db, queue_pause, settings_store, worker
+from .. import captcha_push, db, queue_pause, settings_store, worker
 from ..media import SELF_HOSTED_LANGUAGES, mangafire_format
 from ..settings_store import english_sub_disabled
 from .api_notifications import _is_admin
@@ -266,6 +266,8 @@ def list_queue():
     from ...models.common.common import get_ffmpeg_progress
 
     args = request.args
+    if args.get("view") == "1":  # the queue page itself, not a script
+        captcha_push.watching()
     if not any(arg in args for arg in _PAGE_ARGS):
         items = db.get_queue()
         _hide_folders(items)
@@ -556,6 +558,7 @@ def unpark_item(queue_id):
     """Someone is there to solve the captcha, run the parked item next."""
     if not db.unpark_item(queue_id):
         return jsonify({"error": "This item is not parked"}), 400
+    captcha_push.answered()
     worker.ensure_started()
     return jsonify({"ok": True})
 
@@ -639,6 +642,7 @@ def captcha_click(queue_id):
     session = _captcha_session(queue_id)
     if not session:
         return jsonify({"error": "No active captcha session"}), 404
+    captcha_push.answered()
     session.enqueue_click(x, y)
     return jsonify({"ok": True})
 
