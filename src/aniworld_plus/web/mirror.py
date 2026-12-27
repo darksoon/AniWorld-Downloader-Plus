@@ -1,4 +1,4 @@
-"""Load an episode from the sister site when every hoster of its own site fails.
+"""Load an episode from another site when its own site fails or wants a captcha.
 
 aniworld.to and s.to both carry many anime. When all hosters of an episode
 fail on one of them (a hoster in maintenance, a dead CDN), the same episode is
@@ -9,6 +9,10 @@ The sister series is found by searching the other site for the title and
 keeping the hit with the same IMDb ID, so a namesake is never used. The
 episode keeps its usual place and name: the mirror episode is pointed at the
 path the original episode would have used.
+
+A captcha is no failure, somebody can solve it. But as long as another site
+hands the episode out without one, nobody has to: the sister site is asked
+first, then Moflix (German only, and only when it is switched on).
 """
 
 import os
@@ -42,6 +46,16 @@ def applies(provider, error):
         enabled()
         and getattr(provider, "name", None) in SISTERS
         and _ALL_FAILED in str(error)
+    )
+
+
+def avoids_captcha(provider, item):
+    """True when another site is worth a look before a captcha is opened."""
+    return (
+        enabled()
+        and getattr(provider, "name", None) in SISTERS
+        # a swap was promised the copy that was measured, not another one
+        and item.get("source") != "upgrade"
     )
 
 
@@ -186,6 +200,67 @@ def same_episode(original, twin):
         return True
     rich = lambda titles: any(len(_words(t)) >= 2 for t in titles)
     return not (rich(mine) and rich(theirs))
+
+
+def _moflix_episode(original, build):
+    """The same episode on Moflix, or None."""
+    from .settings_store import site_enabled
+
+    match = _EPISODE.search(original.url)
+    if (
+        not match
+        or not site_enabled("moflix")
+        or getattr(original, "selected_language", None) != "German Dub"
+    ):
+        return None
+    season, number = map(int, match.groups())
+    page = _moflix_series_url(original.series)
+    if not page:
+        return None
+    episode = build(f"{page}/season/{season}/episodes/{number}")
+    if not list(episode.available_providers("German Dub")):
+        return None
+    # Moflix counts like TMDB, so the title has to confirm the number
+    listed = resolve_provider(page).season_cls(
+        url=page, series=episode, season_number=season
+    )
+    twin = next((e for e in listed.episodes if e.episode_number == number), None)
+    if twin is None or not any(
+        _same_title(mine, theirs)
+        for mine in _titles(original)
+        for theirs in _titles(twin)
+    ):
+        logger.info("mirror: Moflix does not confirm %s", original.url)
+        return None
+    pin_path(episode, original)
+    return episode
+
+
+def _moflix_series_url(series):
+    key = (normalize_url(series.url), "moflix")
+    with _cache_lock:
+        if key in _cache:
+            return _cache[key]
+    imdb = getattr(series, "imdb", None)
+    hits = _search("moflix", series.title) if imdb else []
+    if hits is None:
+        return None  # no answer, ask again next time
+    found = next((hit["url"] for hit in hits if hit.get("imdb_id") == imdb), None)
+    with _cache_lock:
+        _cache[key] = found
+    return found
+
+
+def elsewhere(original, build):
+    """The same episode on the other sites, one after the other."""
+    for find in (mirror_episode, _moflix_episode):
+        try:
+            twin = find(original, build)
+        except Exception as exc:
+            logger.info("mirror: %s for %s: %s", find.__name__, original.url, exc)
+            continue
+        if twin is not None:
+            yield twin
 
 
 def mirror_episode(original, build):

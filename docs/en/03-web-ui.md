@@ -73,6 +73,8 @@ AniWorld and SerienStream sometimes ask for a captcha. Plus then opens the page 
 
 **Skip for now (park)** sets the episode aside so the rest of the queue keeps running; a parked episode starts again with **Solve** on its entry. If nobody reacts within the timeout, Plus parks it by itself. With Telegram set up you get a push with a link when a captcha waits. None comes while the queue page is open. If you do not react, it stays at one message until you solve one again, for six hours at most – see [Notifications](06-notifications-integrations.md#telegram).
 
+Before a captcha opens, Plus checks whether another site has the same episode without one: AniWorld and SerienStream stand in for each other, then comes Moflix (German only, and only when switched on). The series must have the same IMDb ID and the file keeps its usual name. You can turn this off under **Settings → Downloads**.
+
 Plus never solves captchas for you.
 
 ## History

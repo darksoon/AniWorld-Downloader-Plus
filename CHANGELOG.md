@@ -4,6 +4,20 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.29.0
+
+### 🇩🇪 Deutsch
+
+**Neu**
+
+- **Ausweichen statt Captcha:** Verlangt SerienStream oder AniWorld ein Captcha, sieht Plus erst nach, ob die jeweils andere Seite oder Moflix dieselbe Folge ohne Captcha hat. Die Serie muss dieselbe IMDb-ID haben, bei Moflix muss auch der Folgentitel passen. Die Datei heißt wie sonst auch. Erst wenn keine Seite hilft, öffnet sich das Captcha. Moflix wird nur gefragt, wenn es eingeschaltet ist.
+
+### 🇬🇧 English
+
+**New**
+
+- **Another site instead of a captcha:** when SerienStream or AniWorld asks for a captcha, Plus first checks whether the other one or Moflix has the same episode without one. The series must have the same IMDb ID, on Moflix the episode title has to match as well. The file keeps its usual name. The captcha only opens when no site helps. Moflix is only asked when it is switched on.
+
 ## 5.28.2
 
 ### 🇩🇪 Deutsch

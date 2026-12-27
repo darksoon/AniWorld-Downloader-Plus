@@ -276,6 +276,8 @@ def _captcha_hint(provider, error):
 
 def _process(item):
     """Download every episode of a queue item. Returns its final status."""
+    from ..models.common.common import DownloadCancelled
+    from ..models.common.http import CaptchaAhead
     from ..playwright import captcha
 
     queue_id = item["id"]
@@ -295,6 +297,35 @@ def _process(item):
     failed = []  # (index, entry) of episodes that failed on the first pass
     last_error = []  # text of the failure of the episode just attempted
     parked = {}  # index -> entry: a captcha nobody solved, set aside
+
+    def download_without_captcha(episode, url, extra):
+        """Download from wherever no captcha is asked for, and return that
+        episode. When every site wants one, the original site shows its own."""
+
+        def build(address):
+            return _build_episode(address, extra, item, selected_path)[1]
+
+        with captcha.stop_before_captcha():
+            try:
+                episode.download()
+                return episode
+            except CaptchaAhead:
+                logger.info("%s asks for a captcha, looking elsewhere", url)
+            for twin in mirror.elsewhere(episode, build):
+                try:
+                    twin.download()
+                except DownloadCancelled:
+                    raise
+                except Exception as exc:
+                    if any(db.cancel_flags(queue_id)):
+                        raise
+                    logger.info("%s does not help either: %s", twin.url, exc)
+                else:
+                    logger.info("Loaded %s instead of %s", twin.url, url)
+                    return twin
+        episode = build(url)
+        episode.download()
+        return episode
 
     def attempt(index, entry, *, last_try, shown=None):
         """Download one episode. True on success; records the failure if final."""
@@ -350,7 +381,10 @@ def _process(item):
                     raise RuntimeError(
                         "Another copy already lies where the new version would go"
                     )
-                episode.download()
+                if mirror.avoids_captcha(provider, item):
+                    episode = download_without_captcha(episode, url, extra)
+                else:
+                    episode.download()
             finally:
                 captcha._local.queue_id = None
             remember(history.file_status(episode_path(), started_wall))

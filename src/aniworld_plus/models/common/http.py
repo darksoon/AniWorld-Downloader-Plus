@@ -73,6 +73,10 @@ class PlayerVerificationTimeout(TimeoutError):
     """The user did not complete verification within the manual wait."""
 
 
+class CaptchaAhead(PlayerVerificationTimeout):
+    """The next step would open a captcha, and the caller asked not to."""
+
+
 def raise_for_hoster_status(response):
     """Raise for a hoster's HTTP error, except its Cloudflare bot challenge.
 

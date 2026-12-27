@@ -562,6 +562,10 @@ def _acquire_captcha_lock(url):
 def _solving(url):
     global _captcha_state, _captcha_holder
 
+    if getattr(_local, "stop_before", False):
+        from ..models.common.http import CaptchaAhead
+
+        raise CaptchaAhead(f"A captcha is needed for {url}")
     _acquire_captcha_lock(url)
     try:
         queue_id = getattr(_local, "queue_id", None)
@@ -587,6 +591,16 @@ def _solving(url):
     finally:
         _captcha_holder = None
         _captcha_lock.release()
+
+
+@contextmanager
+def stop_before_captcha():
+    """Raise CaptchaAhead in this thread instead of opening the browser."""
+    _local.stop_before = True
+    try:
+        yield
+    finally:
+        _local.stop_before = False
 
 
 def _abandoned(session):
