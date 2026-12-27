@@ -37,7 +37,7 @@ def register(add, common):
         "search a site for a title",
         description="Search one or more sites from this machine.\n\n"
         "sites: aniworld, sto, megakino, filmpalast, filmo, mediathek,\n"
-        "mangafire, kinox, burningseries, moflix, htv, hentaitv, hentaihaven; 'all' = "
+        "mangafire, archive, kinox, burningseries, moflix, htv, hentaitv, hentaihaven; 'all' = "
         + ", ".join(ALL_SITES),
     )
     p.add_argument("term", nargs="+", metavar="TERM")

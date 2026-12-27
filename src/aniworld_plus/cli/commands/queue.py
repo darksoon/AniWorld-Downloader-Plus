@@ -9,6 +9,9 @@ import time
 from urllib.parse import urlsplit
 
 from ...constants import (
+    ARCHIVE_EPISODE_PATTERN,
+    ARCHIVE_PATTERN,
+    ARCHIVE_SEASON_PATTERN,
     MEDIATHEK_EPISODE_PATTERN,
     MEDIATHEK_PATTERN,
     MEDIATHEK_SEASON_PATTERN,
@@ -842,6 +845,9 @@ def _series_of(url: str) -> str:
     """The series page of a season or episode URL."""
     if MEDIATHEK_PATTERN.fullmatch(url):
         return re.sub(r"&staffel=\d+(?:&folge=\d+)?$", "", url)
+    upload = ARCHIVE_PATTERN.fullmatch(url)
+    if upload:
+        return url[: upload.end("id")]
     path = urlsplit(url).path
     match = re.search(r"/(staffel-\d+|filme)(/|$)", path, re.IGNORECASE)
     if not match:
@@ -852,13 +858,16 @@ def _series_of(url: str) -> str:
 def _is_episode(url):
     return bool(
         MEDIATHEK_EPISODE_PATTERN.fullmatch(url)
+        or ARCHIVE_EPISODE_PATTERN.fullmatch(url)
         or _EPISODE_RE.search(urlsplit(url).path)
     )
 
 
 def _is_season(url):
     return bool(
-        MEDIATHEK_SEASON_PATTERN.fullmatch(url) or _SEASON_RE.search(urlsplit(url).path)
+        MEDIATHEK_SEASON_PATTERN.fullmatch(url)
+        or ARCHIVE_SEASON_PATTERN.fullmatch(url)
+        or _SEASON_RE.search(urlsplit(url).path)
     )
 
 

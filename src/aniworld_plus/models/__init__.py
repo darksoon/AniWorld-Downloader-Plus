@@ -4,6 +4,7 @@ from .aniworld_to import (
     AniworldSeason,
     AniworldSeries,
 )
+from .archive import ArchiveEpisode, ArchiveSeason, ArchiveSeries
 from .burningseries import (
     BurningSeriesEpisode,
     BurningSeriesSeason,
@@ -26,6 +27,9 @@ __all__ = [
     "AniworldEpisode",
     "AniworldSeason",
     "AniworldSeries",
+    "ArchiveEpisode",
+    "ArchiveSeason",
+    "ArchiveSeries",
     "BurningSeriesEpisode",
     "BurningSeriesSeason",
     "BurningSeriesSeries",

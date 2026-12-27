@@ -1706,6 +1706,65 @@ def fetch_mediathek_movies():
     return [{**result, "genre": ""} for result in results]
 
 
+# Only what is old enough to be free: uploads are not checked by anyone, and
+# the most popular ones are nothing to put on a front page (see archive/api.py)
+ARCHIVE_GENRES = {
+    "klassiker": ("Filmklassiker bis 1932", "collection:feature_films", 1895),
+    "stummfilme": (
+        "Stummfilme",
+        "(subject:(stummfilm OR silent) OR title:stummfilm)",
+        1895,
+    ),
+    "tonfilme": ("Frühe Tonfilme", "collection:feature_films", 1930),
+}
+ARCHIVE_LAST_YEAR = 1932
+
+
+def fetch_archive_genres():
+    """What the Internet Archive can be browsed by, a fixed list."""
+    return [
+        {"name": name, "slug": slug} for slug, (name, *_rest) in ARCHIVE_GENRES.items()
+    ]
+
+
+def query_archive(keyword="", *, genre=None, limit=None):
+    """Search German uploads of the Internet Archive, or browse its classics."""
+    from .models.archive import api
+
+    validate_limit(limit)
+    keyword = keyword.strip()
+    if limit == 0 or not (keyword or genre):
+        return []
+    limit = 60 if limit is None else limit
+    if genre:
+        if keyword:
+            raise ValueError("Use either a keyword or an Archive genre, not both.")
+        if genre not in ARCHIVE_GENRES:
+            raise ValueError(f"Unknown Archive genre: {genre}")
+        _name, query, first = ARCHIVE_GENRES[genre]
+        hits = api.browse(f"{query} AND year:[{first} TO {ARCHIVE_LAST_YEAR}]", limit)
+    else:
+        hits = api.search(keyword, limit)
+    return [
+        {
+            "title": f"{hit['title']} ({hit['year']})" if hit["year"] else hit["title"],
+            "url": api.series_url(hit["identifier"]),
+            "poster_url": api.poster_url(hit["identifier"]),
+        }
+        for hit in hits
+    ]
+
+
+def fetch_archive_movies():
+    """Fetch film classics of the Internet Archive for the browse grid."""
+    try:
+        results = query_archive(genre="klassiker", limit=30)
+    except Exception as exc:
+        logger.debug(f"archive browse failed: {exc}")
+        return None
+    return [{**result, "genre": ""} for result in results]
+
+
 def fetch_kinox_movies():
     """Fetch the newest cinema movies from kinox for the browse grid."""
     from .models.kinox.series import KINOX_DOMAIN

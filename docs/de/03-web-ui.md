@@ -21,6 +21,14 @@ Unter **Mediathek** findest du Filme, Serien, Dokus und Konzerte von ARD, ZDF, A
 - Die Sender nehmen Sendungen nach einer Weile wieder heraus. Dann meldet der Download, dass sie nicht mehr in der Mediathek ist.
 - ORF und SRF geben manches nur im eigenen Land frei.
 
+### Internet Archive
+
+Unter **Archive** suchst du in deutschen Videos, die Privatleute auf [archive.org](https://archive.org) hochgeladen haben: Filmklassiker, VHS-Aufnahmen und seltene Serienfolgen. Die Seite ist zunächst aus, einschalten kannst du sie unter **Einstellungen → Seiten**.
+
+- Ein Upload mit einem Video ist ein Film, einer mit mehreren eine Serie. Oft sind es nur einzelne Folgen.
+- Niemand prüft die Uploads. Die Suche filtert Pornografie und Extremistisches heraus und zeigt nichts aus den Jahren 1933 bis 1945, erwischt aber nicht alles.
+- Ob ein Upload frei genutzt werden darf, musst du selbst prüfen.
+
 ### Suchergebnisse
 
 <img src="../images/de/search.webp" width="820">

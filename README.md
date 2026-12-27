@@ -143,6 +143,7 @@ See the supported sites documentation (see `src/aniworld_plus/.env.example`) for
 | MegaKino | Movies and series | CLI, Python, Web UI | Enabled |
 | Filmo | Movies | CLI, Python, Web UI | Enabled |
 | Mediathek (ARD, ZDF, ARTE, KiKA …) | Movies, series and documentaries | CLI, Python, Web UI | Enabled |
+| Internet Archive (German uploads) | Old films, rare series | CLI, Python, Web UI | Disabled |
 | Moflix | Movies and series | CLI, Python, Web UI | Disabled |
 | MangaFire | Manga | CLI, Python, Web UI | Enabled |
 | FilmPalast | Movies and series | CLI, Python, Web UI | Enabled |

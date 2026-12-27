@@ -14,6 +14,10 @@ from niquests.adapters import HTTPAdapter
 from .appinfo import PROJECT_REPO, VERSION  # noqa: F401
 from .constants import (  # noqa: F401
     ACTION_METHODS,
+    ARCHIVE_EPISODE_PATTERN,
+    ARCHIVE_PATTERN,
+    ARCHIVE_SEASON_PATTERN,
+    ARCHIVE_SERIES_PATTERN,
     LANG_LABELS,
     MEDIATHEK_EPISODE_PATTERN,
     MEDIATHEK_PATTERN,

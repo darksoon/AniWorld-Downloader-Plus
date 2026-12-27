@@ -36,6 +36,7 @@ SUPPORTED_PROVIDERS = (
     "Gupload",
     "MoflixClick",
     "Mediathek",
+    "Archive",
     "Uqload",
     "Vidara",
     "Vixeo",
@@ -50,6 +51,7 @@ SUPPORTED_SITES = (
     "filmo",
     "kinox",
     "mediathekviewweb.de (ARD, ZDF, ARTE ...)",
+    "archive.org",
     "megakino",
     "moflix-stream.xyz",
     "mangafire.to",
@@ -100,6 +102,17 @@ LANGUAGE_ALIASES = {
     "en-dub": "English Dub",
     "dub-en": "English Dub",
 }
+
+# One upload, one of its seasons or one of its files
+_ARCHIVE = r"^https?://(?:www\.)?archive\.org/details/(?P<id>[A-Za-z0-9][\w.-]*)"
+ARCHIVE_SERIES_PATTERN = re.compile(rf"{_ARCHIVE}/?$", re.ASCII)
+ARCHIVE_SEASON_PATTERN = re.compile(
+    rf"{_ARCHIVE}\?staffel=(?P<season>\d{{1,4}})$", re.ASCII
+)
+ARCHIVE_EPISODE_PATTERN = re.compile(rf"{_ARCHIVE}/(?P<file>[^\s?#]+)$", re.ASCII)
+ARCHIVE_PATTERN = re.compile(
+    rf"{_ARCHIVE}(?:/?|\?staffel=(?P<season>\d{{1,4}})|/(?P<file>[^\s?#]+))$", re.ASCII
+)
 
 # The programme is named behind the "#", in front of it is only the website
 _MEDIATHEK = r"^https?://(?:www\.)?mediathekviewweb\.de/?#query=[^\s&]*&"

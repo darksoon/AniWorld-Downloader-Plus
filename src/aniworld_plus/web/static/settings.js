@@ -13,6 +13,7 @@
     ["filmpalast", "FilmPalast"],
     ["filmo", "Filmo"],
     ["mediathek", "Mediathek"],
+    ["archive", "Internet Archive"],
     ["htv", "Hanime"],
     ["hentaitv", "HentaiTV"],
     ["hentaihaven", "HentaiHaven"],

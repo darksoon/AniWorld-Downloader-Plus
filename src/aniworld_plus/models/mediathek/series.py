@@ -149,6 +149,8 @@ class MediathekSeason:
 
 
 class MediathekEpisode:
+    provider = PROVIDER
+
     def __init__(
         self,
         url,
@@ -240,7 +242,7 @@ class MediathekEpisode:
 
     @property
     def selected_provider(self):
-        return PROVIDER
+        return self.provider
 
     @selected_provider.setter
     def selected_provider(self, value):
@@ -253,10 +255,10 @@ class MediathekEpisode:
         )
 
     def available_providers(self, language=None):
-        return (PROVIDER,)
+        return (self.provider,)
 
     def provider_attempt_order(self):
-        return (PROVIDER,)
+        return (self.provider,)
 
     def provider_link(self, language=None, provider=None):
         return self.programme.video

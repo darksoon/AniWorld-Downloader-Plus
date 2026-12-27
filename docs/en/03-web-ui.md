@@ -21,6 +21,14 @@
 - Broadcasters take programmes down after a while. The download then says that it is no longer in the Mediathek.
 - ORF and SRF release some programmes in their own country only.
 
+### Internet Archive
+
+**Archive** searches German videos that private people uploaded to [archive.org](https://archive.org): film classics, VHS recordings and rare episodes. The site is off at first, switch it on under **Settings → Sites**.
+
+- An upload with one video is a film, one with several is a series. Often only a few episodes are there.
+- Nobody checks the uploads. The search filters adult and extremist videos and shows nothing from 1933 to 1945, but it cannot catch everything.
+- Whether an upload is free to use is up to you to check.
+
 ### Search results
 
 <img src="../images/en/search.webp" width="820">

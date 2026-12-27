@@ -37,6 +37,7 @@ from ...models.moflix_stream.http import VERIFICATION_NEEDED, MoflixError
 from ...providers import normalize_url, resolve_provider
 from ...search import (
     GENRE_PAGE_SIZE,
+    fetch_archive_movies,
     fetch_burningseries_series,
     fetch_filmo_movies,
     fetch_filmpalast_movies,
@@ -542,7 +543,9 @@ def _season_episodes(provider, url, series_url):
                 "title_de": getattr(episode, "title_de", ""),
                 "title_en": getattr(episode, "title_en", ""),
                 "downloaded": episode.url in downloaded_urls
-                or (provider.name == "Mediathek" and _film_on_disk(episode)),
+                or (
+                    provider.name in ("Mediathek", "Archive") and _film_on_disk(episode)
+                ),
                 "available_languages": languages,
                 "page_count": 0,
                 # a day, "" for announced without one, None for one that is out
@@ -1049,6 +1052,7 @@ _BROWSE_ROWS = (
     ("/filmpalast-movies", "filmpalast_movies", fetch_filmpalast_movies),
     ("/filmo-movies", "filmo_movies", fetch_filmo_movies),
     ("/mediathek-movies", "mediathek_movies", fetch_mediathek_movies),
+    ("/archive-movies", "archive_movies", fetch_archive_movies),
     ("/burningseries-series", "burningseries_series", fetch_burningseries_series),
     ("/moflix-movies", "moflix_movies", fetch_moflix_movies),
     ("/htv-trending", "htv_trending", _fetch_hanime_trending),

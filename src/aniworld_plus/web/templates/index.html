@@ -64,6 +64,9 @@
         {% if sites.mediathek %}
         <button type="button" class="segmented-btn" data-site="mediathek" role="radio" aria-checked="false"><span class="v3home-radio" aria-hidden="true"></span>Mediathek</button>
         {% endif %}
+        {% if sites.archive %}
+        <button type="button" class="segmented-btn" data-site="archive" role="radio" aria-checked="false"><span class="v3home-radio" aria-hidden="true"></span>Archive</button>
+        {% endif %}
         {% if sites.htv %}
         <button type="button" class="segmented-btn" data-site="htv" role="radio" aria-checked="false"><span class="v3home-radio" aria-hidden="true"></span>Hanime</button>
         {% endif %}
@@ -173,6 +176,13 @@
     {% if sites.mediathek %}
     <section class="browse-section" data-row="mediathek_movies" data-sites="mediathek">
       <h2 class="browse-heading" data-i18n="browse.new_movies">New Movies</h2>
+      <div class="browse-grid"></div>
+    </section>
+    {% endif %}
+    {% if sites.archive %}
+    <section class="browse-section" data-row="archive_movies" data-sites="archive">
+      <h2 class="browse-heading" data-i18n="browse.classics">Film Classics</h2>
+      <p class="archive-note" data-i18n="index.archive_note">The Internet Archive holds uploads by private people. The search shows German videos only and filters adult and extremist ones, though it cannot catch them all. Whether an upload is free to use is up to you to check.</p>
       <div class="browse-grid"></div>
     </section>
     {% endif %}
@@ -344,7 +354,8 @@
       "filmpalast": ["German Dub", "English Dub"],
       "moflix": ["German Dub"],
       "filmo": ["German Dub", "English Dub"],
-      "mediathek": ["German Dub"]
+      "mediathek": ["German Dub"],
+      "archive": ["German Dub"]
     },
     "DEFAULT_LANGUAGE": default_language,
     "OWN_PATH_ID": own_path_id,

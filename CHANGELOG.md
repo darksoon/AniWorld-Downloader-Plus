@@ -4,6 +4,24 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.28.0
+
+### 🇩🇪 Deutsch
+
+**Neu**
+
+- **Internet Archive:** Eine weitere Seite mit deutschen Aufnahmen, die Privatleute auf [archive.org](https://archive.org) hochgeladen haben, darunter Filmklassiker und seltene Serienfolgen. Ein Upload mit mehreren Videos erscheint als Serie, die Folgennummern kommen aus den Dateinamen. Einschalten unter **Einstellungen → Seiten**, sie ist zunächst aus.
+  - Niemand prüft, was dort hochgeladen wird. Die Suche filtert Pornografie und Extremistisches heraus und zeigt nichts aus den Jahren 1933 bis 1945, erwischt aber nicht alles. Zum Stöbern gibt es nur Filme bis 1932.
+  - Ob ein Upload frei genutzt werden darf, musst du selbst prüfen.
+
+### 🇬🇧 English
+
+**New**
+
+- **Internet Archive:** another site, with German recordings private people uploaded to [archive.org](https://archive.org), among them film classics and rare episodes. An upload with several videos appears as a series, the episode numbers come from the file names. Switch it on under **Settings → Sites**, it is off at first.
+  - Nobody checks what is uploaded there. The search filters adult and extremist videos and shows nothing from 1933 to 1945, but it cannot catch everything. Browsing is limited to films up to 1932.
+  - Whether an upload is free to use is up to you to check.
+
 ## 5.27.5
 
 ### 🇩🇪 Deutsch

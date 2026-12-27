@@ -44,6 +44,7 @@ SITE_LABELS = {
     "filmpalast": "FilmPalast",
     "filmo": "Filmo",
     "mediathek": "Mediathek",
+    "archive": "Internet Archive",
     "moflix": "Moflix",
 }
 
@@ -62,15 +63,17 @@ SITE_ORDER = (
     "filmpalast",
     "filmo",
     "mediathek",
+    "archive",
     "htv",
     "hentaitv",
     "hentaihaven",
     "mangafire",
 )
 
-# These tabs start disabled because of adult content or browser verification.
+# These tabs start disabled because of adult content, browser verification or,
+# at the Internet Archive, uploads nobody checked.
 SITES_OFF_BY_DEFAULT = frozenset(
-    {"htv", "hentaitv", "hentaihaven", "burningseries", "kinox", "moflix"}
+    {"htv", "hentaitv", "hentaihaven", "burningseries", "kinox", "moflix", "archive"}
 )
 
 # Sites that stream from their own player instead of a hoster. Each carries one

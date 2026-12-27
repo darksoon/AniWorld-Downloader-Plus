@@ -904,6 +904,13 @@ body[data-site="htv"] {
   opacity: 0.65;
 }
 
+.archive-note {
+  margin: 0 0 12px;
+  max-width: 70ch;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}
+
 .upcoming-note {
   color: var(--warning);
   font-weight: 600;
