@@ -4,6 +4,20 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.28.2
+
+### 🇩🇪 Deutsch
+
+**Behoben**
+
+- **Falsche Folgennummer:** Steht auf der Seite als englischer Titel nur „Episode 21“, obwohl es die achte Folge der Staffel ist, wurde sie als Folge 21 gespeichert. Die echte Folge 21 ließ sich danach nicht laden („Episode path belongs to a different episode“). Solche Titel zählen nicht mehr, wenn die Nummer schon einer anderen Folge der Staffel gehört.
+
+### 🇬🇧 English
+
+**Fixed**
+
+- **Wrong episode number:** if the site gave only "Episode 21" as the English title of the eighth episode of a season, it was saved as episode 21. The real episode 21 then failed ("Episode path belongs to a different episode"). Such a title no longer counts when the number already belongs to another episode of the season.
+
 ## 5.28.1
 
 ### 🇩🇪 Deutsch

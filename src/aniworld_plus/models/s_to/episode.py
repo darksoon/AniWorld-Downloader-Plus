@@ -35,7 +35,7 @@ from ..common.http import (
     get_saved_login_player,
 )
 from ..common.naming import existing_numbered_episode_path, naming_extension
-from ..common.numbering import episode_number_from_title
+from ..common.numbering import numbered_by_title
 from ..common.paths import resolve_download_path
 from .http import response_text, sto_get, sto_host, sto_rewrite
 
@@ -220,10 +220,7 @@ class SerienstreamEpisode:
     def episode_number(self):
         """Number from the English title, falling back to the season's index."""
         if self.__episode_number is None:
-            number = episode_number_from_title(self.title_en)
-            self.__episode_number = (
-                number if number is not None else self.season_episode_number
-            )
+            self.__episode_number = numbered_by_title(self)
         return self.__episode_number
 
     @property

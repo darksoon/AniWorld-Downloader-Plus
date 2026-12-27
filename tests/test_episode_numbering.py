@@ -1224,3 +1224,58 @@ def test_syncplay_room_stays_the_same_with_old_and_new_numbering(
         assert password not in rooms[0]
     else:
         assert rooms[0] == "AniWorld-Example_S02E001"
+
+
+def season_of(model, tmp_path, titles):
+    season = SimpleNamespace(season_number=2)
+    season.episodes = [
+        make_episode(model, tmp_path, number=number, title=title, season=season)
+        for number, title in enumerate(titles, 1)
+    ]
+    return season.episodes
+
+
+def test_a_filler_title_does_not_take_the_number_of_another_episode(model, tmp_path):
+    titles = [f"Name {n}" for n in range(1, 24)]
+    titles[7] = "Episode 21"
+    episodes = season_of(model, tmp_path, titles)
+    assert [e.episode_number for e in episodes] == list(range(1, 24))
+    # the queue only knows the address, the season comes from the site
+    alone = make_episode(
+        model, tmp_path, number=8, title="Episode 21", season=episodes[0].season
+    )
+    assert alone.episode_number == 8
+
+
+def test_a_season_counted_through_keeps_its_numbers(model, tmp_path):
+    titles = [f"Name [Episode {n}]" for n in range(14, 38)]
+    titles[13] = "Not titled yet"  # the 14th, like the marker of the first one
+    numbers = [e.episode_number for e in season_of(model, tmp_path, titles)]
+    assert numbers[0] == 14
+    assert numbers[-1] == 37
+
+
+def test_a_single_marker_nobody_else_claims_stays(model, tmp_path):
+    episodes = season_of(model, tmp_path, ["A", "B [Episode 62]", "C"])
+    assert [e.episode_number for e in episodes] == [1, 62, 3]
+
+
+def test_two_swapped_episodes_keep_their_markers(model, tmp_path):
+    episodes = season_of(
+        model, tmp_path, ["A [Episode 2]", "B [Episode 1]", "C", "D", "E"]
+    )
+    assert [e.episode_number for e in episodes] == [2, 1, 3, 4, 5]
+
+
+def test_the_title_counts_when_the_season_cannot_be_loaded(model, tmp_path):
+    class Season:
+        season_number = 2
+
+        @property
+        def episodes(self):
+            raise RuntimeError("site down")
+
+    episode = make_episode(
+        model, tmp_path, number=8, title="Episode 21", season=Season()
+    )
+    assert episode.episode_number == 21

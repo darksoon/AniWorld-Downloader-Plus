@@ -45,6 +45,48 @@ def episode_number_from_title(title):
     return None
 
 
+def _stray_title_numbers(entries):
+    """URLs whose title claims the number of another episode of the season.
+
+    A site fills a missing title with "Episode 21", counted through all
+    seasons, while the rest of the season counts from 1. Where most titles
+    carry a number of their own it is the scheme of the season and stays.
+    """
+    seasonal = {entry.season_episode_number: entry.url for entry in entries}
+    marked = {}
+    for entry in entries:
+        number = episode_number_from_title(entry.title_en)
+        if number is not None and number != entry.season_episode_number:
+            marked[entry.url] = number
+    if len(marked) * 2 > len(entries):
+        return frozenset()
+    return frozenset(
+        url
+        for url, number in marked.items()
+        if number in seasonal and seasonal[number] not in marked
+    )
+
+
+def numbered_by_title(episode):
+    """Number from the English title, or the season's index without a usable one."""
+    seasonal = episode.season_episode_number
+    number = episode_number_from_title(episode.title_en)
+    if number is None or number == seasonal:
+        return seasonal
+    season = episode.season
+    stray = getattr(season, "_stray_title_numbers", None)
+    if stray is None:
+        try:
+            entries = list(getattr(season, "episodes", ()))
+        except Exception:
+            # Without the season page the title is all there is to go by
+            logger.warning("Could not check the episode number of %s", episode.url)
+            return number
+        stray = _stray_title_numbers(entries)
+        season._stray_title_numbers = stray
+    return seasonal if episode.url in stray else number
+
+
 def episode_url_from_file(path):
     """Read source metadata again only when the local file changes."""
     source = _episode_source(path)
