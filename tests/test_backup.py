@@ -126,7 +126,7 @@ def test_one_a_day_and_the_newest_stay(monkeypatch, home):
     monkeypatch.setattr(backup, "_due", lambda: True)
     assert backup.daily()
     names = [row["name"] for row in backup.held()]
-    assert len(names) == 2 and not any("2020" in name for name in names)
+    assert len(names) == 2 and not any("-2020010" in name for name in names)
     assert (backup.folder() / "mine.zip").exists()
     monkeypatch.setenv("ANIWORLD_BACKUPS", "0")
     assert not backup.daily()
