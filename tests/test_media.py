@@ -319,8 +319,9 @@ def test_one_flag_does_not_turn_on_the_other(client, monkeypatch):
     assert 'data-site="burningseries"' not in body
 
 
-def test_hiding_a_tab_leaves_its_neighbours_alone(client):
+def test_hiding_a_tab_leaves_its_neighbours_alone(client, monkeypatch):
     """The browse rows sit in one list, so a bad {% if %} would swallow them."""
+    monkeypatch.setenv("ANIWORLD_ENABLE_MANGAFIRE", "1")
     body = client.get("/").get_data(as_text=True)
     assert 'data-row="kinox_movies"' not in body
     for row in (

@@ -98,7 +98,7 @@ def test_which_sites_a_fresh_install_shows():
         "aniworld": True,
         "sto": True,
         "megakino": True,
-        "mangafire": True,
+        "mangafire": False,
         "htv": False,
         "hentaitv": False,
         "hentaihaven": False,

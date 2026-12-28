@@ -145,7 +145,7 @@ See the supported sites documentation (see `src/aniworld_plus/.env.example`) for
 | Mediathek (ARD, ZDF, ARTE, KiKA …) | Movies, series and documentaries | CLI, Python, Web UI | Enabled |
 | Internet Archive (German uploads) | Old films, rare series | CLI, Python, Web UI | Disabled |
 | Moflix | Movies and series | CLI, Python, Web UI | Disabled |
-| MangaFire | Manga | CLI, Python, Web UI | Enabled |
+| MangaFire (not working at the moment) | Manga | CLI, Python, Web UI | Disabled |
 | FilmPalast | Movies and series | CLI, Python, Web UI | Enabled |
 | Hanime | Adult animation | CLI, Python, Web UI | Disabled |
 | HentaiTV | Adult animation | CLI, Python, Web UI | Disabled |

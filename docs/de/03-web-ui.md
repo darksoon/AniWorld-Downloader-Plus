@@ -6,7 +6,7 @@
 
 <img src="../images/de/home.webp" width="820">
 
-- **Suche** auf der Seite, die du unter dem Feld auswählst (AniWorld, SerienStream, MegaKino, FilmPalast, Filmo, Mediathek, MangaFire …). **Zufall** schlägt einen Titel vor.
+- **Suche** auf der Seite, die du unter dem Feld auswählst (AniWorld, SerienStream, MegaKino, FilmPalast, Filmo, Mediathek …). **Zufall** schlägt einen Titel vor.
 - Die **Statuszeile** unter der Suche zeigt die Warteschlange (wartend, braucht einen Blick), ob Downloads pausiert sind und wie viel Platz frei ist. Ein Tipp darauf öffnet die Warteschlange.
 - **Deine Bibliothek** zeigt Titel, die du schon hast, mit Hinweis, wenn online neue Folgen da sind.
 - Weiter unten: Neu diese Woche, Genres und Reihen pro Seite.

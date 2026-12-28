@@ -57,7 +57,7 @@ Schalter: `1` = an, `0` = aus. Geheimnisse (Tokens, Passwörter, API-Schlüssel)
 | `ANIWORLD_ENABLE_HTV` | `0` | Adult sites are off by default. |
 | `ANIWORLD_ENABLE_HENTAITV` | `0` |  |
 | `ANIWORLD_ENABLE_HENTAIHAVEN` | `0` |  |
-| `ANIWORLD_ENABLE_MANGAFIRE` | `1` |  |
+| `ANIWORLD_ENABLE_MANGAFIRE` | `0` | MangaFire changed its site in December 2026: search and downloads fail for now. |
 
 ## Seitenspezifisch
 

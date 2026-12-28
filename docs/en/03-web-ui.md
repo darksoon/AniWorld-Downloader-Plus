@@ -6,7 +6,7 @@
 
 <img src="../images/en/home.webp" width="820">
 
-- **Search** across the site you pick below the field (AniWorld, SerienStream, MegaKino, FilmPalast, Filmo, Mediathek, MangaFire …). **Random** suggests a title.
+- **Search** across the site you pick below the field (AniWorld, SerienStream, MegaKino, FilmPalast, Filmo, Mediathek …). **Random** suggests a title.
 - The **status line** under the search shows the queue (waiting, needs a look), whether downloads are paused and how much disk space is left. Tap it to open the queue.
 - **Your library** shows titles you already have, with a badge when new episodes are available online.
 - Further down: new this week, genres, and per-site rows.

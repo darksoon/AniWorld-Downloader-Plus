@@ -71,9 +71,19 @@ SITE_ORDER = (
 )
 
 # These tabs start disabled because of adult content, browser verification or,
-# at the Internet Archive, uploads nobody checked.
+# at the Internet Archive, uploads nobody checked. MangaFire changed its site and
+# does not work for now.
 SITES_OFF_BY_DEFAULT = frozenset(
-    {"htv", "hentaitv", "hentaihaven", "burningseries", "kinox", "moflix", "archive"}
+    {
+        "htv",
+        "hentaitv",
+        "hentaihaven",
+        "burningseries",
+        "kinox",
+        "moflix",
+        "archive",
+        "mangafire",
+    }
 )
 
 # Sites that stream from their own player instead of a hoster. Each carries one

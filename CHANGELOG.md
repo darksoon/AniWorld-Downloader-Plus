@@ -4,6 +4,28 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.29.1
+
+### 🇩🇪 Deutsch
+
+**Geändert**
+
+- **MangaFire ist bei neuen Installationen aus.** Die Seite hat ihre Schnittstelle geändert, Suche und Downloads schlagen dort zurzeit fehl. In den Einstellungen steht jetzt ein Hinweis. Wer MangaFire schon eingeschaltet hat, behält die Einstellung und kann es dort selbst ausschalten.
+
+**Behoben**
+
+- Der Hilfetext bei den API-Schlüsseln nannte für den Start mit Anmeldung `-wa`, richtig ist `-wA`.
+
+### 🇬🇧 English
+
+**Changed**
+
+- **MangaFire is off on new installs.** The site changed its interface, so search and downloads fail there for now. The settings say so as well. If you already had MangaFire switched on, your setting stays and you can turn it off there.
+
+**Fixed**
+
+- The API key help text named `-wa` for starting with a login, the correct flag is `-wA`.
+
 ## 5.29.0
 
 ### 🇩🇪 Deutsch
