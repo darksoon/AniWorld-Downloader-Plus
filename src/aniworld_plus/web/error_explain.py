@@ -20,6 +20,8 @@ _RULES: list[tuple[str, object]] = [
     ("permission", "nicht überschreibbar"),
     ("file_in_use", "used by another process"),
     ("file_in_use", "errno 26"),
+    # A page of the site instead of its player, the same for every episode
+    ("site_no_video", "vpn warning page"),
     # --- captcha and bot protection -----------------------------------------
     ("captcha", "captcha"),
     ("captcha", "cf_clearance"),
@@ -43,6 +45,7 @@ _RULES: list[tuple[str, object]] = [
     # Language first: "Nicht verfügbar in: Deutsch" would otherwise be eaten
     # by the German hoster_dead rule further down.
     ("cut_differs", "audio does not fit the existing file"),
+    ("language_missing", re.compile(r"language '.+?' with provider .+ not available")),
     ("language_missing", "nicht verfügbar in"),
     ("language_missing", "no provider data found for language"),
     ("language_missing", "audio track in the stream"),
@@ -132,6 +135,7 @@ CAUSES: dict[str, tuple[str, str, bool, str]] = {
         False,
         "warning",
     ),
+    "site_no_video": ("err_site_no_video", "fix_site_no_video", True, "warning"),
     "hoster_dead": ("err_hoster_dead", "fix_hoster_dead", True, "info"),
     "hoster_maintenance": (
         "err_hoster_maintenance",

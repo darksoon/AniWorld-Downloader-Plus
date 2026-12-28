@@ -25,6 +25,7 @@ try:
         build_provider_attempt_order,
         logger,
     )
+    from ...extractors.common import ProviderUnavailable
     from ..common import check_downloaded, run_each
     from ..common.batch import run_seasons
     from ..common.common import clean_title
@@ -49,6 +50,7 @@ except ImportError:
         build_provider_attempt_order,
         logger,
     )
+    from aniworld_plus.extractors.common import ProviderUnavailable
     from aniworld_plus.models.common import check_downloaded, run_each
     from aniworld_plus.models.common.batch import run_seasons
     from aniworld_plus.models.common.common import clean_title
@@ -96,7 +98,7 @@ _BS_HOSTS = (
 )
 
 
-class BurningSeriesVPNWarning(RuntimeError):
+class BurningSeriesVPNWarning(ProviderUnavailable):
     """The stream mirrors returned a VPN warning instead of a player."""
 
 

@@ -10,7 +10,17 @@ import time
 
 from ..logger import get_logger
 from ..providers import normalize_url, resolve_provider
-from . import captcha_push, db, disk_guard, history, mirror, paths, queue_pause, webhook
+from . import (
+    captcha_push,
+    db,
+    disk_guard,
+    error_explain,
+    history,
+    mirror,
+    paths,
+    queue_pause,
+    webhook,
+)
 from .media import mangafire_format
 
 logger = get_logger(__name__)
@@ -84,6 +94,14 @@ _CAPTCHA_MARKS = (
     "player verification timed out",
     "sign-in timed out",
 )
+
+
+_NO_VIDEO_STREAK = 3  # pages without a player in a row before the item ends
+
+
+def _site_has_no_video(errors):
+    """The site shows a page of its own instead of the player."""
+    return error_explain.classify(" ".join(errors)) == "site_no_video"
 
 
 def _captcha_unsolved(error):
@@ -536,6 +554,7 @@ def _process(item):
     throttled = 0  # throttled episodes in a row
     pauses = 0  # throttle pauses taken in this item
     unsolved = 0  # captchas in a row nobody solved
+    no_video = 0  # episodes in a row the site had no player for
     for index, entry in enumerate(entries):
         # Two captchas in a row went unsolved, nobody is there. Park
         # the rest untried instead of waiting minutes per episode.
@@ -556,6 +575,23 @@ def _process(item):
             and not db.cancel_flags(queue_id)[0]
         ):
             failed.append((index, entry))
+        # The same page for every episode: the rest and a second try only
+        # ask the site for nothing.
+        no_video = no_video + 1 if not ok and _site_has_no_video(last_error) else 0
+        if no_video >= _NO_VIDEO_STREAK:
+            logger.warning(
+                "The site has no player for queue item %s, stopping there", queue_id
+            )
+            listed = {e["url"] for e in errors}
+            missing = [e for _, e in failed] + entries[index + 1 :]
+            errors.extend(
+                {"url": u, "error": last_error[-1]}
+                for u in (_episode_request(e)[0] for e in missing)
+                if u not in listed
+            )
+            db.update_queue_errors(queue_id, errors)
+            failed.clear()
+            break
         # A site that throttles fails episode after episode. Back off
         # instead of burning through the rest of the season.
         if not ok and queue_pause.is_throttle_error(" ".join(last_error)):

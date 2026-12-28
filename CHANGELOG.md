@@ -4,6 +4,22 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.30.2
+
+### 🇩🇪 Deutsch
+
+**Behoben**
+
+- Zeigt BurningSeries statt des Players nur Werbung für ein VPN, hört Plus nach drei Folgen auf. Bisher wurde jede Folge der Serie bis zu sechsmal versucht.
+- Die Warteschlange nennt den Grund statt „Unbekannter Fehler“: „Die Seite gibt kein Video heraus“ oder „Sprache nicht verfügbar“.
+
+### 🇬🇧 English
+
+**Fixed**
+
+- When BurningSeries shows only an advert for a VPN instead of the player, Plus stops after three episodes. So far every episode of the series was tried up to six times.
+- The queue names the reason instead of "Unknown error": "The site hands out no video" or "Language not available".
+
 ## 5.30.1
 
 ### 🇩🇪 Deutsch

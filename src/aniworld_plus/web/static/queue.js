@@ -223,6 +223,7 @@
     rate_limited: ["Too many requests", "The site is throttling. Wait a bit, then retry."],
     blocked: ["Blocked by the site", "Access was refused. Retry later or switch hoster."],
     security_blocked: ["Blocked by a safety check", "The address is not allowed."],
+    site_no_video: ["The site hands out no video", "It shows an advert for a VPN instead. Try another site."],
     hoster_dead: ["Hoster has no video", "Retry with another hoster."],
     hoster_maintenance: ["Hoster in maintenance", "Retry later."],
     not_implemented: ["Hoster not supported", "Pick another hoster."],

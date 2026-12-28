@@ -322,6 +322,8 @@
       "queue.fix.hoster_maintenance": "Später erneut versuchen.",
       "queue.err.not_implemented": "Hoster nicht unterstützt",
       "queue.fix.not_implemented": "Anderen Hoster wählen.",
+      "queue.err.site_no_video": "Die Seite gibt kein Video heraus",
+      "queue.fix.site_no_video": "Sie zeigt stattdessen Werbung für ein VPN. Versuch eine andere Seite.",
       "queue.err.episode_missing": "Folge nicht online",
       "queue.fix.episode_missing": "Nichts zu tun, bis die Seite sie hat.",
       "queue.err.cut_differs": "Tonspur passt nicht zum Bild",
