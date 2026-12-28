@@ -190,7 +190,7 @@ other = providers.resolve_provider(url).episode_cls(url=url, selected_language="
 print("RESULT" + json.dumps({
     "search": sitesearch.search("example", "der test"),
     "opened": opened[0],
-    "file": str(item._episode_path.relative_to("/x").name),
+    "file": item._episode_path.name,
     "hosters": item.hosters,
     "link": item.provider_url,
     "other": other.available_providers(),
