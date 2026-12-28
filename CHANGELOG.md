@@ -4,6 +4,30 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.31.0
+
+### 🇩🇪 Deutsch
+
+**Neu**
+
+- **Plus erkennt Serien auch unter anderem Ordnernamen als vorhanden.** Auf den Suchseiten und beim Laden gilt jetzt, was der Vollständigkeits-Check oder du selbst zugeordnet haben, zum Beispiel „Kono Suba“ oder „Pet Girl“. Abweichende Satzzeichen („Frieren - Beyond“ statt „Frieren: Beyond“) stören nicht mehr.
+- **Keine doppelten Folgen mehr.** Liegt eine Folge auf Deutsch oder Englisch synchronisiert schon unter anderem Dateinamen im Ordner der Serie, wird sie nicht noch einmal geladen.
+
+**Behoben**
+
+- Hat eine Folge auf der Seite keinen Hoster, nennt die Warteschlange das als Grund statt „Unbekannter Fehler“.
+
+### 🇬🇧 English
+
+**New**
+
+- **Plus recognises series as present under other folder names.** The search pages and downloads now use what the completeness check or you matched, for example "Kono Suba" or "Pet Girl". Different punctuation ("Frieren - Beyond" instead of "Frieren: Beyond") no longer matters.
+- **No more double episodes.** When a German or English dub of an episode is in the series folder under another file name already, it is not loaded again.
+
+**Fixed**
+
+- When an episode has no hoster on the site, the queue names that as the reason instead of "Unknown error".
+
 ## 5.30.2
 
 ### 🇩🇪 Deutsch

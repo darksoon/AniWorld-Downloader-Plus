@@ -277,6 +277,55 @@ def _build_episode(url, extra, item, selected_path):
     return provider, provider.episode_cls(**kwargs)
 
 
+# Only a dub can be told from the file: the language of its sound
+_DUB_AUDIO = {"German Dub": "deu", "English Dub": "eng"}
+
+
+def _already_there(episode, item):
+    """The file that holds this episode in this language under another name.
+
+    The download itself only knows the name it would write. A file another tool
+    named would get a second copy beside it. None when there is none, or when it
+    is not certain: then the download goes on as always.
+    """
+    from ..models.common.common import check_downloaded
+    from ..models.common.numbering import (
+        downloaded_episode_owners,
+        season_episode_context,
+    )
+    from ..models.common.titles import is_season_folder
+    from .media import episode_files_in_folder, episode_keys
+
+    audio = _DUB_AUDIO.get(item["language"])
+    # A swap or a repair wants the new file, whatever is there
+    if not audio or item.get("source") in ("upgrade", "repair"):
+        return None
+    try:
+        target = episode._episode_path
+        keys = set(episode_keys(target.name))
+        if not keys or target.exists():
+            return None
+        folder = target.parent
+        if is_season_folder(folder.name):
+            folder = folder.parent
+        base = getattr(episode, "selected_path", None)
+        if not folder.is_dir() or (base and folder.samefile(base)):
+            return None  # episodes without a folder of their own
+        have = episode_files_in_folder(folder)
+        if not keys & set(have):
+            return None
+        owners = downloaded_episode_owners(
+            season_episode_context(episode), have, strict=False, ambiguous_urls=set()
+        )
+        for owner, url in owners.items():
+            file = owner[0] if isinstance(owner, tuple) else owner
+            if url == episode.url and audio in check_downloaded(file)["audio_langs"]:
+                return file
+    except Exception:
+        logger.debug("Could not look for %s under another name", item, exc_info=True)
+    return None
+
+
 def _captcha_hint(provider, error):
     """Kinox guards downloads with a captcha every visitor gets.
 
@@ -358,7 +407,7 @@ def _process(item):
             except Exception:
                 return None
 
-        def remember(status, error=None):
+        def remember(status, error=None, path=None):
             # Download history / statistics, never fatal
             history.record(
                 queue_id=queue_id,
@@ -367,7 +416,7 @@ def _process(item):
                 status=status,
                 hoster=getattr(episode, "selected_provider", "") or "",
                 error=error,
-                path=episode_path() if status in ("ok", "present") else None,
+                path=path or (episode_path() if status in ("ok", "present") else None),
                 seconds=time.monotonic() - started_mono,
             )
             if status == "ok":
@@ -389,6 +438,11 @@ def _process(item):
             if no_room:
                 raise OSError(no_room)
             provider, episode = _build_episode(url, extra, item, selected_path)
+            there = _already_there(episode, item)
+            if there:
+                logger.info("%s is there already: %s", url, there)
+                remember("present", path=there)
+                return True
             # Tells the captcha module to stream its browser into this queue item
             captcha._local.queue_id = queue_id
             try:

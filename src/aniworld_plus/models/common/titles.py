@@ -92,6 +92,26 @@ def _loose_key(value):
     return re.sub(r"[^a-z0-9]+", "", text.lower().replace("&", "and"))
 
 
+def loose_matches(folders, title):
+    """The folder another tool named, punctuation rewritten, as a list.
+
+    Only an exact match on letters and digits, and only a single one: the
+    wrong series is worse than none.
+    """
+    key = _loose_key(title)
+    loose = [entry for entry in folders if key and _loose_key(entry.name) == key]
+    return loose if len(loose) == 1 else []
+
+
+def _no_known_folders(title):
+    return ()
+
+
+# The web layer knows folders by what they were matched to ("Kono Suba"); it
+# puts its lookup here. Called with a title, returns folder names.
+known_folders = _no_known_folders
+
+
 def _subdirs(base):
     if not base.is_dir():
         return []
@@ -101,23 +121,23 @@ def _subdirs(base):
         return []
 
 
-def existing_series_folder(base_dir, title):
+def existing_series_folder(base_dir, title, *, known=True):
     """A folder under ``base_dir`` that already holds ``title``, or None.
 
     Returns a match only when it is unambiguous: exactly one folder matches, or
     one matches with no decoration at all (the plain title) among several. When
     two decorated folders could both be the series the caller is left to create
     the templated folder rather than risk writing into the wrong one.
+
+    ``known=False`` leaves out the folders only the completeness check matched.
     """
     folders = _subdirs(base_dir)
     matches = [entry for entry in folders if folder_matches_title(entry.name, title)]
     if not matches:
-        # A folder another tool named, punctuation rewritten. Only an exact
-        # match on letters and digits, and only a single one: writing into the
-        # wrong series is worse than a second folder.
-        key = _loose_key(title)
-        loose = [entry for entry in folders if key and _loose_key(entry.name) == key]
-        return loose[0] if len(loose) == 1 else None
+        names = set(known_folders(title)) if known else ()
+        known = [entry for entry in folders if entry.name in names]
+        found = known if len(known) == 1 else loose_matches(folders, title)
+        return found[0] if found else None
     if len(matches) == 1:
         return matches[0]
     wanted = normalise_title(title)
@@ -125,6 +145,12 @@ def existing_series_folder(base_dir, title):
     if len(plain) == 1:
         return plain[0]
     return None
+
+
+def is_season_folder(name):
+    """Whether a folder of this name holds one season of a series."""
+    name = name.strip()
+    return bool(_SEASON_FOLDER_RE.match(name)) or name.lower() in _SPECIALS_FOLDERS
 
 
 def existing_season_folder(series_dir, season_number):

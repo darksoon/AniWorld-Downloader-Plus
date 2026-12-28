@@ -4,6 +4,7 @@ import functools
 import json
 import os
 import random
+import re
 import secrets
 import sqlite3
 import time
@@ -1607,6 +1608,21 @@ def all_folder_matches():
             "SELECT folder_key, series_url, title FROM library_folder_matches"
         ).fetchall()
         return {row["folder_key"]: dict(row) for row in rows}
+
+
+def folder_titles():
+    """{folder name: [titles]} it was matched to, by hand or by the check."""
+    found = {}
+    with session() as conn:
+        for row in conn.execute(
+            "SELECT folder_key, title FROM library_folder_matches WHERE title != '' "
+            "UNION SELECT folder_key, matched_title FROM completeness_match_cache "
+            "WHERE series_url != '' AND matched_title != ''"
+        ):
+            # Other sites than aniworld.to have their name in front of the key
+            folder = re.sub(r"^\[[a-z]+\] ", "", row["folder_key"])
+            found.setdefault(folder, []).append(row["title"])
+    return found
 
 
 def set_folder_match(folder_key, series_url, title=""):

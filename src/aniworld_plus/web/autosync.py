@@ -821,16 +821,15 @@ def _writes_into(folder, series_url, title):
     """True when a download of this series would land in ``folder``.
 
     The check's own match may be loose ("Bunny Girl Senpai" for "Rascal Does
-    Not Dream of Bunny Girl Senpai"); the downloader only writes into a folder
-    tied by hand or one whose name matches strictly. Filling a gap anywhere
-    else would start a second folder and leave this one as it is.
+    Not Dream of Bunny Girl Senpai"). Nobody looks at what is filled on its
+    own, so that takes a folder tied by hand or one whose name matches.
     """
     manual = db.get_folder_match(folder.name)
     if manual:
         return normalize_url(manual["series_url"]) == series_url
     from ..models.common.titles import existing_series_folder
 
-    return existing_series_folder(folder.parent, title or "") == folder
+    return existing_series_folder(folder.parent, title or "", known=False) == folder
 
 
 def _keep_in_folder(folder, series_url, title):

@@ -9,11 +9,12 @@ from urllib.parse import quote, urlparse
 from ..config import LANG_KEY_MAP, LANG_LABELS, SUPPORTED_PROVIDERS
 from ..extractors import provider_functions
 from ..logger import get_logger
+from ..models.common import titles
 from ..models.common.titles import (
     FOLDER_UNSAFE,
     folder_matches_title,
 )
-from . import paths
+from . import db, paths
 
 __all__ = ["FOLDER_UNSAFE", "folder_matches_title"]
 
@@ -361,19 +362,47 @@ def film_ids(folder):
     return ids
 
 
-def _title_folders(base, title):
+def matched_titles():
+    """{folder name: titles} from the completeness check and the user's hand.
+
+    They name the folders no comparison finds: "Kono Suba", "Pet Girl".
+    """
+    try:
+        return db.folder_titles()
+    except Exception:  # pragma: no cover - best-effort read
+        logger.debug("Could not read the matched folders", exc_info=True)
+        return {}
+
+
+def folders_matched_to(title):
+    """Names of the folders that were matched to exactly this title."""
+    wanted = titles.normalise_title(title)
+    return {
+        folder
+        for folder, names in matched_titles().items()
+        if wanted and any(titles.normalise_title(name) == wanted for name in names)
+    }
+
+
+# Downloads go into these folders as well, not into a second one beside them
+titles.known_folders = folders_matched_to
+
+
+def _title_folders(base, title, matched=()):
     if not base.is_dir():
         return
     try:
-        entries = list(base.iterdir())
+        entries = [entry for entry in base.iterdir() if entry.is_dir()]
     except OSError:
         return
-    for entry in entries:
-        if entry.is_dir() and (
-            folder_matches_title(entry.name, title)
-            or any(folder_matches_title(name, title) for name in nfo_titles(entry))
-        ):
-            yield entry
+    found = [
+        entry
+        for entry in entries
+        if entry.name in matched
+        or folder_matches_title(entry.name, title)
+        or any(folder_matches_title(name, title) for name in nfo_titles(entry))
+    ]
+    yield from found or titles.loose_matches(entries, title)
 
 
 def is_partial_download(path):
@@ -423,8 +452,9 @@ def _downloaded_episode_copies(series):
     if not title:
         return
 
+    matched = folders_matched_to(title)
     for base in paths.scan_bases():
-        for folder in _title_folders(base, title):
+        for folder in _title_folders(base, title, matched):
             yield episode_files_in_folder(folder)
 
 
@@ -455,6 +485,7 @@ def downloaded_titles():
     """
     names, unnumbered, numbers = set(), set(), set()
     shows = []
+    matched = matched_titles()
     for base in paths.scan_bases():
         if not base.is_dir():
             continue
@@ -465,7 +496,7 @@ def downloaded_titles():
         for entry in entries:
             if not entry.is_dir():
                 continue
-            own = {entry.name, *nfo_titles(entry)}
+            own = {entry.name, *nfo_titles(entry), *matched.get(entry.name, ())}
             names |= own
             seasons = _season_folders(entry)
             if seasons:
