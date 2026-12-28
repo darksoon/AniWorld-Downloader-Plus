@@ -19,6 +19,7 @@ from niquests.packages.urllib3 import PoolManager, ResolverDescription
 from niquests.packages.urllib3.backend import HttpVersion
 from niquests.packages.urllib3.util import parse_url
 
+from ... import addons
 from ...config import (
     ANIWORLD_CONFIG_DIR,
     CA_CERT_BUNDLE,
@@ -70,7 +71,12 @@ _browse_cache = {}
 BROWSE_RETRY = 300
 
 # Sites that list one movie per page instead of seasons.
-SINGLE_PAGE_SITES = ("MegaKino", "FilmPalast", "Filmo")
+SINGLE_PAGE_SITES = (
+    "MegaKino",
+    "FilmPalast",
+    "Filmo",
+    *(site.provider.name for site in addons.sites().values() if site.films),
+)
 
 # These resolve their stream per episode, so the language is read once at the
 # season level instead of probing every episode.

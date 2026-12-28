@@ -4,6 +4,24 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.30.0
+
+### 🇩🇪 Deutsch
+
+**Neu**
+
+- **Addons:** Du kannst eigene Seiten hinzufügen, ohne Plus zu ändern. Ein Addon ist eine Python-Datei in einem Ordner, den du als `ANIWORLD_ADDONS_DIR` in die `.env` einträgst. Die Seite steht danach auf der Startseite, in der Suche und in den Einstellungen. Ein fehlerhaftes Addon wird übersprungen. Ohne Ordner ist die Funktion aus. Ein Addon darf alles, was Plus darf: Nimm nur Dateien, die du gelesen hast. Die Anleitung mit Beispiel steht unter [Addons](docs/de/11-addons.md).
+- **Fertiges crawl4ai-Addon:** Für Seiten, die JavaScript brauchen. Du trägst Suchadresse und Filmadresse in eine JSON-Datei ein, programmieren musst du nichts. Es nutzt deinen eigenen crawl4ai-Dienst (`ANIWORLD_BROWSER_URL`, `ANIWORLD_BROWSER_TOKEN`). Lässt eine Seite den Browser nicht herein, hört das Addon auf.
+- **Vorlage zum Selberbauen:** `addons/_template.py` ist ein kommentiertes Grundgerüst in Python. Titel, Jahr, Bild und Hoster liest Plus selbst aus der Filmseite.
+
+### 🇬🇧 English
+
+**New**
+
+- **Addons:** you can add sites of your own without changing Plus. An addon is a Python file in a folder that you put into the `.env` as `ANIWORLD_ADDONS_DIR`. The site then shows up on the home page, in the search and in the settings. A broken addon is skipped. Without a folder the feature is off. An addon can do everything Plus can: only use files you have read. The guide with an example is under [Addons](docs/en/11-addons.md).
+- **Ready-made crawl4ai addon:** for sites that need JavaScript. You put the search address and the film address into a JSON file, no programming needed. It uses your own crawl4ai service (`ANIWORLD_BROWSER_URL`, `ANIWORLD_BROWSER_TOKEN`). If a site does not let the browser in, the addon stops.
+- **Template for your own:** `addons/_template.py` is a commented skeleton in Python. Plus reads title, year, picture and hosters from the film page itself.
+
 ## 5.29.1
 
 ### 🇩🇪 Deutsch

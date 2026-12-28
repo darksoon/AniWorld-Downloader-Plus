@@ -3,15 +3,19 @@
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import urllib.error
+from pathlib import Path
 
 import pytest
 
 from aniworld_plus import addons, browser_service, providers
+from aniworld_plus.addon_film import FilmPage
 from aniworld_plus.web.media import SITE_KEYS
 
+ADDONS = Path(__file__).resolve().parents[1] / "addons"
 GOOD = """
 import re
 from aniworld_plus.providers import Provider
@@ -155,3 +159,129 @@ def test_errors_name_no_secret(service, monkeypatch):
     assert "abc" not in str(caught.value)
     monkeypatch.delenv("ANIWORLD_BROWSER_URL")
     assert not browser_service.configured()
+
+
+FILM_HTML = """<html><head><meta property="og:image" content="/p.jpg">
+<meta content="Ein Film." property="og:description"></head><body>
+<h1>Der <b>Test</b> &amp; Co (2021)</h1><a href="https://example.org/voe-news">x</a>
+<iframe src="//voe.sx/e/abc"></iframe><li data-link="https://vidoza.net/embed-1.html">
+<a href="https://voe.sx/">home</a></body></html>"""
+SEARCH_HTML = """<a href="/film/test-co"><img data-src="/p.jpg" alt="bild"></a>
+<a href="/film/test-co">Der Test &amp; Co</a><a href="/film/test-co/kommentare">no</a>
+<a href="/film/zwei" title="Zwei"></a><a href="/about">no</a>"""
+FILMS = """
+import json, shutil, sys
+from pathlib import Path
+from aniworld_plus import browser_service, providers
+from aniworld_plus.web import sitesearch
+from aniworld_plus.web.app import create_app
+film, found = sys.argv[1:3]
+opened = []
+def fetch(url, *, wait_for=None):
+    opened.append(url)
+    return [browser_service.Page(url, 200, found if "?s=" in url else film)]
+browser_service.fetch = fetch
+app = create_app()
+app.config["TESTING"] = True
+web = app.test_client()
+url = "https://example.org/film/test-co"
+item = providers.resolve_provider(url).episode_cls(url=url, selected_path="/x")
+other = providers.resolve_provider(url).episode_cls(url=url, selected_language="English Dub")
+print("RESULT" + json.dumps({
+    "search": sitesearch.search("example", "der test"),
+    "opened": opened[0],
+    "file": str(item._episode_path.relative_to("/x").name),
+    "hosters": item.hosters,
+    "link": item.provider_url,
+    "other": other.available_providers(),
+    "series": web.get("/api/series?url=" + url).json,
+    "seasons": web.get("/api/seasons?url=" + url).json,
+    "episodes": web.get("/api/episodes?url=" + url).json,
+    "providers": web.get("/api/providers?url=" + url).json,
+}))
+"""
+
+
+def test_the_crawl4ai_addon_searches_and_opens_films(tmp_path):
+    folder = tmp_path / "addons"
+    shutil.copytree(ADDONS, folder)
+    run = subprocess.run(
+        [sys.executable, "-c", FILMS, FILM_HTML, SEARCH_HTML],
+        env={
+            **os.environ,
+            "HOME": str(tmp_path),
+            "ANIWORLD_ADDONS_DIR": str(folder),
+            "ANIWORLD_PROVIDER": "VOE",
+        },
+        capture_output=True,
+        text=True,
+        timeout=90,
+        check=False,
+    )
+    assert "RESULT" in run.stdout, run.stderr[-2000:]
+    got = json.loads(run.stdout.split("RESULT")[1])
+    assert got["opened"] == "https://example.org/?s=der+test"
+    assert got["search"] == [
+        {
+            "title": "Der Test & Co",
+            "url": "https://example.org/film/test-co",
+            "poster": "https://example.org/p.jpg",
+        },
+        {"title": "Zwei", "url": "https://example.org/film/zwei", "poster": ""},
+    ]
+    assert got["file"].startswith("Der Test & Co (2021).")
+    assert got["hosters"] == {
+        "VOE": "https://voe.sx/e/abc",
+        "Vidoza": "https://vidoza.net/embed-1.html",
+    }
+    assert got["link"] == "https://voe.sx/e/abc"
+    assert got["other"] == []
+    assert got["series"]["title"] == "Der Test & Co"
+    assert got["seasons"]["seasons"][0]["are_movies"] is True
+    assert got["episodes"]["episodes"][0]["available_languages"] == ["German Dub"]
+    assert set(got["providers"]["providers"]["German Dub"]) == {"VOE", "Vidoza"}
+
+
+def test_the_template_is_a_working_addon(tmp_path, monkeypatch):
+    shutil.copy(ADDONS / "_template.py", tmp_path / "mine.py")
+    monkeypatch.setenv("ANIWORLD_ADDONS_DIR", str(tmp_path))
+    try:
+        addons.load(providers.BUILTIN_SITE_KEYS, ["VOE"])
+        site = addons.sites()["example"]
+        module = sys.modules["aniworld_plus_addon_mine"]
+        monkeypatch.setattr(module, "get_html", lambda url: SEARCH_HTML)
+        assert site.films
+        assert [hit["title"] for hit in site.search("x")][:1] == ["Der Test & Co"]
+    finally:
+        monkeypatch.delenv("ANIWORLD_ADDONS_DIR")
+        addons.load([], [])
+
+
+@pytest.mark.parametrize(
+    ("html", "title"),
+    [
+        ('<title>Site</title><em itemprop="name">Ein <i>Film</i></em>', "Ein Film"),
+        ("<title>Ein Film (2020) - Example.org</title>", "Ein Film"),
+        ("<h1> </h1><title>Ein Film</title>", "Ein Film"),
+    ],
+)
+def test_the_title_is_found_without_a_heading(html, title, monkeypatch):
+    monkeypatch.setattr(FilmPage, "load", lambda self: html)
+    assert FilmPage("https://example.org/film/a").title == title
+
+
+@pytest.mark.parametrize(
+    ("html", "year"),
+    [
+        ("<h1>A (1999)</h1><p>Jahr: 2026</p>", 1999),
+        ("<h1>A</h1><p>Jahr: <b>2026</b></p>", None),
+        ("<h1>A</h1>Ver&ouml;ffentlicht: 1999", 1999),
+        ('<h1>A</h1><meta itemprop="datePublished" content="1999-03-31">', 1999),
+        ('<h1>A</h1>{"datePublished":"1999-03-31"}', 1999),
+        ("<h1>A</h1>Veröffentlicht: 31.03.1999", 1999),
+        ("<h1>A</h1>Veröffentlicht: 1999 Veröffentlicht: 2026", None),
+    ],
+)
+def test_no_year_is_better_than_a_wrong_one(html, year, monkeypatch):
+    monkeypatch.setattr(FilmPage, "load", lambda self: html)
+    assert FilmPage("https://example.org/film/a").release_year == year

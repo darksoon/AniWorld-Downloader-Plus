@@ -1,0 +1,8 @@
+[
+  {
+    "key": "example",
+    "label": "Example",
+    "search": "https://example.org/?s={keyword}",
+    "film": "https://example\\.org/film/[\\w-]+/?"
+  }
+]

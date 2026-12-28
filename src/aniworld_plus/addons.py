@@ -28,6 +28,7 @@ class AddonSite:
     search: object
     genres: object = None
     genre_search: object = None
+    films: bool = False
 
 
 _sites = {}
@@ -53,10 +54,29 @@ class AddonApi:
             raise ValueError(f"Site already exists: {key}")
         if not callable(search) or bool(genres) != bool(genre_search):
             raise ValueError(f"Incomplete site: {key}")
+        films = provider.season_cls is None
         self._keys.add(key)
         self._names.add(provider.name)
         self.added.append(
-            AddonSite(key, str(label), provider, search, genres, genre_search)
+            AddonSite(key, str(label), provider, search, genres, genre_search, films)
+        )
+
+    def add_films(self, key, label, pattern, film, search, **genres):
+        """Add a site with one page per film; film is an addon_film.FilmPage."""
+        from .providers import Provider
+
+        self.add_site(
+            key,
+            label,
+            Provider(
+                name=str(label),
+                series_pattern=pattern,
+                episode_pattern=pattern,
+                series_cls=film,
+                episode_cls=film,
+            ),
+            search,
+            **genres,
         )
 
 

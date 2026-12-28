@@ -4,40 +4,56 @@ Mit einem Addon fügst du eine eigene Seite hinzu, ohne Plus selbst zu ändern. 
 
 **Wichtig:** Ein Addon darf alles, was Plus darf. Lege nur Dateien in den Ordner, die du gelesen hast.
 
-## Aufbau
+## Weg 1: Seite eintragen, ohne Programmieren
+
+Das fertige Addon [`crawl4ai_sites.py`](https://github.com/darksoon/AniWorld-Downloader-Plus/blob/main/addons/crawl4ai_sites.py) öffnet Seiten über einen [crawl4ai](https://github.com/unclecode/crawl4ai)-Dienst. Es eignet sich für Seiten, die ihren Inhalt erst per JavaScript laden.
+
+1. Lege `crawl4ai_sites.py` und [`crawl4ai_sites.json`](https://github.com/darksoon/AniWorld-Downloader-Plus/blob/main/addons/crawl4ai_sites.json) in deinen Addon-Ordner.
+2. Trage in der `.env` Adresse und Schlüssel des Dienstes ein: `ANIWORLD_BROWSER_URL` und `ANIWORLD_BROWSER_TOKEN`.
+3. Trage in der JSON-Datei deine Seiten ein und starte Plus neu.
+
+```json
+[
+  {
+    "key": "example",
+    "label": "Example",
+    "search": "https://example.org/?s={keyword}",
+    "film": "https://example\\.org/film/[\\w-]+/?"
+  }
+]
+```
+
+| Feld | Bedeutung |
+| --- | --- |
+| `key` | Kurzname, klein und ohne Leerzeichen |
+| `label` | Name in der Oberfläche |
+| `search` | Suchadresse, `{keyword}` steht für den Suchbegriff |
+| `film` | Regex, das auf die ganze Adresse einer Filmseite passt |
+| `language` | `German Dub` (Standard) oder `English Dub` |
+| `wait_for` | optional: CSS-Selektor, der auf der Suchseite erscheinen muss |
+
+Lässt eine Seite den Browser nicht herein, hört das Addon auf und versucht es nicht weiter.
+
+## Weg 2: Eigenes Addon in Python
+
+Kopiere [`_template.py`](https://github.com/darksoon/AniWorld-Downloader-Plus/blob/main/addons/_template.py) ohne den Unterstrich in deinen Addon-Ordner. Vier Stellen sind anzupassen: Adresse und Muster, Film, Suche und Name. So sieht das Gerüst aus:
 
 ```python
-import re
-
-from aniworld_plus import browser_service
-from aniworld_plus.providers import Provider
-
-PAGE = re.compile(r"https://example\.org/film/[\w-]+/?")
-
-
-class Film:
-    """Wie die Klassen in aniworld_plus/models, z. B. FilmoEpisode."""
+class Film(FilmPage):
+    language = "German Dub"
 
 
 def search(keyword):
-    page = browser_service.fetch(f"https://example.org/?s={keyword}")[0]
-    return [{"title": url.rsplit("/", 1)[-1], "url": url} for url in page.links(PAGE)]
+    url = f"{BASE}/?s={quote_plus(keyword)}"
+    return Page(url, 200, get_html(url)).cards(FILM)
 
 
 def register(api):
-    api.add_site(
-        "example",
-        "Example",
-        Provider(name="Example", episode_pattern=PAGE, episode_cls=Film),
-        search,
-    )
+    api.add_films("example", "Example", FILM, Film, search)
 ```
 
-- Jede Datei braucht `register(api)`. Dateien, die mit `_` beginnen, werden übersprungen.
-- `search` liefert Treffer mit `title`, `url` und, wenn vorhanden, `poster_url`.
-- Genres sind möglich mit `genres=` und `genre_search=`.
-- Ein fehlerhaftes Addon wird übersprungen, der Grund steht im Protokoll.
-
-## Seiten, die JavaScript brauchen
-
-`browser_service.fetch(urls)` öffnet bis zu 20 Seiten auf einmal über einen [crawl4ai](https://github.com/unclecode/crawl4ai)-Dienst. Dessen Adresse und Schlüssel stehen in `ANIWORLD_BROWSER_URL` und `ANIWORLD_BROWSER_TOKEN`. `page.links(muster)` sammelt die Links einer Seite ein. Lässt eine Seite den Browser nicht herein, kommt `BrowserBlocked` und es wird nicht weiter versucht.
+- `FilmPage` liest Titel, Jahr, Bild und die bekannten Hoster selbst aus der Seite. Klappt das bei einer Seite nicht, überschreibst du `title`, `release_year` oder `hosters`.
+- `cards(muster)` sammelt alle passenden Links einer Seite mit Titel und Bild.
+- Genres gibst du als `genres=` und `genre_search=` mit.
+- Seiten mit Staffeln brauchen eigene Klassen wie in `aniworld_plus/models` und `api.add_site(...)`.
+- Dateien, die mit `_` beginnen, werden übersprungen. Ein fehlerhaftes Addon auch, der Grund steht im Protokoll.

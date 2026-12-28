@@ -11,12 +11,11 @@ import re
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from html import unescape
+from html.parser import HTMLParser
 from urllib.parse import urldefrag, urljoin
 
 _MAX_ANSWER = 64 * 1024 * 1024
 _MAX_PAGES = 20
-_HREF = re.compile(r"""<a\b[^>]*?\bhref\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
 
 
 class BrowserServiceError(RuntimeError):
@@ -27,22 +26,85 @@ class BrowserBlocked(BrowserServiceError):
     """The site does not let the browser in."""
 
 
+class _Links(HTMLParser):
+    """Collects (href, [possible titles], picture text, picture) of every link."""
+
+    def __init__(self):
+        super().__init__()
+        self.links = []
+        self._open = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "a":
+            self.handle_endtag("a")
+            self._open = [attrs.get("href"), attrs.get("title"), "", None, None]
+        elif tag == "img" and self._open:
+            self._open[3] = self._open[3] or attrs.get("alt")
+            self._open[4] = self._open[4] or attrs.get("data-src") or attrs.get("src")
+
+    def handle_data(self, data):
+        if self._open:
+            self._open[2] += data
+
+    def handle_endtag(self, tag):
+        if tag == "a" and self._open:
+            href, title, text, alt, image = self._open
+            self._open = None
+            if href:
+                self.links.append((href, [title, text], alt, image))
+
+
+class _Attributes(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.values = []
+
+    def handle_starttag(self, tag, attrs):
+        self.values += [value.strip() for _, value in attrs if value]
+
+
+def attributes(html):
+    """Every attribute value of a page; hosters hide in href, src and data-*."""
+    parser = _Attributes()
+    parser.feed(html)
+    return parser.values
+
+
 @dataclass(frozen=True)
 class Page:
     url: str
     status: int
     html: str
 
+    def cards(self, pattern=None):
+        """The links as [{"url", "title", "poster_url"}], once each and in order.
+
+        Several links to one page (a picture and a heading) become one card.
+        """
+        parser = _Links()
+        parser.feed(self.html)
+        found = {}
+        pictures = {}
+        for href, titles, alt, image in parser.links:
+            url = urldefrag(urljoin(self.url, href.strip())).url
+            if not url.startswith(("http://", "https://")) or (
+                pattern is not None and not re.search(pattern, url)
+            ):
+                continue
+            card = found.setdefault(url, {"url": url, "title": "", "poster_url": ""})
+            title = next((" ".join(t.split()) for t in titles if t and t.strip()), "")
+            card["title"] = card["title"] or title
+            pictures[url] = pictures.get(url) or alt
+            if image and not card["poster_url"]:
+                card["poster_url"] = urljoin(self.url, image)
+        for url, card in found.items():  # the text of a picture is the last resort
+            card["title"] = card["title"] or " ".join((pictures[url] or "").split())
+        return list(found.values())
+
     def links(self, pattern=None):
         """The absolute links of the page, once each and in order."""
-        found = {}
-        for href in _HREF.findall(self.html):
-            url = urldefrag(urljoin(self.url, unescape(href.strip()))).url
-            if url.startswith(("http://", "https://")) and (
-                pattern is None or re.search(pattern, url)
-            ):
-                found[url] = None
-        return list(found)
+        return [card["url"] for card in self.cards(pattern)]
 
 
 def configured():
