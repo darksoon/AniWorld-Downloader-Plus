@@ -114,13 +114,21 @@ def _episode(tmp_path, answers):
     return Film(), asked
 
 
+@pytest.fixture
+def no_ffmpeg_setup(monkeypatch):
+    """On Windows a download fetches FFmpeg first."""
+    monkeypatch.setattr(common.DependencyManager, "fetch_binary", lambda *a, **k: None)
+
+
 def _hoster_captcha():
     error = PlayerVerificationTimeout("Player verification timed out")
     error.hoster_only = True
     return error
 
 
-def test_another_hoster_is_tried_before_the_captcha_counts(tmp_path, monkeypatch):
+def test_another_hoster_is_tried_before_the_captcha_counts(
+    tmp_path, monkeypatch, no_ffmpeg_setup
+):
     monkeypatch.setattr(common.time, "sleep", lambda s: None)
     gone = common.ProviderUnavailable("gone")
     episode, asked = _episode(tmp_path, {"VOE": _hoster_captcha(), "Vidoza": gone})
@@ -129,7 +137,7 @@ def test_another_hoster_is_tried_before_the_captcha_counts(tmp_path, monkeypatch
     assert asked[0] == "VOE" and "Vidoza" in asked and asked.count("VOE") == 1
 
 
-def test_a_captcha_of_the_site_ends_it_at_once(tmp_path):
+def test_a_captcha_of_the_site_ends_it_at_once(tmp_path, no_ffmpeg_setup):
     site = PlayerVerificationTimeout("Player verification timed out")
     episode, asked = _episode(
         tmp_path, {"VOE": site, "Vidoza": RuntimeError("not reached")}
