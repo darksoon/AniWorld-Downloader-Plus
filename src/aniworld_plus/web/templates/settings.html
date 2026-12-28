@@ -280,6 +280,21 @@
               <input type="checkbox" class="site-switch" id="enableMangaFire" data-setting="enable_mangafire"
                 data-reload="1" role="switch" aria-label="MangaFire" />
             </label>
+            {% for key, site in addon_sites.items() %}
+            <label class="site-row">
+              <span class="site-row-text">
+                <span class="site-row-top">
+                  <span class="site-row-name">{{ site.label }}</span>
+                  <span class="site-row-kind">Addon</span>
+                </span>
+                <span class="site-row-hint" data-i18n="settings.addon_site_hint">
+                  Comes from a file in your addon folder.
+                </span>
+              </span>
+              <input type="checkbox" class="site-switch" data-setting="enable_{{ key }}"
+                data-reload="1" role="switch" aria-label="{{ site.label }}" />
+            </label>
+            {% endfor %}
           </div>
       {% endcall %}
     </div>

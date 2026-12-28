@@ -7,6 +7,7 @@ come back.
 
 import re
 
+from .. import addons
 from ..logger import get_logger
 from ..search import (
     fetch_aniworld_genres,
@@ -54,6 +55,7 @@ SITE_SEARCH = {
     "htv": query_hanime,
     "hentaitv": query_hentai_tv,
     "hentaihaven": query_hentaihaven,
+    **{key: site.search for key, site in addons.sites().items()},
 }
 
 # aniworld/serienstream return relative `/.../<slug>` links, everything else
@@ -175,6 +177,7 @@ GENRE_LISTS = {
     "htv": fetch_hanime_genres,
     "mangafire": fetch_mangafire_genres,
     "moflix": fetch_moflix_genres,
+    **{key: site.genres for key, site in addons.sites().items() if site.genres},
 }
 
 GENRE_SITES = tuple(GENRE_LISTS)
@@ -194,6 +197,11 @@ GENRE_QUERIES = {
     "htv": lambda genre, limit: query_hanime(genre=genre, limit=limit),
     "mangafire": lambda genre, limit: query_mangafire(genre=genre, limit=limit),
     "moflix": lambda genre, limit: query_moflix(genre=genre, limit=limit),
+    **{
+        key: site.genre_search
+        for key, site in addons.sites().items()
+        if site.genre_search
+    },
 }
 
 

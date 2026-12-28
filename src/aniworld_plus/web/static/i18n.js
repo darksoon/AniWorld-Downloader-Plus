@@ -518,6 +518,7 @@
       "browse.classics": "Filmklassiker",
       "index.archive_note":
         "Im Internet Archive laden Privatleute hoch. Die Suche zeigt nur deutsche Videos und filtert Pornografie und Extremistisches heraus, erwischt aber nicht alles. Ob ein Upload frei genutzt werden darf, musst du selbst prüfen.",
+      "settings.addon_site_hint": "Kommt aus einer Datei in deinem Addon-Ordner.",
       "settings.enable_mangafire_hint":
         "Manga, gespeichert als einzelne Bilder oder als CBZ- oder EPUB-Dateien für verfügbare Bände, sonst Kapitel. Funktioniert zurzeit nicht, weil die Seite ihre Schnittstelle geändert hat. Standardmäßig aus.",
       "settings.nav.downloads": "Downloads",

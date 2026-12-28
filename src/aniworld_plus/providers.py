@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from re import Pattern
 from urllib.parse import urlparse, urlunparse
 
+from . import addons
 from .config import (
     ANIME_ID_HENTAI_EPISODE_PATTERN,
     ANIWORLD_EPISODE_PATTERN,
@@ -206,6 +207,27 @@ PROVIDERS = [
         episode_cls=ArchiveEpisode,
     ),
 ]
+
+# The keys of the built-in sites, which an addon may not take over.
+BUILTIN_SITE_KEYS = (
+    "aniworld",
+    "sto",
+    "megakino",
+    "mangafire",
+    "htv",
+    "hentaitv",
+    "hentaihaven",
+    "kinox",
+    "burningseries",
+    "filmpalast",
+    "filmo",
+    "mediathek",
+    "archive",
+    "moflix",
+)
+# Behind the built-in ones, so an addon cannot catch their URLs
+addons.load(BUILTIN_SITE_KEYS, [provider.name for provider in PROVIDERS])
+PROVIDERS.extend(site.provider for site in addons.sites().values())
 
 
 def normalize_url(url: str) -> str:

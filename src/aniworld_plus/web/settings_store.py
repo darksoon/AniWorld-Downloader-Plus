@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 import niquests as requests
 
+from .. import addons
 from ..config import (
     ANIWORLD_CONFIG_DIR,
     LANG_LABELS,
@@ -197,6 +198,7 @@ def site_enabled(site):
 
 # Where the name of a site's provider is not its key in capital letters
 _PROVIDER_KEYS = {"SerienStream": "sto", "HanimeTV": "htv", "AnimeIDHentai": "hentaitv"}
+_PROVIDER_KEYS.update({site.provider.name: key for key, site in addons.sites().items()})
 
 
 def url_enabled(url):
