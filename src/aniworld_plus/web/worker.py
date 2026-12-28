@@ -578,12 +578,20 @@ def _process(item):
             return status
 
     if failed:
-        time.sleep(_RETRY_PAUSE)
+        resume_at = time.monotonic() + _RETRY_PAUSE
+        while (left := resume_at - time.monotonic()) > 0:
+            if db.cancel_flags(queue_id)[0]:
+                break
+            time.sleep(min(left, 1))
         for index, entry in failed:
             if unsolved >= _CAPTCHA_STREAK:
                 parked[index] = entry
                 continue
             wait_while_paused()
+            if db.cancel_flags(queue_id)[0]:
+                status = stop_if_cancelled(len(entries) - 1)
+                if status:
+                    return status
             attempt(index, entry, last_try=True, shown=len(entries) - 1)
             unsolved = unsolved + 1 if index in parked else 0
             status = stop_if_cancelled(len(entries) - 1)

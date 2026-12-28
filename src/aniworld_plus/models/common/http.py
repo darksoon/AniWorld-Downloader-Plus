@@ -72,6 +72,9 @@ class PlayerLinkGone(RuntimeError):
 class PlayerVerificationTimeout(TimeoutError):
     """The user did not complete verification within the manual wait."""
 
+    # Only this hoster asked for it, another one may do without
+    hoster_only = False
+
 
 class CaptchaAhead(PlayerVerificationTimeout):
     """The next step would open a captcha, and the caller asked not to."""
@@ -233,6 +236,9 @@ def get_html(url, headers=None, timeout=20, check_captcha=True):
     if headers:
         request_headers.update(headers)
     resp = GLOBAL_SESSION.get(url, headers=request_headers, timeout=timeout)
+    # The status alone is no proof: a 429 has to stay a throttle error
+    if check_captcha and resp.status_code >= 400 and is_captcha_page(resp.text):
+        raise CaptchaRequired(f"captcha / challenge page for {url}")
     resp.raise_for_status()
     text = resp.text
     if check_captcha and is_captcha_page(text, resp.status_code):

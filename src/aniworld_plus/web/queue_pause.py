@@ -66,9 +66,7 @@ def _load() -> dict:
         override_until = 0.0
     return {
         "paused": bool(data.get("paused")),
-        "window": window
-        if isinstance(window, str) and _WINDOW_RE.match(window)
-        else "",
+        "window": window if isinstance(window, str) and valid_window(window) else "",
         "override_until": override_until,
     }
 

@@ -211,11 +211,6 @@
       box.checked = Boolean(settings[box.dataset.setting]);
     });
 
-    // Sites from addons are only known to the server
-    (settings.available_sites || []).forEach((site) => {
-      if (!SITE_OPTIONS.some(([key]) => key === site.key)) SITE_OPTIONS.push([site.key, esc(site.label)]);
-    });
-
     showPathPreview(settings.path_preview);
 
     providerOrder = settings.provider_fallback_order || [];

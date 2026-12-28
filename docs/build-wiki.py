@@ -17,7 +17,6 @@ NAMES = {
     "04-library.md": ("Library", "Bibliothek"),
     "05-autosync-watchlist.md": ("Auto-Sync-and-watch-list", "Auto-Sync-und-Merkliste"),
     "10-users-requests.md": ("Users-and-requests", "Benutzer-und-Anfragen"),
-    "11-addons.md": ("Addons", "Addons-einbinden"),
     "06-notifications-integrations.md": (
         "Notifications-and-integrations",
         "Benachrichtigungen-und-Anbindungen",

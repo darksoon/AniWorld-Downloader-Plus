@@ -248,6 +248,7 @@ Open [localhost:8080](http://localhost:8080) when the container is ready. The im
 
 The terminal menu in the Docker image offers only Download and uses your configured download folder.
 
+- The Web UI is only reachable from the same machine. To open it for your network, turn the login on (`ANIWORLD_WEB_AUTH: "1"` in the Compose file) and put `ANIWORLD_BIND=0.0.0.0` into a `.env` next to `docker-compose.yaml`.
 - Downloads are saved to `./Downloads` on your machine.
 - The `aniworld-data` volume keeps the database, `.env`, and custom themes across container recreation.
 - Use `docker compose logs -f` to view logs and `docker compose down` to stop the app.

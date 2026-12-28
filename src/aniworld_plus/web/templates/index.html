@@ -79,9 +79,6 @@
         {% if sites.mangafire %}
         <button type="button" class="segmented-btn" data-site="mangafire" role="radio" aria-checked="false"><span class="v3home-radio" aria-hidden="true"></span>MangaFire</button>
         {% endif %}
-        {% for key, site in addon_sites.items() if sites[key] %}
-        <button type="button" class="segmented-btn" data-site="{{ key }}" role="radio" aria-checked="false"><span class="v3home-radio" aria-hidden="true"></span>{{ site.label }}</button>
-        {% endfor %}
         </div>
         <button type="button" class="btn btn-secondary v3home-random" id="randomBtn">
           <i class="fa-solid fa-shuffle" aria-hidden="true"></i>

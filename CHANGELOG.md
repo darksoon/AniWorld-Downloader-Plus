@@ -4,6 +4,54 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.30.1
+
+### 🇩🇪 Deutsch
+
+**Sicherheit**
+
+- **Docker: Die Weboberfläche ist nur noch vom selben Rechner aus erreichbar.** Bisher stand sie ohne Anmeldung im ganzen Netz offen. Wer sie im Netz braucht, schaltet die Anmeldung ein und setzt `ANIWORLD_BIND=0.0.0.0` (siehe [Installation](docs/de/01-installation.md)). Läuft Plus ohne Anmeldung offen im Netz, steht jetzt eine Warnung im Protokoll.
+- Ein eingespieltes Backup kann keine Platzhalter wie `${...}` mehr in die Einstellungen bringen.
+- Der Webhook-Text steht nicht mehr im Export der Einstellungen, er kann einen Schlüssel enthalten.
+- Benutzer ohne Adminrechte sehen im Verlauf keine Ordner des Servers mehr.
+- Die Protokolldatei kann nur noch der eigene Benutzer lesen.
+- Ein neues Konto mit dem Namen eines gelöschten erbt dessen Downloads nicht mehr.
+
+**Behoben**
+
+- Abbrechen wirkt auch in der Pause vor dem zweiten Versuch. Bisher wurde die Folge trotzdem noch geladen.
+- Verlangt der Hoster VOE ein Captcha, nimmt Plus erst einen anderen Hoster. Hilft keiner, wird die Folge geparkt. Bisher wurde bis zu dreimal hintereinander gewartet.
+- Captcha-Seiten mit Fehlercode werden als Captcha erkannt.
+- Ein Klick ins Captcha, während die Seite gerade wechselt, bricht den Download nicht mehr ab.
+- Ein Zeitfenster mit gleichem Anfang und Ende hält die Warteschlange nicht mehr an.
+
+**Entfernt**
+
+- Die Addons aus 5.30.0 sind vorerst wieder draußen. Einstellungen wie `ANIWORLD_ADDONS_DIR` haben keine Wirkung mehr.
+
+### 🇬🇧 English
+
+**Security**
+
+- **Docker: the Web UI is only reachable from the same machine now.** So far it was open to the whole network without a login. If you need it there, turn the login on and set `ANIWORLD_BIND=0.0.0.0` (see [Installation](docs/en/01-installation.md)). When Plus runs open to the network without a login, the log now warns about it.
+- A restored backup can no longer bring placeholders like `${...}` into the settings.
+- The webhook body is no longer part of the settings export, it can hold a token.
+- Users without admin rights no longer see folders of the server in the history.
+- Only the own user can read the log file.
+- A new account with the name of a deleted one no longer inherits its downloads.
+
+**Fixed**
+
+- Cancelling also works in the pause before the second try. So far the episode was still loaded.
+- When the hoster VOE asks for a captcha, Plus takes another hoster first. If none helps, the episode is parked. So far it waited up to three times in a row.
+- Captcha pages with an error status are recognised as captchas.
+- A click into the captcha while the page is changing no longer ends the download.
+- A time window with the same start and end no longer stops the queue.
+
+**Removed**
+
+- The addons of 5.30.0 are out again for now. Settings like `ANIWORLD_ADDONS_DIR` no longer do anything.
+
 ## 5.30.0
 
 ### 🇩🇪 Deutsch

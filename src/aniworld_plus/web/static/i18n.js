@@ -518,7 +518,6 @@
       "browse.classics": "Filmklassiker",
       "index.archive_note":
         "Im Internet Archive laden Privatleute hoch. Die Suche zeigt nur deutsche Videos und filtert Pornografie und Extremistisches heraus, erwischt aber nicht alles. Ob ein Upload frei genutzt werden darf, musst du selbst prüfen.",
-      "settings.addon_site_hint": "Kommt aus einer Datei in deinem Addon-Ordner.",
       "settings.enable_mangafire_hint":
         "Manga, gespeichert als einzelne Bilder oder als CBZ- oder EPUB-Dateien für verfügbare Bände, sonst Kapitel. Funktioniert zurzeit nicht, weil die Seite ihre Schnittstelle geändert hat. Standardmäßig aus.",
       "settings.nav.downloads": "Downloads",
@@ -534,7 +533,7 @@
       "settings.export_hint":
         "Die meisten Einstellungen liegen nur im Arbeitsspeicher und fallen beim Neustart auf die Standardwerte zurück. Hier bekommst du eine .env-Datei mit dem, was gerade läuft, fertig zum Speichern unter dem oben genannten Pfad.",
       "settings.export_secrets":
-        "Passwörter und Tokens bleiben absichtlich draußen: der Discord-Token, URL und Header des Webhooks, der Telegram-Token, das OIDC-Client-Secret und Admin-Passwörter bleiben, wo sie sind.",
+        "Passwörter und Tokens bleiben absichtlich draußen: der Discord-Token, URL, Header und Text des Webhooks, der Telegram-Token, das OIDC-Client-Secret und Admin-Passwörter bleiben, wo sie sind.",
       "settings.export_button": ".env herunterladen",
       "settings.completeness_cache": "Vollständigkeits-Cache",
       "settings.completeness_cache_hint":

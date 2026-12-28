@@ -13,7 +13,6 @@ from urllib.parse import urlsplit
 
 import niquests as requests
 
-from .. import addons
 from ..config import (
     ANIWORLD_CONFIG_DIR,
     LANG_LABELS,
@@ -198,7 +197,6 @@ def site_enabled(site):
 
 # Where the name of a site's provider is not its key in capital letters
 _PROVIDER_KEYS = {"SerienStream": "sto", "HanimeTV": "htv", "AnimeIDHentai": "hentaitv"}
-_PROVIDER_KEYS.update({site.provider.name: key for key, site in addons.sites().items()})
 
 
 def url_enabled(url):
@@ -983,10 +981,9 @@ def _env_sections():
             ],
         ),
         (
-            "Webhook (the URL and headers can hold a token and are not exported)",
+            "Webhook (URL, headers and body can hold a token and are not exported)",
             [
                 (WEBHOOK_KEYS["method"], webhook.webhook_method()),
-                (WEBHOOK_KEYS["body"], webhook.webhook_body()),
                 (WEBHOOK_KEYS["every"], str(webhook.every_minutes())),
             ],
         ),
@@ -1030,8 +1027,8 @@ def export_env():
         "# they will be there again after a restart.",
         "#",
         "# Passwords and tokens are deliberately not in here: the Discord bot token,",
-        "# the webhook URL and headers, the Telegram bot token, the OIDC client secret",
-        "# and any admin password stay where they are.",
+        "# the webhook URL, headers and body, the Telegram bot token, the OIDC client",
+        "# secret and any admin password stay where they are.",
     ]
     for heading, entries in _env_sections():
         lines.append("")

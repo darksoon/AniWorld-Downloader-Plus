@@ -396,7 +396,9 @@ def _attach_debug_listeners(page):
     page.on(
         "requestfailed",
         lambda request: logger.warning(
-            "CAPTCHA request failed: %s (%s)", request.url, request.failure
+            "CAPTCHA request failed: %s (%s)",
+            request.url.partition("?")[0],  # the query can hold a token
+            request.failure,
         ),
     )
 
@@ -504,7 +506,10 @@ class CaptchaSession:
                 x, y = self.clicks.get_nowait()
             except queue.Empty:
                 break
-            page.mouse.click(x, y)
+            try:
+                page.mouse.click(x, y)
+            except Error as exc:  # the page is just changing
+                logger.debug("CAPTCHA click was lost: %s", exc)
         try:
             # The queue sends clicks in image pixels, which must match page.mouse.
             screenshot = page.screenshot(
@@ -849,9 +854,10 @@ def solve_captcha_page(url: str):
     """Solve a challenge like solve_captcha and return the page HTML the browser got.
 
     For hosts like VOE's DDoS-Guard, whose clearance a plain HTTP client cannot
-    reuse even with the browser's cookies and User-Agent.
+    reuse even with the browser's cookies and User-Agent. In a queue download an
+    unsolved one raises PlayerVerificationTimeout, so the episode is parked.
     """
-    return _solve(url, html=True)
+    return _solve(url, html=True, park_on_timeout=True)
 
 
 def is_player_bridge(html):

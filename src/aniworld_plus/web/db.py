@@ -464,12 +464,17 @@ def set_auto_approve(user_id, enabled):
 
 def delete_user(user_id):
     with session() as conn:
-        user = _row(conn, "SELECT role FROM users WHERE id = ?", (user_id,))
+        user = _row(conn, "SELECT role, username FROM users WHERE id = ?", (user_id,))
         if not user:
             return False, "User not found"
         if user["role"] == "admin" and _last_admin(conn):
             return False, "Cannot delete the last admin"
         conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        # A later account with the same name must not own these downloads
+        conn.execute(
+            "UPDATE download_queue SET username = NULL WHERE username = ?",
+            (user["username"],),
+        )
     return True, None
 
 

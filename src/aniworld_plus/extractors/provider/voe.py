@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 try:
     from ...autodeps import ChromiumDependencyError
     from ...config import DEFAULT_USER_AGENT, GLOBAL_SESSION, PROVIDER_HEADERS_D
+    from ...models.common.http import PlayerVerificationTimeout
     from ...playwright.captcha import is_captcha_page, solve_captcha_page
     from ..common import ProviderUnavailable
 except ImportError:
@@ -26,6 +27,7 @@ except ImportError:
         PROVIDER_HEADERS_D,
     )
     from aniworld_plus.extractors.common import ProviderUnavailable
+    from aniworld_plus.models.common.http import PlayerVerificationTimeout
     from aniworld_plus.playwright.captcha import is_captcha_page, solve_captcha_page
 
 # -----------------------------
@@ -166,7 +168,11 @@ def get_direct_link_from_voe(embeded_voe_link, headers=None, max_retries=3, time
         if is_captcha_page(html, status):
             # DDoS-Guard does not accept the browser's clearance for this client,
             # even with its cookies and User-Agent, so use the page it loaded.
-            html = solve_captcha_page(url) or ""
+            try:
+                html = solve_captcha_page(url) or ""
+            except PlayerVerificationTimeout as exc:
+                exc.hoster_only = True
+                raise
         return html
 
     for attempt in range(max_retries):
@@ -206,7 +212,11 @@ def get_direct_link_from_voe(embeded_voe_link, headers=None, max_retries=3, time
                     m3u8 = M3U8_URL_PATTERN.search(html2)
                     if m3u8:
                         return m3u8.group(0)
-                except (ProviderUnavailable, ChromiumDependencyError):
+                except (
+                    ProviderUnavailable,
+                    ChromiumDependencyError,
+                    PlayerVerificationTimeout,
+                ):
                     raise
                 except Exception as err:
                     logger.debug(f"VOE redirect fetch failed: {err}")
@@ -218,7 +228,11 @@ def get_direct_link_from_voe(embeded_voe_link, headers=None, max_retries=3, time
 
             raise ValueError("No VOE video source found in page.")
 
-        except (ProviderUnavailable, ChromiumDependencyError):
+        except (
+            ProviderUnavailable,
+            ChromiumDependencyError,
+            PlayerVerificationTimeout,
+        ):
             raise
         except (niquests.RequestException, Exception) as err:
             if attempt == max_retries - 1:

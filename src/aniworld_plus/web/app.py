@@ -397,6 +397,12 @@ def start_web_ui(
     display_host = "localhost" if host == "127.0.0.1" else host
     url = f"http://{display_host}:{port}"
     print(f"Starting AniWorld Web UI on {url}")
+    if host != "127.0.0.1" and not auth_enabled:
+        logger.warning(
+            "The Web UI runs without a login: whoever reaches port %s controls it. "
+            "Turn the login on with --web-auth or ANIWORLD_WEB_AUTH=1.",
+            port,
+        )
 
     debug = os.getenv("ANIWORLD_DEBUG_MODE", "0") == "1"
     # The reloader re-executes this function in a child process, only the parent

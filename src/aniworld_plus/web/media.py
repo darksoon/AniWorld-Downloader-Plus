@@ -6,7 +6,6 @@ import re
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
-from .. import addons
 from ..config import LANG_KEY_MAP, LANG_LABELS, SUPPORTED_PROVIDERS
 from ..extractors import provider_functions
 from ..logger import get_logger
@@ -49,8 +48,6 @@ SITE_LABELS = {
     "moflix": "Moflix",
 }
 
-SITE_LABELS.update({key: site.label for key, site in addons.sites().items()})
-
 # Site keys the front-end uses. Custom paths can be the default for any of them.
 SITE_KEYS = tuple(SITE_LABELS)
 
@@ -71,7 +68,6 @@ SITE_ORDER = (
     "hentaitv",
     "hentaihaven",
     "mangafire",
-    *addons.sites(),
 )
 
 # These tabs start disabled because of adult content, browser verification or,

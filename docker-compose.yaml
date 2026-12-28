@@ -4,8 +4,10 @@ services:
     container_name: aniworld-downloader
     restart: unless-stopped
 
+    # Only this machine reaches the Web UI. To open it for your network, turn the
+    # login on below (ANIWORLD_WEB_AUTH) and start with ANIWORLD_BIND=0.0.0.0
     ports:
-      - "8080:8080"
+      - "${ANIWORLD_BIND:-127.0.0.1}:8080:8080"
 
     volumes:
       # Run mkdir -p Downloads before starting. Docker creates missing bind-mount
@@ -38,7 +40,7 @@ services:
     #   ANIWORLD_ENABLE_HTV: "0"
     #   ANIWORLD_ENABLE_HENTAITV: "0"
     #   ANIWORLD_ENABLE_HENTAIHAVEN: "0"
-    #   ANIWORLD_ENABLE_MANGAFIRE: "1"
+    #   ANIWORLD_ENABLE_MANGAFIRE: "0"
 
     #   # Site-specific options
     #   ANIWORLD_KINOX_DOMAIN: ""

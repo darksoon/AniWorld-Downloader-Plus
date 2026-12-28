@@ -1,9 +1,14 @@
 """Download history, statistics and the per-series Telegram switch."""
 
+import re
+
 from flask import jsonify, request
 
 from .. import completeness, history, notify_prefs
 from .api_notifications import _is_admin
+
+# A folder of the server up to the end of the line, but no web address
+_LOCAL_PATH = re.compile(r"(?<![\w:/.])(?:/(?=[\w.])|[A-Za-z]:\\|\\\\).*")
 
 
 def register(bp):
@@ -41,10 +46,19 @@ def history_list():
         row["format"] = history.format_label(row.get("codec"), row.get("height"))
     _add_places(data["items"])
     _add_queue_settings(data["items"])
-    if not _is_admin():
-        for row in data["items"]:
-            row["path"] = None
+    _hide_paths(data["items"])
     return jsonify(data)
+
+
+def _hide_paths(items):
+    """Only admins see where files are, error texts can name a folder as well."""
+    if _is_admin():
+        return
+    for row in items:
+        row["path"] = None
+        if row.get("error"):
+            # Folders have spaces: nobody can tell where one ends in a sentence
+            row["error"] = _LOCAL_PATH.sub("…", row["error"])
 
 
 def _add_places(items):
@@ -136,7 +150,9 @@ def history_episode():
     url = request.args.get("url", "").strip()
     if not url:
         return jsonify({"error": "url missing"}), 400
-    return jsonify({"items": history.for_episode(url)})
+    items = history.for_episode(url)
+    _hide_paths(items)
+    return jsonify({"items": items})
 
 
 def library_notify_toggle():

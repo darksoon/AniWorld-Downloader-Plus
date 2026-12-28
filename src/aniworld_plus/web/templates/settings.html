@@ -280,21 +280,6 @@
               <input type="checkbox" class="site-switch" id="enableMangaFire" data-setting="enable_mangafire"
                 data-reload="1" role="switch" aria-label="MangaFire" />
             </label>
-            {% for key, site in addon_sites.items() %}
-            <label class="site-row">
-              <span class="site-row-text">
-                <span class="site-row-top">
-                  <span class="site-row-name">{{ site.label }}</span>
-                  <span class="site-row-kind">Addon</span>
-                </span>
-                <span class="site-row-hint" data-i18n="settings.addon_site_hint">
-                  Comes from a file in your addon folder.
-                </span>
-              </span>
-              <input type="checkbox" class="site-switch" data-setting="enable_{{ key }}"
-                data-reload="1" role="switch" aria-label="{{ site.label }}" />
-            </label>
-            {% endfor %}
           </div>
       {% endcall %}
     </div>
@@ -1096,7 +1081,7 @@
             path above so it comes back on its own.
           </p>
           <p class="hint" data-i18n="settings.export_secrets">
-            Passwords and tokens are left out on purpose: the Discord bot token, the webhook URL and headers,
+            Passwords and tokens are left out on purpose: the Discord bot token, the webhook URL, headers and body,
             the Telegram bot token, the OIDC client secret and any admin password stay where they are.
           </p>
           <div class="sv3-actions">

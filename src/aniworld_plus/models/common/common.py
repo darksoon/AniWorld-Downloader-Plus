@@ -2235,9 +2235,22 @@ def download(self):
 
                 return
 
-            except (KeyboardInterrupt, DownloadCancelled, PlayerVerificationTimeout):
+            except (
+                KeyboardInterrupt,
+                DownloadCancelled,
+                PlayerVerificationTimeout,
+            ) as e:
                 # Clean up without opening another browser or trying another provider.
                 _cleanup_episode_download(self)
+                # A captcha of the hoster itself says nothing about the others
+                if (
+                    getattr(e, "hoster_only", False)
+                    and provider_index + 1 < len(provider_order)
+                    and not _force_cancel_requested()
+                ):
+                    provider_errors[provider_name] = e
+                    logger.warning("%s asks for a captcha, trying on", provider_name)
+                    break
                 _remove_episode_dirs(self)
                 raise
 
@@ -2277,6 +2290,9 @@ def download(self):
                 break
 
     _remove_episode_dirs(self)
+    for error in provider_errors.values():
+        if isinstance(error, PlayerVerificationTimeout):
+            raise error  # solving it is what would help
     if provider_errors:
         raise RuntimeError(
             _build_provider_failure_message("Download", provider_errors)

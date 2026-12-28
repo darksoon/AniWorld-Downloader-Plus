@@ -229,7 +229,7 @@ def test_the_test_button_needs_an_admin():
 # ---------------------------------------------------------------------------
 # Export
 # ---------------------------------------------------------------------------
-def test_the_export_has_the_method_and_body_but_no_secrets(
+def test_the_export_has_the_method_but_no_secrets(
     client, env_file, monkeypatch, tmp_path
 ):
     save(
@@ -250,7 +250,7 @@ def test_the_export_has_the_method_and_body_but_no_secrets(
     written.write_text(exported, encoding="utf-8")
     loaded = dotenv_values(written)
     assert loaded["ANIWORLD_WEBHOOK_METHOD"] == "PATCH"
-    assert loaded["ANIWORLD_WEBHOOK_BODY"] == TRICKY_BODY, "a JSON body reads back"
+    assert "ANIWORLD_WEBHOOK_BODY" not in loaded, "a body can hold a token"
 
 
 @pytest.mark.parametrize(

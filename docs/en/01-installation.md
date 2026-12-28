@@ -48,7 +48,8 @@ mkdir -p Downloads
 docker compose up -d --build
 ```
 
-- Web UI: <http://localhost:8080>
+- Web UI: <http://localhost:8080>, only reachable from the same machine.
+- For your whole network: turn the login on (`ANIWORLD_WEB_AUTH: "1"` in the Compose file) and put `ANIWORLD_BIND=0.0.0.0` into a `.env` next to `docker-compose.yaml`.
 - Downloads: `./Downloads` on the host (mounted to `/app/Downloads`).
 - The volume `aniworld-data` keeps database, `.env` and themes.
 - Logs: `docker compose logs -f` · Stop: `docker compose down`.

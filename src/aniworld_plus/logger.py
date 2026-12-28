@@ -1,3 +1,4 @@
+import contextlib
 import logging
 import os
 import sys
@@ -155,17 +156,39 @@ class AppLogFileHandler(RotatingFileHandler):
         finally:
             self.release()
 
+    def _open_private(self, shared=False):
+        """Addresses in the log can hold tokens, so nobody else may read it.
+
+        In a shared folder somebody else may have put a link or a file of their
+        own in this place, neither is used.
+        """
+        no_links = getattr(os, "O_NOFOLLOW", 0) if shared else 0
+        stream = open(  # noqa: SIM115 - the handler closes it
+            self.baseFilename,
+            self.mode,
+            encoding=self.encoding,
+            errors=self.errors,
+            opener=lambda path, flags: os.open(path, flags | no_links, 0o600),
+        )
+        owner = os.fstat(stream.fileno()).st_uid
+        if shared and hasattr(os, "getuid") and owner != os.getuid():
+            stream.close()
+            raise OSError("The log file belongs to somebody else")
+        with contextlib.suppress(OSError, AttributeError):
+            os.fchmod(stream.fileno(), 0o600)
+        return stream
+
     def _open(self):
         target = Path(self.baseFilename)
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
-            return super()._open()
+            return self._open_private()
         except OSError:
             pass
         fallback = _fallback_log_path(target.name)
         try:
             self.baseFilename = str(fallback)
-            return super()._open()
+            return self._open_private(shared=True)
         except OSError:
             self.baseFilename = os.devnull
             # Rotation of os.devnull would fail, stop size checks.

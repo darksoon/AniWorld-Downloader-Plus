@@ -216,16 +216,6 @@ Erklärt unter [Benutzer & Anfragen](10-users-requests.md).
 | `ANIWORLD_KEEP_WATCHING` | `0` | Continue watching or syncing through the rest of the season. |
 | `ANIWORLD_USE_IINA` | `1` | On macOS, use IINA for Watch. Set to 0 for mpv. Syncplay always uses mpv. |
 
-## Addons
-
-| Einstellung | Standard | Wirkung |
-| --- | --- | --- |
-| `ANIWORLD_ADDONS_DIR` | – | Ordner mit eigenen Addons (`*.py`), wird beim Start gelesen. Leer: aus. |
-| `ANIWORLD_BROWSER_URL` | – | Adresse eines crawl4ai-Dienstes für Addons, deren Seite JavaScript braucht. |
-| `ANIWORLD_BROWSER_TOKEN` | – | Schlüssel dieses Dienstes. |
-
-Wie ein Addon aussieht, steht unter [Addons](11-addons.md).
-
 ## Syncplay
 
 | Einstellung | Standard | Wirkung |

@@ -15,7 +15,6 @@ from flask import (
     url_for,
 )
 
-from ... import addons
 from ...config import ANIWORLD_CONFIG_DIR, LANG_LABELS
 from .. import calendar_feed as feed
 from .. import db, paths, settings_store, sitesearch, theming
@@ -79,7 +78,6 @@ def index():
         english_sub_disabled=settings_store.english_sub_disabled(),
         sites=settings_store.enabled_sites(),
         genre_sites=sitesearch.GENRE_SITES,
-        addon_sites=addons.sites(),
     )
 
 
@@ -160,9 +158,7 @@ def history():
 
 @bp.route("/settings")
 def settings():
-    return render_template(
-        "settings.html", env_path=_display_env_path(), addon_sites=addons.sites()
-    )
+    return render_template("settings.html", env_path=_display_env_path())
 
 
 def _display_env_path():

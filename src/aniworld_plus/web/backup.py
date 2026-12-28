@@ -311,6 +311,10 @@ def _settings(raw):
     for key, value in found.items():
         if not key.startswith("ANIWORLD_") or value is None:
             continue
+        if "${" in value:
+            # python-dotenv would fill in another setting on the next start
+            logger.warning("Backup: setting %s left out", key)
+            continue
         try:
             quoted = quote_env_value(value)
             check_env_entry(key, quoted)
