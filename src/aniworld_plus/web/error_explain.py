@@ -49,6 +49,7 @@ _RULES: list[tuple[str, object]] = [
     ("language_missing", "nicht verfügbar in"),
     ("language_missing", "no provider data found for language"),
     ("language_missing", "audio track in the stream"),
+    ("hoster_dead", re.compile(r"provider '.+?' unavailable for")),
     ("hoster_dead", "no video url"),
     ("hoster_dead", "unable to extract"),
     ("hoster_dead", "file was deleted"),

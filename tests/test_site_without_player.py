@@ -72,6 +72,7 @@ def test_the_advert_is_not_asked_for_again():
     ("text", "cause"),
     [
         (ADVERT, "site_no_video"),
+        ("VOE: Provider 'VOE' unavailable for https://a.test/x", "hoster_dead"),
         (
             "VOE: Language 'German Dub' with provider 'VOE' is not available for x",
             "language_missing",
