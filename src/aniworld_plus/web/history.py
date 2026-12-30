@@ -440,7 +440,17 @@ FAILURE_PAUSE_HOURS = (3, 6, 12, 24)
 
 
 def failure_pauses(episode_urls, now=None):
-    """Episodes that failed lately, mapped to the UTC time their pause ends.
+    """Episodes that failed lately, mapped to the UTC time their pause ends."""
+    return {
+        url: until
+        for url, (_count, until) in failure_streaks(episode_urls, now=now).items()
+        if until
+    }
+
+
+def failure_streaks(episode_urls, now=None):
+    """Episodes whose latest attempts failed: url -> (failures in a row, UTC time
+    their pause ends or None when it is over).
 
     Only the latest attempts count: one success ends the streak.
     """
@@ -448,7 +458,7 @@ def failure_pauses(episode_urls, now=None):
 
     _ensure()
     now = now or datetime.now(UTC).replace(tzinfo=None)
-    paused = {}
+    streaks = {}
     with db.session() as conn:
         for url in dict.fromkeys(episode_urls):
             rows = conn.execute(
@@ -469,9 +479,8 @@ def failure_pauses(episode_urls, now=None):
             except (TypeError, ValueError):
                 continue
             until = last + timedelta(hours=FAILURE_PAUSE_HOURS[streak - 1])
-            if until > now:
-                paused[url] = until
-    return paused
+            streaks[url] = (streak, until if until > now else None)
+    return streaks
 
 
 def for_episode(episode_url):

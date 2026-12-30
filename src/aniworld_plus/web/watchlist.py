@@ -273,7 +273,7 @@ def _language_text(language):
     }.get(language, language)
 
 
-def check_entry(entry, dry=False):
+def check_entry(entry, dry=False, by_hand=False):
     """Check one entry; queues new episodes. Returns a short result dict."""
     from .autosync import _default_provider
     from .completeness import _pace
@@ -302,6 +302,12 @@ def check_entry(entry, dry=False):
 
     fresh = [u for u in found if normalize_url(u) not in skip]
     fresh = ignored_episodes.split(fresh)[0]
+    if not by_hand:
+        # An episode that keeps failing waits a few hours, like in Auto-Sync
+        from . import history
+
+        paused = history.failure_pauses(fresh)
+        fresh = [u for u in fresh if u not in paused]
     result = {"title": title, "available": len(found), "new": len(fresh)}
     updates = {"checked_at": _now(), "last_error": None, "title": title}
     if poster and not entry.get("poster_url"):
@@ -372,7 +378,12 @@ def run_check(only_id=None):
             if only_id is not None and entry["id"] != only_id:
                 continue
             try:
-                results.append({"id": entry["id"], **check_entry(entry)})
+                results.append(
+                    {
+                        "id": entry["id"],
+                        **check_entry(entry, by_hand=only_id is not None),
+                    }
+                )
             except Exception as exc:
                 logger.warning(
                     "watchlist: check of %s failed: %s", entry["series_url"], exc

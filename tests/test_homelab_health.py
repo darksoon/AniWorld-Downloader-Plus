@@ -27,15 +27,13 @@ def test_zero_switches_the_check_off(monkeypatch, tmp_path):
 
 
 def test_the_worker_fails_the_item_without_downloading(monkeypatch, queue_item):
-    monkeypatch.setattr(
-        disk_guard, "check", lambda path: "No space left on device: test"
-    )
+    monkeypatch.setattr(disk_guard, "check", lambda path: "Target not reachable: test")
     queue_id = queue_item("Naruto")
     item = db.get_queue_item(queue_id)
     assert worker._process(item) == "failed"
     row = db.get_queue_item(queue_id)
     assert row["status"] == "failed"
-    assert "No space left" in row["errors"]
+    assert "Target not reachable" in row["errors"]
 
 
 def test_health_is_ok_with_room(client, monkeypatch):

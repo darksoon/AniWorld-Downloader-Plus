@@ -1359,6 +1359,7 @@
   const CAPTCHA_FRAME_STALE_MS = 10000; // a frame that never arrives stops blocking
   let captchaFails = 0; // status polls in a row that failed
   const CAPTCHA_MAX_FAILS = 3;
+  let captchaAsking = null; // the item whose status is being asked for
 
   captchaImage.addEventListener("load", () => {
     captchaLoading = 0;
@@ -1419,6 +1420,9 @@
     if (captchaId == null) return;
     const id = captchaId;
     paintCaptchaHead();
+    // one look at a time, or a slow answer counts as several failed ones
+    if (captchaAsking === id) return;
+    captchaAsking = id;
     let status;
     try {
       status = await apiFetch(`/api/captcha/${id}/status`, {
@@ -1428,6 +1432,8 @@
       // a dropped poll on a shaky phone connection is no reason to close
       if (captchaId === id && ++captchaFails >= CAPTCHA_MAX_FAILS) closeCaptcha();
       return;
+    } finally {
+      if (captchaAsking === id) captchaAsking = null;
     }
     if (captchaId !== id) return;
     captchaFails = 0;
@@ -1548,6 +1554,8 @@
       text = "";
     } else if (blocked.reason === "manual") {
       text = t("queue.pause.manual", "Paused by you");
+    } else if (blocked.reason === "disk") {
+      text = t("queue.pause.disk", "The disk is full, downloads go on once there is room");
     } else if (blocked.reason === "throttle") {
       text = t("queue.pause.throttle", "The site is throttling, paused until {time}").replace(
         "{time}",

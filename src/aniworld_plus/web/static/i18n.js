@@ -152,6 +152,7 @@
       "queue.pause.running": "Downloads laufen",
       "queue.pause.window_open": "Downloads laufen, Zeitfenster {window}",
       "queue.pause.manual": "Von dir pausiert",
+      "queue.pause.disk": "Das Laufwerk ist voll. Es geht weiter, sobald Platz ist.",
       "queue.pause.throttle": "Die Seite drosselt, Pause bis {time}",
       "queue.pause.window": "Außerhalb des Zeitfensters, weiter um {time}",
       "queue.pause.resume": "Jetzt laden",
@@ -210,6 +211,7 @@
       "queue.resume_failed": "Die {n} fehlgeschlagenen Folgen erneut laden",
       "queue.resume_short": "Fehlende nachladen",
       "queue.status.partial": "{ok} von {total}, {failed} fehlgeschlagen",
+      "index.language_skipped": "{count} ohne {language} ausgelassen",
       "index.queued_count": "{count} Folge(n) zur Warteschlange hinzugefügt",
       "index.queued_partial": "{queued} hinzugefügt, {skipped} waren schon in der Warteschlange",
       "index.already_queued": "Schon in der Warteschlange – nichts doppelt hinzugefügt",
@@ -653,6 +655,22 @@
       "settings.output_format_hint":
         "Container für heruntergeladene Dateien. MP4 ist am kompatibelsten mit Playern und Plex.",
       "settings.movie_folder": "Filme in eigenen Ordner legen",
+      "settings.queue_auto_retry": "Gescheiterte Downloads von selbst wiederholen",
+      "settings.queue_auto_retry_hint":
+        "Nach 3, 6 und 12 Stunden, wenn Warten helfen kann: Hoster in Wartung oder abgebrochene Verbindung. Bei fehlender Sprache oder Captcha nicht.",
+      "settings.upgrades": "Bessere Versionen",
+      "settings.upgrades_desc": "Was Plus von selbst sucht und tauscht. Die Funde stehen auf der Seite Verbessern.",
+      "settings.upgrade_auto": "Kinofassungen von selbst tauschen",
+      "settings.upgrade_auto_hint":
+        "Erscheint ein Film, den du in Kinoqualität geladen hast, in HD, wird er geladen und getauscht. Die alte Datei geht erst, wenn die neue läuft.",
+      "settings.upgrade_library": "Bessere Fassungen für Filme der Bibliothek suchen",
+      "settings.upgrade_library_hint":
+        "Filme unter 1080p, Kinofassungen und defekte Dateien. Die echte Auflösung eines Treffers wird vorher gemessen.",
+      "settings.upgrade_dub": "Deutsche Synchro für untertitelte Folgen suchen",
+      "settings.upgrade_dub_hint": "Nur in Ordnern, die einer Serie zugeordnet sind.",
+      "settings.upgrade_auto_all": "Auch diese Funde von selbst tauschen",
+      "settings.upgrade_auto_all_hint":
+        "Filme der Bibliothek und Synchros werden ohne Klick getauscht, höchstens drei je Prüfung. Aus: Sie warten auf der Seite Verbessern.",
       "settings.mirror_fallback": "Bei Captcha oder toten Hostern auf andere Seiten ausweichen",
       "settings.mirror_fallback_hint":
         "Verlangt aniworld.to ein Captcha oder funktioniert kein Hoster, wird dieselbe Folge von s.to geladen (und umgekehrt). Beim Captcha wird auch Moflix gefragt, wenn es eingeschaltet ist. Die Serie wird über die IMDb-ID zugeordnet, die Datei behält ihren gewohnten Namen.",

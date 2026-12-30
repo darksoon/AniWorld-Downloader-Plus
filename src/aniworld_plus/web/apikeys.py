@@ -17,7 +17,8 @@ HEADER = "X-API-Key"
 KEY_PREFIX = "awd_"
 
 # read  -> GET only
-# write -> everything a normal user can do (search, download, queue)
+# write -> search, download and the whole queue, without the request step and
+#          for every user's items: a script acts for the admin who made the key
 # admin -> also settings, custom paths, auto-sync and library deletes
 SCOPES = ("read", "write", "admin")
 

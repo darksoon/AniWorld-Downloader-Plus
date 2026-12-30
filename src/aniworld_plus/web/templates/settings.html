@@ -381,6 +381,14 @@
             </span>
           </label>
           <label class="sv3-toggle">
+            <input type="checkbox" class="sv3-switch" role="switch" id="queueAutoRetry" data-setting="queue_auto_retry"
+              aria-describedby="queueAutoRetryHint" />
+            <span class="sv3-toggle-text">
+              <span class="sv3-toggle-title" data-i18n="settings.queue_auto_retry">Try failed downloads again on its own</span>
+              <span class="sv3-toggle-hint" id="queueAutoRetryHint" data-i18n="settings.queue_auto_retry_hint">After 3, 6 and 12 hours, when waiting can help: a hoster in maintenance or a dropped connection. A missing language or a captcha is not tried again.</span>
+            </span>
+          </label>
+          <label class="sv3-toggle">
             <input type="checkbox" class="sv3-switch" role="switch" id="seasonEpisodeNumbers" data-setting="season_episode_numbers"
               aria-describedby="seasonEpisodeNumbersHint seasonEpisodeNumbersMigration" />
             <span class="sv3-toggle-text">
@@ -451,6 +459,43 @@
             <span class="sv3-toggle-text">
               <span class="sv3-toggle-title" data-i18n="settings.enable_library">Enable Library</span>
               <span class="sv3-toggle-hint" id="enableLibraryHint" data-i18n="settings.v3.reload_hint">The page reloads to update the navigation.</span>
+            </span>
+          </label>
+        </div>
+        {% endcall %}
+
+        {% call card("h-upgrades", "fa-arrow-up-right-dots", "settings.upgrades", "Better versions", "settings.upgrades_desc", "What Plus looks for and swaps on its own. The finds are on the Improve page.") %}
+        <div class="sv3-toggles">
+          <label class="sv3-toggle">
+            <input type="checkbox" class="sv3-switch" role="switch" id="upgradeAuto" data-setting="upgrade_auto"
+              aria-describedby="upgradeAutoHint" />
+            <span class="sv3-toggle-text">
+              <span class="sv3-toggle-title" data-i18n="settings.upgrade_auto">Swap cinema copies on its own</span>
+              <span class="sv3-toggle-hint" id="upgradeAutoHint" data-i18n="settings.upgrade_auto_hint">When a film you took in cinema quality comes out in HD, it is loaded and swapped. The old file only goes once the new one plays.</span>
+            </span>
+          </label>
+          <label class="sv3-toggle">
+            <input type="checkbox" class="sv3-switch" role="switch" id="upgradeLibrary" data-setting="upgrade_library"
+              aria-describedby="upgradeLibraryHint" />
+            <span class="sv3-toggle-text">
+              <span class="sv3-toggle-title" data-i18n="settings.upgrade_library">Look for better copies of library films</span>
+              <span class="sv3-toggle-hint" id="upgradeLibraryHint" data-i18n="settings.upgrade_library_hint">Films below 1080p, cinema copies and broken files. The real resolution of a hit is measured first.</span>
+            </span>
+          </label>
+          <label class="sv3-toggle">
+            <input type="checkbox" class="sv3-switch" role="switch" id="upgradeDub" data-setting="upgrade_dub"
+              aria-describedby="upgradeDubHint" />
+            <span class="sv3-toggle-text">
+              <span class="sv3-toggle-title" data-i18n="settings.upgrade_dub">Look for the German dub of subtitled episodes</span>
+              <span class="sv3-toggle-hint" id="upgradeDubHint" data-i18n="settings.upgrade_dub_hint">Only in folders that are matched to a series.</span>
+            </span>
+          </label>
+          <label class="sv3-toggle">
+            <input type="checkbox" class="sv3-switch" role="switch" id="upgradeAutoAll" data-setting="upgrade_auto_all"
+              aria-describedby="upgradeAutoAllHint" />
+            <span class="sv3-toggle-text">
+              <span class="sv3-toggle-title" data-i18n="settings.upgrade_auto_all">Swap these finds on its own too</span>
+              <span class="sv3-toggle-hint" id="upgradeAutoAllHint" data-i18n="settings.upgrade_auto_all_hint">Library films and dubs are swapped without a click, up to three per check. Off: they wait on the Improve page.</span>
             </span>
           </label>
         </div>

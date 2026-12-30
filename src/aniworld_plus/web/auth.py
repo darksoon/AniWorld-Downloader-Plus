@@ -55,6 +55,9 @@ MIN_PASSWORD_LENGTH = 8
 
 # How often a logged-in session re-reads its role from the database.
 ROLE_REFRESH_SECONDS = 60
+# When an account was last deleted or given another role: every session reads
+# its own again at once instead of keeping the old rights for a minute.
+_accounts_changed = 0.0
 
 auth_bp = Blueprint("auth", __name__)
 
@@ -189,12 +192,18 @@ def _sign_in(user):
     session["_role_checked"] = session["_since"] = time.time()
 
 
+def _accounts_were_changed():
+    global _accounts_changed
+    _accounts_changed = time.time()
+
+
 def refresh_session_role():
     """Pick up role changes (and deleted accounts) without a re-login."""
     user_id = session.get("user_id")
     if user_id is None:
         return None
-    if time.time() - session.get("_role_checked", 0) < ROLE_REFRESH_SECONDS:
+    checked = session.get("_role_checked", 0)
+    if checked > _accounts_changed and time.time() - checked < ROLE_REFRESH_SECONDS:
         return None
 
     user = db.get_user(user_id)
@@ -596,6 +605,7 @@ def admin_delete_user(user_id):
     if user_id == session.get("user_id"):
         return jsonify({"error": "Cannot delete your own account"}), 400
     ok, error = db.delete_user(user_id)
+    _accounts_were_changed()
     return (jsonify({"ok": True}), 200) if ok else (jsonify({"error": error}), 400)
 
 
@@ -615,4 +625,5 @@ def admin_update_auto_approve(user_id):
 def admin_update_role(user_id):
     data = request.get_json(silent=True) or {}
     ok, error = db.update_user_role(user_id, data.get("role", ""))
+    _accounts_were_changed()
     return (jsonify({"ok": True}), 200) if ok else (jsonify({"error": error}), 400)

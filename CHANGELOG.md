@@ -4,6 +4,46 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.32.0
+
+### 🇩🇪 Deutsch
+
+**Neu**
+
+- **Gescheiterte Downloads laufen von selbst noch einmal**, nach 3, 6 und 12 Stunden. Das gilt nur, wenn Warten helfen kann, zum Beispiel bei einem Hoster in Wartung. Abschaltbar unter Einstellungen → Downloads.
+- **Volles Laufwerk: Die Warteschlange wartet**, statt einen Auftrag nach dem anderen scheitern zu lassen. Sobald wieder Platz ist, geht es weiter.
+- **Neue Karte „Bessere Versionen“ in den Einstellungen.** Was Plus von selbst sucht und tauscht, lässt sich jetzt dort schalten. Neu und zunächst aus: auch bessere Fassungen für Filme der Bibliothek und gefundene Synchros ohne Klick tauschen.
+
+**Behoben**
+
+- BurningSeries: In Staffeln mit gemischten Sprachen fehlten Folgen, die es nur in einer der Sprachen gibt. Jetzt stehen alle in der Liste, jede mit ihren Sprachen (nach Yezun-hikari und phoenixthrush).
+- MegaKino: Ist die Seite kurz nicht erreichbar, wird eine Serie nicht mehr als Film angeboten.
+- FilmPalast: Zwei gleichnamige Filme aus demselben Jahr werden nicht mehr zusammengelegt, wenn die Regie verschieden ist.
+- AniWorld-Suche ohne doppelte Treffer, Kinox-Treffer mit leerer Überschrift behalten ihren Titel.
+- „Sofort abbrechen“ wirkt auch, während ffmpeg eine Datei nur umpackt. Ein Download, der nur noch Warnungen ausgibt, hängt nicht mehr ohne Ende.
+- Die Merkliste versucht eine Folge, die immer wieder scheitert, nicht mehr alle vier Stunden.
+- Gelöschte oder herabgestufte Konten verlieren ihre Rechte sofort statt nach bis zu einer Minute.
+- Poster aus dem Netz werden nur noch von öffentlichen Adressen geladen.
+
+### 🇬🇧 English
+
+**New**
+
+- **Failed downloads are tried again on their own**, after 3, 6 and 12 hours. Only when waiting can help, for example with a hoster in maintenance. It can be switched off under Settings → Downloads.
+- **Full disk: the queue waits** instead of failing one item after the other. It goes on once there is room.
+- **New card "Better versions" in the settings.** What Plus looks for and swaps on its own can be switched there now. New and off at first: also swap better copies of library films and found dubs without a click.
+
+**Fixed**
+
+- BurningSeries: seasons with mixed languages were missing episodes that exist in only one of them. All are listed now, each with its languages (after Yezun-hikari and phoenixthrush).
+- MegaKino: a series is no longer offered as a film when the site cannot be reached for a moment.
+- FilmPalast: two films of the same name and year are no longer merged when their directors differ.
+- AniWorld search without double hits, Kinox hits with an empty heading keep their title.
+- "Cancel now" also works while ffmpeg only repacks a file. A download that prints nothing but warnings no longer hangs forever.
+- The watch list no longer tries an episode that keeps failing every four hours.
+- Deleted or demoted accounts lose their rights at once instead of after up to a minute.
+- Online posters are only loaded from public addresses.
+
 ## 5.31.0
 
 ### 🇩🇪 Deutsch

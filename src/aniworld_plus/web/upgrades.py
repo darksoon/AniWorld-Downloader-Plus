@@ -124,6 +124,14 @@ def auto_swap_enabled():
     )
 
 
+def auto_swap_all():
+    """Swap library films and dubs on their own too, not only cinema copies.
+
+    Off by default: these files were chosen by hand, the watched ones were not.
+    """
+    return os.getenv("ANIWORLD_UPGRADE_AUTO_ALL", "0").strip() == "1"
+
+
 def dub_watch_enabled():
     return os.getenv("ANIWORLD_UPGRADE_DUB", "1").strip().lower() not in (
         "0",
@@ -680,11 +688,14 @@ def run_check():
         from . import queue_pause
 
         if auto_swap_enabled() and not queue_pause.blocked():
-            # Films only (a dub waits for the button), a few per run
+            # A few per run; library films and dubs wait for the button
+            # unless they are switched on as well
             for entry in entries(include_finished=False):
                 if swapped >= AUTO_SWAP_MAX:
                     break
-                if entry["status"] != "available" or entry["kind"] != KIND_QUALITY:
+                if entry["status"] != "available":
+                    continue
+                if entry["kind"] != KIND_QUALITY and not auto_swap_all():
                     continue
                 try:
                     start_swap(entry["id"])

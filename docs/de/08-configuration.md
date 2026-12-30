@@ -86,7 +86,8 @@ Schalter: `1` = an, `0` = aus. Geheimnisse (Tokens, Passwörter, API-Schlüssel)
 | `ANIWORLD_MOVIE_FOLDER` | `1` | Give movie downloads their own title folders on backends that support it. |
 | `ANIWORLD_REUSE_EXISTING_FOLDER` | `0` | Write into a series folder that is already in the download path under a different name (e.g. one Sonarr or Jellyfin created) instead of creating a second "Title (Year) [imdbid-...]" folder next to it. Matches season folders too ("Season 1" vs "Season 01"). Only used when the template's own folder is not already present. Off by default. |
 | `ANIWORLD_CHECK_FILE_HEALTH` | `1` | The library check also probes each video file (cached) and lists broken (unreadable, no sound, cut off) and duplicate files. 0 turns that off. |
-| `ANIWORLD_MIN_FREE_GB` | `5` | A download is not started when the target disk has less than this many GB free (0 switches the check off). |
+| `ANIWORLD_MIN_FREE_GB` | `5` | The queue waits when the target disk has less than this many GB free (0 switches the check off). |
+| `ANIWORLD_QUEUE_AUTO_RETRY` | `1` | Try failed downloads again after 3, 6 and 12 hours, when waiting can help. |
 | `ANIWORLD_HEVC_STATS_FILE` | – | JSON with the totals of an external HEVC conversion job ({"files", "before_mb", "after_mb"}), shown on the History page. Empty = no tile. |
 | `ANIWORLD_EPISODE_PADDING` | `3` | Digits of the episode number in new file names: 3 = S01E005 (default), 2 = S01E05 |
 | `ANIWORLD_SEASON_FOLDER_PADDING` | `2` | Digits of the season number in a new season folder: 2 = "Season 01" (default), 1 = "Season 1" (Sonarr style). With ANIWORLD_REUSE_EXISTING_FOLDER the existing season folders of a series win. |
@@ -99,6 +100,11 @@ Schalter: `1` = an, `0` = aus. Geheimnisse (Tokens, Passwörter, API-Schlüssel)
 | `ANIWORLD_ENABLE_AUTOSYNC` | `0` | Automatically queue missing AniWorld episodes on a schedule. |
 | `ANIWORLD_AUTOSYNC_NEW_ONLY` | `0` | Queue only the newly announced episodes and leave earlier gaps alone. |
 | `ANIWORLD_AUTOSYNC_BACKFILL` | `0` | Also fill the gaps the completeness check found in series without a new episode. Series switched off with the cloud in the library are left alone. |
+| `ANIWORLD_UPGRADE_HOURS` | `6` | Hours between two checks for better versions. |
+| `ANIWORLD_UPGRADE_AUTO` | `1` | Swap films taken in cinema quality as soon as the HD copy is out. The old file is only deleted once the new one plays. 0 only notifies. |
+| `ANIWORLD_UPGRADE_DUB` | `1` | Look for the German dub of subtitled episodes. |
+| `ANIWORLD_UPGRADE_LIBRARY` | `1` | Look for better copies of library films: cinema copies, broken files and anything below 1080p. |
+| `ANIWORLD_UPGRADE_AUTO_ALL` | `0` | Swap library films and dubs without a click too, up to three per check. |
 | `ANIWORLD_WATCHLIST_HOURS` | `4` | Stunden zwischen den Prüfungen der Merkliste (Serien, die auf die deutsche Synchro warten) |
 | `ANIWORLD_AUTOSYNC_MODE` | `interval` | interval runs after the configured delay. cron runs at fixed local times. |
 | `ANIWORLD_AUTOSYNC_INTERVAL` | `24h` | Examples: 6h, 90m, 1h30m. Bare numbers are hours. |

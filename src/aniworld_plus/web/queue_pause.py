@@ -1,8 +1,9 @@
 """Pause the download queue by hand, by time window or on throttling.
 
-Three reasons can hold the queue back, checked in this order:
+Four reasons can hold the queue back, checked in this order:
 
 * ``manual``   - the pause button on the queue page
+* ``disk``     - the target disk is full, the worker waits for room
 * ``throttle`` - the worker saw a site throttle us and backs off for a while
 * ``window``   - downloads are only allowed in a daily time window
 
@@ -26,6 +27,7 @@ FILE = "homelab_queue_pause.json"
 _lock = threading.Lock()
 _throttle_until = 0.0
 _throttle_site = ""
+_disk_full = False
 _WINDOW_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$")
 
 # What a throttled site answers. Captcha timeouts and dropped connections are
@@ -116,6 +118,13 @@ def throttle(step: int, site: str = "") -> float:
     return seconds
 
 
+def set_disk_full(full: bool) -> None:
+    """The worker waits for free space, or found some again."""
+    global _disk_full
+    with _lock:
+        _disk_full = bool(full)
+
+
 def blocked(now: float | None = None):
     """None when downloads may run, else {"reason", "until"} (until may be None)."""
     now = time.time() if now is None else now
@@ -123,6 +132,8 @@ def blocked(now: float | None = None):
     if state["paused"]:
         return {"reason": "manual", "until": None}
     with _lock:
+        if _disk_full:
+            return {"reason": "disk", "until": None}
         if _throttle_until > now:
             return {
                 "reason": "throttle",

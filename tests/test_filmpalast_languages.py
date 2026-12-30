@@ -25,6 +25,7 @@ def film(title, year, director, code):
 
 
 PAGES = {
+    "harbor": film("Harbor", 2026, "A. North", "de"),
     "avengers-doomsday": film("Avengers: Doomsday", 2026, "Joe Russo", "de"),
     "avengers-doomsday-english": film(
         "Avengers: Doomsday *ENGLISH*", 2026, "Joe Russo", "en"
@@ -193,3 +194,16 @@ def test_a_list_survives_a_failed_lookup(site):
     slugs = ["avengers-doomsday", "avengers-doomsday-english"]
     results = search._parse_filmpalast_cards(cards(*slugs), "https://filmpalast.to")
     assert [result["url"].removeprefix(BASE) for result in results] == slugs
+
+
+def test_same_year_with_conflicting_directors_keeps_both_films(site, monkeypatch):
+    monkeypatch.setitem(
+        PAGES, "harbor-english", film("Harbor *ENGLISH*", 2026, "B. West", "en")
+    )
+    slugs = ["harbor", "harbor-english"]
+    results = search._parse_filmpalast_cards(cards(*slugs), "https://filmpalast.to")
+    assert [row["url"] for row in results] == [BASE + slug for slug in slugs]
+    assert FilmPalastEpisode(BASE + "harbor").provider_link(ENGLISH, "VOE") is None
+    assert (
+        FilmPalastEpisode(BASE + "harbor-english").provider_link(GERMAN, "VOE") is None
+    )

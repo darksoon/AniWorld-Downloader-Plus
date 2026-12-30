@@ -1172,6 +1172,19 @@ def unpark_item(queue_id):
         return cur.rowcount > 0
 
 
+def failed_items(days):
+    """Finished items of the last ``days`` days with episodes that failed."""
+    with session() as conn:
+        rows = conn.execute(
+            "SELECT id, series_url, language, custom_path_id, source, errors "
+            "FROM download_queue WHERE status IN ('completed', 'failed') "
+            "AND COALESCE(errors, '[]') NOT IN ('', '[]') AND parked = 0 "
+            "AND completed_at >= datetime('now', ?) ORDER BY position, id",
+            (f"-{int(days)} days",),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def requeue_failed_episodes(queue_id):
     """Re-queue only the episodes that failed in a finished item.
 

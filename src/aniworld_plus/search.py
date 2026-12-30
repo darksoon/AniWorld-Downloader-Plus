@@ -94,9 +94,13 @@ def random_anime():
         return None
 
 
-def query(keyword):
+def query(keyword, *, limit=None):
     """Return AniWorld series search results using the existing link format."""
-    results = []
+    validate_limit(limit)
+    if limit == 0:
+        return []
+    results = {}
+    previous_html = None
     # The plain search page only previews 6 shows; type=shows lists them all.
     for page in range(1, MAX_PAGES + 1):
         try:
@@ -106,18 +110,25 @@ def query(keyword):
                 timeout=15,
             )
             response.raise_for_status()
-        except Exception as e:
+            html = response.text or ""
+        except Exception as exc:
             if page == 1:
                 raise
-            logger.error(f"Failed to fetch AniWorld search page {page}: {e}")
+            logger.warning(
+                "AniWorld search page %s failed (%s)", page, type(exc).__name__
+            )
             break
-        results.extend(
-            {**item, "link": item["url"].removeprefix(HOME_URL)}
-            for item in _parse_aniworld_cards(response.text)
-        )
-        if not re.search(r'<a\b[^>]*\brel="next"', response.text):
+        if html == previous_html:
             break
-    return results
+        previous_html = html
+        for item in _parse_aniworld_cards(html):
+            url = item["url"]
+            results.setdefault(url, {**item, "link": url.removeprefix(HOME_URL)})
+            if limit_reached(results, limit):
+                return list(results.values())
+        if not re.search(r'<a\b[^>]*\brel="next"', html):
+            break
+    return list(results.values())
 
 
 def _relevance_score(title: str, keyword: str) -> int:
@@ -609,10 +620,7 @@ def query_aniworld(keyword="", *, genre=None, limit=None):
             page += 1
     if not keyword.strip():
         return []
-    results = query(keyword) or []
-    if isinstance(results, dict):
-        results = [results]
-    return limit_results(results, limit)
+    return query(keyword, limit=limit)
 
 
 def fetch_new_animes():
@@ -640,7 +648,8 @@ def fetch_popular_animes():
         html,
         re.DOTALL,
     )
-    return _parse_aniworld_cards(now[1]) if now else []
+    # A missing tab is a failed fetch for the browse cache, not an empty ranking.
+    return _parse_aniworld_cards(now[1]) if now else None
 
 
 @_cache_homepage
@@ -1361,17 +1370,25 @@ def fetch_kinox_genres():
     )
 
 
+def _kinox_card_title(block):
+    # Quotes can truncate the title attribute, but the heading is sometimes empty.
+    for pattern in (r"<h1>(.*?)</h1>", r'title="([^"]+)"'):
+        match = re.search(pattern, block, re.DOTALL | re.IGNORECASE)
+        if match:
+            title = html_module.unescape(re.sub(r"<[^>]+>", "", match.group(1)))
+            title = re.sub(r"\s*\(\d{4}\)\s*$", "", title).strip()
+            if title:
+                return title
+    return ""
+
+
 def _parse_kinox_cards(page, base):
     """Parse the Kinox movie cards of a search, genre or browse page."""
     results = []
     seen = set()
     for block in page.split('class="Opt leftOpt Headlne"')[1:]:
         href = re.search(r'href="([^"]+)"', block, re.IGNORECASE)
-        # The title attribute is not escaped, so a quote in the name cuts it off.
-        title_m = re.search(
-            r"<h1>(.*?)</h1>", block, re.DOTALL | re.IGNORECASE
-        ) or re.search(r'title="([^"]+)"', block, re.IGNORECASE)
-        if not (href and title_m):
+        if not href:
             continue
         movie_url = href.group(1).strip()
         if "/Stream/" not in movie_url:
@@ -1380,10 +1397,10 @@ def _parse_kinox_cards(page, base):
             movie_url = base + movie_url
         if movie_url in seen:
             continue
+        title = _kinox_card_title(block)
+        if not title:
+            continue
         seen.add(movie_url)
-
-        title = re.sub(r"<[^>]+>", "", title_m.group(1)).strip()
-        title = re.sub(r"\s*\(\d{4}\)\s*$", "", title).strip()
 
         poster = ""
         pm = re.search(
@@ -1396,7 +1413,7 @@ def _parse_kinox_cards(page, base):
 
         results.append(
             {
-                "title": html_module.unescape(title),
+                "title": title,
                 "url": movie_url,
                 "poster_url": poster,
             }

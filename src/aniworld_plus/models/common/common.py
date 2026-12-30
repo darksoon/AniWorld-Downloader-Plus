@@ -851,7 +851,7 @@ def _run_ffmpeg_with_progress(node, overwrite_output=True, label=""):
     last_time = None
     last_size_kb = None
     rate = RateMeter(start_bytes=0)
-    last_change = time.monotonic()
+    last_change = last_look = time.monotonic()
     total_duration = 0.0
     cancelled = False
 
@@ -862,7 +862,12 @@ def _run_ffmpeg_with_progress(node, overwrite_output=True, label=""):
             try:
                 line_str = line_queue.get(timeout=1.0)
             except queue.Empty:
-                # No new line within 1 s – just check the stall timer
+                # No new line within 1 s – check the stall timer and a cancel
+                if _force_cancel_requested():
+                    logger.info("[FFmpeg] Force cancel requested, stopping.")
+                    cancelled = True
+                    process.kill()
+                    break
                 if _output_grew():
                     last_change = time.monotonic()
                 if time.monotonic() - last_change > STALL_TIMEOUT:
@@ -967,6 +972,25 @@ def _run_ffmpeg_with_progress(node, overwrite_output=True, label=""):
 
                 logger.debug(f"[FFmpeg] {line_str}")
                 stderr_lines.append(line_str)
+                del stderr_lines[:-2000]  # endless warnings must not fill the memory
+
+                # Warnings alone are no progress, and a cancel counts here too
+                if time.monotonic() - last_look >= 1:
+                    last_look = time.monotonic()
+                    if _force_cancel_requested():
+                        logger.info("[FFmpeg] Force cancel requested, stopping.")
+                        cancelled = True
+                        process.kill()
+                        break
+                    if _output_grew():
+                        last_change = last_look
+                    elif last_look - last_change > STALL_TIMEOUT:
+                        logger.warning(
+                            "[FFmpeg] Stall detected – no progress for "
+                            f"{STALL_TIMEOUT}s. Killing process."
+                        )
+                        process.kill()
+                        break
 
         # Clear the progress line in CLI
         if not debug_mode and is_tty:
@@ -1090,6 +1114,7 @@ def _download_direct_http(episode_path, stream_url, file_name):
         total = int(resp.headers.get("Content-Length", 0))
         downloaded = 0
         rate = RateMeter(start_bytes=0)
+        next_look = 0.0
 
         _reset_ffmpeg_progress(active=True)
 
@@ -1097,8 +1122,11 @@ def _download_direct_http(episode_path, stream_url, file_name):
             for chunk in resp.iter_content(chunk_size=1024 * 1024):
                 f.write(chunk)
                 downloaded += len(chunk)
-                if _force_cancel_requested():
-                    raise DownloadCancelled("Download cancelled")
+                # Once a second is enough, every look opens the database
+                if time.monotonic() >= next_look:
+                    next_look = time.monotonic() + 1
+                    if _force_cancel_requested():
+                        raise DownloadCancelled("Download cancelled")
 
                 rate.add(downloaded)
                 bw_str = rate.label()

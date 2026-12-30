@@ -674,9 +674,38 @@
     }
   }
 
-  async function fetchProviders(episodeUrl) {
+  // BurningSeries can list a language starting partway through a season.
+  // Probe one real URL per language, including newly opened seasons.
+  async function loadBurningSeriesProviders(episodes, token) {
+    if (!availableProviders) availableProviders = {};
+    const providers = availableProviders;
+    let refresh = false;
+    for (const { value: language } of languageSelect.options) {
+      if (token !== openToken) return;
+      if (providers[language]) continue;
+      const episode = episodes.find((ep) => ep.language_urls?.[language]);
+      if (!episode) continue;
+
+      providers[language] = [];
+      const params = new URLSearchParams({ url: episode.language_urls[language], language });
+      try {
+        const data = await apiFetch(`/api/providers?${params}`);
+        providers[language] = data.providers[language] || [];
+        if (language === languageSelect.value) refresh = true;
+      } catch (e) {
+        // Keep the listed language selectable with the static provider list.
+      }
+    }
+    if (token !== openToken) return;
+    const previous = languageSelect.value;
+    restrictLanguages();
+    if (refresh || previous !== languageSelect.value) updateProviderSelect();
+  }
+
+  async function fetchProviders(episodeUrl, token) {
     try {
       const data = await apiFetch(`/api/providers?url=${encodeURIComponent(episodeUrl)}`);
+      if (token !== openToken) return;
       availableProviders = data.providers || null;
       restrictLanguages();
       updateProviderSelect();
@@ -739,8 +768,9 @@
         selectAll.disabled = true;
         accordion.querySelectorAll("[data-season-all]").forEach((box) => { box.disabled = true; });
       }
-      if (firstEpisodes.length && !fixed && !manga && !announced) {
-        await fetchProviders(firstEpisodes[0].url);
+      // BurningSeries is asked while its seasons load, one page per language
+      if (firstEpisodes.length && !fixed && !manga && !announced && currentSite !== "burningseries") {
+        await fetchProviders(firstEpisodes[0].url, token);
         if (token !== openToken) return;
       }
 
@@ -920,9 +950,13 @@
     if (!season || !body) return Promise.resolve([]);
 
     episodeLoads[index] = apiFetch(episodesUrl(season))
-      .then((data) => {
+      .then(async (data) => {
         if (token !== openToken) return [];
         const episodes = data.episodes || [];
+        if (currentSite === "burningseries" && episodes.length) {
+          await loadBurningSeriesProviders(episodes, token);
+          if (token !== openToken) return [];
+        }
         episodeCache[index] = episodes;
         renderEpisodes(index, episodes);
         return episodes;
@@ -934,7 +968,8 @@
         return [];
       })
       .finally(() => {
-        delete episodeLoads[index];
+        // Another title may be open by now, its loads are not ours to drop
+        if (token === openToken) delete episodeLoads[index];
       });
 
     return episodeLoads[index];
@@ -1132,6 +1167,17 @@
 
   let downloadBusy = false;
 
+  // BurningSeries has one page per language, and not every episode has each one.
+  function inLanguage(urls, language) {
+    if (currentSite !== "burningseries") return urls;
+    const pages = new Map(
+      Object.values(episodeCache).flat().map((ep) => [ep.url, ep.language_urls])
+    );
+    return urls
+      .map((url) => (pages.get(url) ? pages.get(url)[language] : url))
+      .filter(Boolean);
+  }
+
   async function startDownload(all) {
     // Lock first: loading all seasons takes a while and a second click would
     // otherwise queue everything twice
@@ -1167,11 +1213,23 @@
 
       const fixed = fixedStream(seriesUrl);
       const manga = isMangaFire(seriesUrl);
+      const language = fixed ? fixed.language : manga ? "MangaFire" : languageSelect.value;
+      const wanted = inLanguage(episodes, language);
+      const left = episodes.length - wanted.length;
+      const leftOut = left
+        ? t("index.language_skipped", "{count} without {language} left out")
+            .replace("{count}", left)
+            .replace("{language}", language)
+        : "";
+      if (!wanted.length) {
+        showToast(leftOut);
+        return;
+      }
       const body = {
-        episodes,
+        episodes: wanted,
         title: seriesTitle,
         series_url: seriesUrl,
-        language: fixed ? fixed.language : manga ? "MangaFire" : languageSelect.value,
+        language,
         provider: fixed ? fixed.provider : manga ? "MangaFire" : providerSelect.value
       };
       if (manga) body.mangafire_format = el("mangaFireFormat").value;
@@ -1191,17 +1249,16 @@
           return;
         }
         const skipped = (res && res.skipped) || 0;
-        const queued = (res && res.queued) || episodes.length;
-        showToast(
-          skipped
-            ? t("index.queued_partial", "{queued} added, {skipped} were already in the queue")
-                .replace("{queued}", queued)
-                .replace("{skipped}", skipped)
-            : t("index.queued_count", "{count} added to the download queue").replace(
-                "{count}",
-                queued
-              )
-        );
+        const queued = (res && res.queued) || wanted.length;
+        const done = skipped
+          ? t("index.queued_partial", "{queued} added, {skipped} were already in the queue")
+              .replace("{queued}", queued)
+              .replace("{skipped}", skipped)
+          : t("index.queued_count", "{count} added to the download queue").replace(
+              "{count}",
+              queued
+            );
+        showToast([done, leftOut].filter(Boolean).join(". "));
         if (window.refreshQueue) window.refreshQueue();
       } catch (error) {
         showToast(
@@ -1483,6 +1540,9 @@
       if (blocked && blocked.reason === "manual") {
         tone = "pause";
         parts.push(t("home.status.paused", "Downloads paused"));
+      } else if (blocked && blocked.reason === "disk") {
+        tone = "pause";
+        parts.push(t("home.status.disk_full", "Disk full, downloads wait"));
       } else if (blocked && blocked.reason === "window" && blocked.until) {
         tone = "pause";
         parts.push(t("home.status.next_window", "Next download window {time}").replace("{time}", clock(blocked.until)));

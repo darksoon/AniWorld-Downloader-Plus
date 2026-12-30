@@ -214,7 +214,7 @@ def _work():
 
 
 def _fetch_online(folder_name, url, target, miss, key):
-    import urllib.request
+    from ..models.common.http import get_public
 
     _online_slots.acquire()
     try:
@@ -227,10 +227,11 @@ def _fetch_online(folder_name, url, target, miss, key):
         if not image.startswith("http"):
             miss.touch()
             return None
-        request = urllib.request.Request(image, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(request, timeout=20) as response:
-            data = response.read(5 * 1024 * 1024)
-        if len(data) < 500:
+        # The address comes from the site, it must not lead into the own network
+        response = get_public(image, timeout=20)
+        response.raise_for_status()
+        data = response.content or b""
+        if not 500 <= len(data) <= 5 * 1024 * 1024:
             miss.touch()
             return None
         tmp = target.with_suffix(".part")

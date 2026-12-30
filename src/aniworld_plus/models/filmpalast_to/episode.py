@@ -594,13 +594,11 @@ class FilmPalastEpisode:
         # still be a year apart, then the director decides.
         if not self.release_year or not page.release_year:
             return False
-        if self.release_year == page.release_year:
-            return True
-        return (
-            abs(self.release_year - page.release_year) == 1
-            and bool(self.director)
-            and self.director == page.director
-        )
+        if abs(self.release_year - page.release_year) > 1:
+            return False
+        if self.director and page.director:
+            return self.director.casefold().split() == page.director.casefold().split()
+        return self.release_year == page.release_year
 
     @property
     def _page_providers(self):

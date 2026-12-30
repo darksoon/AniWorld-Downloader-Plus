@@ -67,6 +67,11 @@ def _lost_root(path):
     return None
 
 
+def is_full(text) -> bool:
+    """Whether ``check`` found a full disk, not one that is gone."""
+    return str(text or "").startswith("No space left")
+
+
 def check(path) -> str | None:
     """None if there is room, else the error text for the queue item.
 

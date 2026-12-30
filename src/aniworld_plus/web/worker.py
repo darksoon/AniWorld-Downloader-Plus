@@ -11,6 +11,7 @@ import time
 from ..logger import get_logger
 from ..providers import normalize_url, resolve_provider
 from . import (
+    auto_retry,
     captcha_push,
     db,
     disk_guard,
@@ -73,6 +74,35 @@ def _free_stuck():
         db.reset_stale_running()  # what is on disk already is skipped
 
 
+def _wait_for_room(queue_id, path):
+    """Hold the queue while the target disk is full, until there is room.
+
+    Failing instead would work through the whole queue, and every item would
+    have to be started again by hand. Returns the text when the target is not
+    there at all, or None. A cancel ends the wait.
+    """
+    waiting = False
+    try:
+        while True:
+            problem = disk_guard.check(path)
+            if not disk_guard.is_full(problem):
+                if waiting:
+                    logger.info("There is room again, the queue goes on")
+                return problem
+            if not waiting:
+                waiting = True
+                logger.warning("The queue waits for free space: %s", problem)
+                queue_pause.set_disk_full(True)
+            look_again = time.monotonic() + _DISK_POLL
+            while time.monotonic() < look_again:
+                if db.cancel_flags(queue_id)[0]:
+                    return None
+                time.sleep(1)
+    finally:
+        if waiting:
+            queue_pause.set_disk_full(False)
+
+
 def _claim_next():
     """Take the next queued item and mark it running, or None if busy/empty."""
     if db.get_running():
@@ -89,6 +119,7 @@ def _claim_next():
 
 
 _PAUSE_POLL = 2  # seconds between looks at the pause state
+_DISK_POLL = 15  # seconds between looks at a full disk
 _CAPTCHA_STREAK = 2  # unsolved captchas in a row before the rest is parked
 _CAPTCHA_MARKS = (
     "player verification timed out",
@@ -118,12 +149,16 @@ def _run():
     global current_item_id
     _settle_repairs()  # a crash may have left a file moved aside
     last_settle = time.monotonic()
+    last_retry = time.monotonic()
     finished = 0
     while True:
         item = None
         status = None
         try:
             _free_stuck()
+            if time.monotonic() - last_retry >= auto_retry.INTERVAL:
+                last_retry = time.monotonic()
+                auto_retry.run()
             # Paused by hand, by the time window or after throttling
             item = None if queue_pause.blocked() else _claim_next()
             if not item:
@@ -351,10 +386,10 @@ def _process(item):
     entries = json.loads(item["episodes"])
     selected_path = paths.target_path(item["language"], item.get("custom_path_id"))
     # Never start writing onto a nearly full or missing disk
-    no_room = disk_guard.check(selected_path)
-    if no_room:
-        logger.error("Not starting queue item %s: %s", queue_id, no_room)
-        db.update_queue_errors(queue_id, [{"url": "", "error": no_room}])
+    problem = _wait_for_room(queue_id, selected_path)
+    if problem:
+        logger.error("Not starting queue item %s: %s", queue_id, problem)
+        db.update_queue_errors(queue_id, [{"url": "", "error": problem}])
         db.set_queue_status(queue_id, "failed")
         return "failed"
     # A run restarted after a crash or deploy must not keep the
@@ -559,10 +594,11 @@ def _process(item):
     # that fails gets one more try once the rest is done instead of being lost
     # in a queue item that still reads "completed".
     def wait_while_paused():
-        """Hold between episodes while the queue is paused. A cancel
-        still gets through, stop_if_cancelled runs right after."""
+        """Hold between episodes while the queue is paused or the disk is full.
+        A cancel still gets through, stop_if_cancelled runs right after."""
         while queue_pause.blocked() and not db.cancel_flags(queue_id)[0]:
             time.sleep(_PAUSE_POLL)
+        _wait_for_room(queue_id, selected_path)
 
     def finish_parked():
         """Hand the parked episodes over. True when the whole item got parked."""
