@@ -19,7 +19,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         echo "$PROXY_CA_CERT_B64" | base64 -d > /usr/local/share/ca-certificates/proxy-ca.crt && \
         update-ca-certificates; \
     fi && \
-    apt-get update && apt-get install -y --no-install-recommends --option=Apt::Retries=3 upx-ucl
+    apt-get update && apt-get install -y --no-install-recommends --option=Apt::Retries=3 upx-ucl libatomic1
 
 # Create a virtual environment for the app
 RUN python -m venv /opt/venv
@@ -107,6 +107,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     libasound2 \
     libatk-bridge2.0-0 \
     libatk1.0-0 \
+    libatomic1 \
     libcairo2 \
     libcups2 \
     libgbm1 \
@@ -149,6 +150,9 @@ USER aniworld
 
 # Fail the build if the runtime is missing an SSO client dependency.
 RUN python -c "from authlib.integrations.flask_client import OAuth"
+
+# The same for the browser driver: its Node.js needs system libraries of its own.
+RUN python -m patchright --version
 
 EXPOSE 8080
 

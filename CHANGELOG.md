@@ -4,6 +4,20 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.32.1
+
+### 🇩🇪 Deutsch
+
+**Behoben**
+
+- Das Docker-Image lässt sich wieder bauen. Für 5.32.0 gab es keins, weil dem Browser-Paket eine Systembibliothek fehlte. Alle Neuerungen von 5.32.0 sind enthalten.
+
+### 🇬🇧 English
+
+**Fixed**
+
+- The Docker image builds again. There was none for 5.32.0 because the browser package was missing a system library. Everything new in 5.32.0 is included.
+
 ## 5.32.0
 
 ### 🇩🇪 Deutsch
