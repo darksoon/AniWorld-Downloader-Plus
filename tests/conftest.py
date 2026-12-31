@@ -302,3 +302,12 @@ def _no_retry_pause(monkeypatch):
 def _no_file_probes(monkeypatch):
     """The library check probes every video with ffprobe; tests opt in on purpose."""
     monkeypatch.setenv("ANIWORLD_CHECK_FILE_HEALTH", "0")
+
+
+@pytest.fixture(autouse=True)
+def _forget_saved_logins(monkeypatch):
+    """When a saved login last worked must not leak from one test to the next."""
+    from aniworld_plus.models.common import http
+
+    monkeypatch.setattr(http, "_saved_login_ok", {})
+    monkeypatch.setattr(http, "_saved_login_fallbacks", {})

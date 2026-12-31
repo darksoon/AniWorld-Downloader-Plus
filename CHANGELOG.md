@@ -4,7 +4,7 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
-## 5.33.0
+## 5.33.1
 
 ### 🇩🇪 Deutsch
 
