@@ -488,7 +488,7 @@ def _missing_episodes(
     """
     from .completeness import _episode_languages
 
-    missing = []
+    listings = []
     for season in series.seasons:
         if skip_extras and (
             getattr(season, "are_movies", False)
@@ -497,6 +497,13 @@ def _missing_episodes(
             continue
         episodes = season.episodes
         languages = _episode_languages(season, episodes) if language else {}
+        listings.append((episodes, languages))
+    # s.to lists an announced episode without any badge. Where the series shows
+    # badges at all, an episode without one is not out yet (as in _coverage).
+    has_badges = any(languages for _episodes, languages in listings)
+
+    missing = []
+    for episodes, languages in listings:
         ambiguous = set()
         downloaded_urls = set(
             downloaded_episode_owners(
@@ -506,7 +513,7 @@ def _missing_episodes(
         for episode in episodes:
             if episode.url in downloaded_urls:
                 continue
-            if languages and language not in languages.get(episode.url, (language,)):
+            if has_badges and language not in languages.get(episode.url, ()):
                 continue
             if episode.url not in ambiguous:
                 missing.append(episode.url)

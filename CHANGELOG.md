@@ -4,6 +4,20 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.32.2
+
+### 🇩🇪 Deutsch
+
+**Behoben**
+
+- Auto-Sync reiht keine Folgen mehr ein, die s.to nur angekündigt hat oder als leeren Platzhalter führt. Bisher landeten sie beim Auffüllen von Lücken in der Warteschlange und scheiterten mit „No provider data found for language“. Sobald eine Folge in deiner Sprache erscheint, wird sie wie gewohnt geladen.
+
+### 🇬🇧 English
+
+**Fixed**
+
+- Auto-Sync no longer queues episodes s.to has only announced or lists as an empty placeholder. Until now, filling gaps put them in the queue, where they failed with "No provider data found for language". Once an episode is out in your language, it is loaded as usual.
+
 ## 5.32.1
 
 ### 🇩🇪 Deutsch
