@@ -213,6 +213,13 @@ def _enqueue(title, url, media_type, language, provider, requester, requester_id
         if not episodes:
             raise RuntimeError("no episodes found for series")
 
+    # Asked for twice, here or on the web page: never load it twice
+    active = db.active_episode_urls(url, language, None)
+    episodes = [e for e in episodes if normalize_url(e) not in active]
+    if not episodes:
+        logger.info("Discord: %s is in the queue already", title)
+        return
+
     db.add_to_queue(
         title=title,
         series_url=url,

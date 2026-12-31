@@ -38,9 +38,7 @@ from aniworld_plus.models.hentaihaven import HentaiHavenEpisode
         (BurningSeriesEpisode, "https://bs.to/serie/example/1/1-example/de"),
     ],
 )
-def test_dubbed_provider_links_keep_language_and_case_fallbacks(
-    monkeypatch, model, url
-):
+def test_dubbed_provider_links_never_borrow_another_language(monkeypatch, model, url):
     providers = {
         (Audio.GERMAN, Subtitles.NONE): {"VOE": "/german"},
         (Audio.ENGLISH, Subtitles.NONE): {"VOE": "/english"},
@@ -56,7 +54,8 @@ def test_dubbed_provider_links_keep_language_and_case_fallbacks(
     episode.selected_language = "English Dub"
     assert episode.redirect_url == "/english"
     del providers[Audio.ENGLISH, Subtitles.NONE]
-    assert episode.provider_link() == "/german"
+    assert episode.provider_link() is None
+    assert episode.available_providers() == ()
 
 
 @pytest.mark.parametrize(

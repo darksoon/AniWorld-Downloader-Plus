@@ -1023,6 +1023,14 @@ def run_cycle():
                 )
             try:
                 rows.append(_handle(candidate, provider_name))
+                if candidate.get("backfill") and rows[-1]["status"] == "skipped":
+                    # Nothing was tried (failed lately, still queued, a slow
+                    # disk): that is worth another look tomorrow, not in a week
+                    db.mark_backfill_attempt(
+                        candidate["series_url"],
+                        str(candidate["folder"]),
+                        days_ago=BACKFILL_RETRY_DAYS - 1,
+                    )
             except Exception as exc:
                 logger.error("AutoSync failed for %s: %s", candidate["title"], exc)
                 rows.append(

@@ -7,6 +7,7 @@ a single title walks that one folder. Nothing ever scans the whole tree.
 
 import hashlib
 import os
+import re
 import shutil
 import threading
 import time
@@ -331,7 +332,31 @@ def delete(
     """
     if movie_id is not None and season != "movie":
         raise LibraryError("movie_id requires the movie season")
+    for number in (season, episode):
+        if number is not None and season != "movie" and not _is_number(number):
+            raise LibraryError("season and episode must be numbers")
 
+    from . import completeness, upgrades
+
+    # A repair or a swap renames the only good copy. Both take one of these
+    # locks for it, so none can start between the look below and the delete.
+    with completeness._delete_lock, upgrades._swap_lock:
+        return _delete(
+            folder,
+            season,
+            episode,
+            custom_path_id,
+            lang_folder,
+            movie_id,
+            file_path,
+        )
+
+
+def _is_number(value):
+    return not isinstance(value, bool) and re.fullmatch(r"\d{1,6}", str(value))
+
+
+def _delete(folder, season, episode, custom_path_id, lang_folder, movie_id, file_path):
     base = _resolve_base(custom_path_id, lang_folder)
     target = _safe_child(base, folder)
     if target is None or (not lang_folder and _is_language_folder(base, target)):

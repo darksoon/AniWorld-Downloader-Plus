@@ -389,6 +389,14 @@
             </span>
           </label>
           <label class="sv3-toggle">
+            <input type="checkbox" class="sv3-switch" role="switch" id="queuePortions" data-setting="queue_portions"
+              aria-describedby="queuePortionsHint" />
+            <span class="sv3-toggle-text">
+              <span class="sv3-toggle-title" data-i18n="settings.queue_portions">Load parked episodes in portions</span>
+              <span class="sv3-toggle-hint" id="queuePortionsHint" data-i18n="settings.queue_portions_hint">Sites hand out some episodes before they ask for a captcha. Once an hour the queue loads as many parked episodes as come without one. Downloads from Auto-Sync and the watchlist then park at once, without sending a captcha message.</span>
+            </span>
+          </label>
+          <label class="sv3-toggle">
             <input type="checkbox" class="sv3-switch" role="switch" id="seasonEpisodeNumbers" data-setting="season_episode_numbers"
               aria-describedby="seasonEpisodeNumbersHint seasonEpisodeNumbersMigration" />
             <span class="sv3-toggle-text">

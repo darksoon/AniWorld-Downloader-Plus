@@ -824,6 +824,20 @@ def test_direct_http_download_honours_force_cancel(
     assert list(tmp_path.glob("ep*")) == []
 
 
+def test_a_direct_download_cut_off_early_is_a_failure(monkeypatch, tmp_path):
+    from aniworld_plus.models.common import common
+
+    resp = SimpleNamespace(
+        headers={"Content-Length": "5"},
+        raise_for_status=lambda: None,
+        iter_content=lambda chunk_size: iter([b"ab"]),
+    )
+    monkeypatch.setattr(common.niquests, "get", lambda *a, **k: resp)
+    with pytest.raises(ConnectionError, match="2 of 5"):
+        common._download_direct_http(tmp_path / "ep.mp4", "https://m.example/v", "ep")
+    assert list(tmp_path.glob("ep*")) == []
+
+
 def test_parallel_hls_download_stops_on_force_cancel(
     monkeypatch, tmp_path, force_cancel
 ):

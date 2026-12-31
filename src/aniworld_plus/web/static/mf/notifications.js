@@ -28,7 +28,8 @@
     library_missing: "fa-list-check",
     login: "fa-key",
     calendar: "fa-calendar-day",
-    watch: "fa-star"
+    watch: "fa-star",
+    request: "fa-hand"
   };
   var TONES = {
     done: "ok",
@@ -230,6 +231,10 @@
         return t("shell.notif.t_calendar", "German dub announced");
       case "watch":
         return t("shell.notif.t_watch", "Watched series is out");
+      case "request":
+        return p.declined
+          ? t("shell.notif.t_declined", "Request declined")
+          : t("shell.notif.t_approved", "Request approved");
       default:
         return t("shell.notif.title", "Notifications");
     }
@@ -288,6 +293,9 @@
         return t("shell.notif.calendar", ev.text, { title: title, season: p.season, episode: p.episode, date: p.date });
       case "watch":
         return t("shell.notif.watch", ev.text, { title: title });
+      case "request":
+        if (!p.declined) return t("shell.notif.approved", "{title} is being downloaded.", { title: title });
+        return p.reason ? title + ": " + p.reason : title;
       default:
         return ev.text;
     }

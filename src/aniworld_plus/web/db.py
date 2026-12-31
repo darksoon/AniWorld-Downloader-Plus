@@ -1109,18 +1109,47 @@ def requeue_item(queue_id):
     return True
 
 
+def parked_items():
+    with session() as conn:
+        rows = conn.execute(
+            "SELECT * FROM download_queue WHERE status = 'queued' AND parked = 1 "
+            "ORDER BY position, id"
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def claim_parked(queue_id):
+    """Run a parked item. It stays marked as parked: after a crash it waits
+    on instead of opening its captcha. False if it is gone or taken."""
+    with session() as conn:
+        cur = conn.execute(
+            "UPDATE download_queue SET status = 'running', "
+            "started_at = datetime('now') "
+            "WHERE id = ? AND status = 'queued' AND parked = 1",
+            (queue_id,),
+        )
+        return cur.rowcount > 0
+
+
+def clear_parked(queue_id):
+    with session() as conn:
+        conn.execute("UPDATE download_queue SET parked = 0 WHERE id = ?", (queue_id,))
+
+
 def park_episodes(item, entries, whole_item=False):
     """Set episodes aside that wait for a captcha nobody solved.
 
     With ``whole_item`` the item itself becomes the parked one (nothing else
     in it was downloaded). Otherwise a new parked item is created and the
     original keeps the rest. Returns the id of the parked item.
+    An item parked before keeps its time, the bell does not report it again.
     """
     if whole_item:
         with session() as conn:
             conn.execute(
                 "UPDATE download_queue SET status = 'queued', parked = 1, "
-                "parked_at = datetime('now'), "
+                "parked_at = CASE WHEN parked = 1 THEN parked_at "
+                "ELSE datetime('now') END, "
                 "episodes = ?, total_episodes = ?, errors = '[]', "
                 "current_episode = 0, current_url = NULL, started_at = NULL, "
                 "completed_at = NULL, captcha_url = NULL WHERE id = ?",
@@ -1683,13 +1712,16 @@ def backfill_attempted_recently(series_url, folder, days):
     return row is not None
 
 
-def mark_backfill_attempt(series_url, folder):
+def mark_backfill_attempt(series_url, folder, days_ago=0):
+    """``days_ago`` dates it back, so the copy gets its next turn earlier."""
+    when = f"-{int(days_ago)} days"
     with session() as conn:
         conn.execute(
-            "INSERT INTO autosync_backfill_attempts (series_url, folder) "
-            "VALUES (?, ?) ON CONFLICT(series_url, folder) DO UPDATE SET "
-            "attempted_at = datetime('now')",
-            (series_url, folder),
+            "INSERT INTO autosync_backfill_attempts (series_url, folder, attempted_at) "
+            "VALUES (?, ?, datetime('now', ?)) "
+            "ON CONFLICT(series_url, folder) DO UPDATE SET "
+            "attempted_at = excluded.attempted_at",
+            (series_url, folder, when),
         )
 
 

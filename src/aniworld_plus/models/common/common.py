@@ -1168,6 +1168,12 @@ def _download_direct_http(episode_path, stream_url, file_name):
             sys.stderr.write("\r" + " " * 80 + "\r")
             sys.stderr.flush()
 
+        # A server may close the connection early without an error. A packed
+        # answer is unpacked on the way, its length says nothing here.
+        if total and downloaded < total and not resp.headers.get("Content-Encoding"):
+            raise ConnectionError(
+                f"The connection ended early: {downloaded} of {total} bytes"
+            )
         _finalize_episode(temp_file, episode_path, ep_label)
     except Exception:
         if temp_file.exists():

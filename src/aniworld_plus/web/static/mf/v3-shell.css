@@ -693,7 +693,7 @@
 
 /* Plain users only look at the library: hide what the server refuses them */
 body[data-admin="0"] :is(
-  #libraryCheckBtn, #libraryQueueAllBtn,
+  #libraryCheckBtn, #libraryQueueAllBtn, .lib-card-sync,
   [data-action="auto-repair"], [data-action="bell"], [data-action="bulk"],
   [data-action="cloud"], [data-action="queue"], [data-action="queue-all"],
   [data-action="queue-picked"], [data-action="queue-anyway"],

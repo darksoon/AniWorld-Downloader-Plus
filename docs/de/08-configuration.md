@@ -88,6 +88,7 @@ Schalter: `1` = an, `0` = aus. Geheimnisse (Tokens, Passwörter, API-Schlüssel)
 | `ANIWORLD_CHECK_FILE_HEALTH` | `1` | The library check also probes each video file (cached) and lists broken (unreadable, no sound, cut off) and duplicate files. 0 turns that off. |
 | `ANIWORLD_MIN_FREE_GB` | `5` | The queue waits when the target disk has less than this many GB free (0 switches the check off). |
 | `ANIWORLD_QUEUE_AUTO_RETRY` | `1` | Try failed downloads again after 3, 6 and 12 hours, when waiting can help. |
+| `ANIWORLD_QUEUE_PORTIONS` | `1` | Load parked episodes bit by bit: once an hour what the site hands out without a captcha. Auto-Sync and watchlist downloads park without opening one. |
 | `ANIWORLD_HEVC_STATS_FILE` | – | JSON with the totals of an external HEVC conversion job ({"files", "before_mb", "after_mb"}), shown on the History page. Empty = no tile. |
 | `ANIWORLD_EPISODE_PADDING` | `3` | Digits of the episode number in new file names: 3 = S01E005 (default), 2 = S01E05 |
 | `ANIWORLD_SEASON_FOLDER_PADDING` | `2` | Digits of the season number in a new season folder: 2 = "Season 01" (default), 1 = "Season 1" (Sonarr style). With ANIWORLD_REUSE_EXISTING_FOLDER the existing season folders of a series win. |

@@ -2,7 +2,7 @@
 
 from html.parser import HTMLParser
 
-from ...config import Audio, Subtitles
+from ...config import INVERSE_LANG_LABELS, LANG_KEY_MAP
 
 
 class _PlayerButtonParser(HTMLParser):
@@ -39,11 +39,10 @@ def require_provider_link(episode):
 
 
 def _dubbed_provider_bucket(episode):
-    data = episode.provider_data or {}
-    audio = (
-        Audio.ENGLISH if episode.selected_language == "English Dub" else Audio.GERMAN
-    )
-    return data.get((audio, Subtitles.NONE)) or next(iter(data.values()), {})
+    """The hosters of the selected language, never those of another one: the
+    file would be saved and tagged as something it is not."""
+    label = INVERSE_LANG_LABELS.get(episode.selected_language)
+    return (episode.provider_data or {}).get(LANG_KEY_MAP.get(label)) or {}
 
 
 def dubbed_provider_link(episode, language=None, provider=None):

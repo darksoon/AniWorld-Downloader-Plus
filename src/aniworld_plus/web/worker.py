@@ -19,6 +19,7 @@ from . import (
     history,
     mirror,
     paths,
+    portions,
     queue_pause,
     webhook,
 )
@@ -135,6 +136,14 @@ def _site_has_no_video(errors):
     return error_explain.classify(" ".join(errors)) == "site_no_video"
 
 
+def _throttled(errors):
+    return queue_pause.is_throttle_error(" ".join(errors))
+
+
+def _site_in_trouble(errors):
+    return _site_has_no_video(errors) or _throttled(errors)
+
+
 def _captcha_unsolved(error):
     """A captcha was shown and nobody solved it before the time ran out."""
     low = str(error or "").lower()
@@ -160,7 +169,7 @@ def _run():
                 last_retry = time.monotonic()
                 auto_retry.run()
             # Paused by hand, by the time window or after throttling
-            item = None if queue_pause.blocked() else _claim_next()
+            item = None if queue_pause.blocked() else _claim_next() or portions.claim()
             if not item:
                 finished = _after_item(None, finished)
                 # a repair whose download was removed or cancelled by hand
@@ -190,7 +199,7 @@ def _run():
 
 def _refresh_report(item, status):
     """The library check shows what an item just put on disk."""
-    if status not in ("completed", "parked"):
+    if status not in ("completed", "parked", "portion"):
         return
     try:
         from . import completeness
@@ -244,6 +253,9 @@ def _after_item(status, finished):
     """
     if status == "completed":
         finished += 1
+    if status == "portion" and not finished:
+        # New files for the media server, but nothing is done yet to report
+        webhook.queue_finished(1)
     if not finished:
         return 0
     try:
@@ -387,6 +399,10 @@ def _process(item):
     selected_path = paths.target_path(item["language"], item.get("custom_path_id"))
     # Never start writing onto a nearly full or missing disk
     problem = _wait_for_room(queue_id, selected_path)
+    if problem and item.get("portion"):
+        db.set_queue_status(queue_id, "queued")  # still parked, asked again later
+        portions.finished(item, 0, [])
+        return "parked"
     if problem:
         logger.error("Not starting queue item %s: %s", queue_id, problem)
         db.update_queue_errors(queue_id, [{"url": "", "error": problem}])
@@ -399,6 +415,9 @@ def _process(item):
     failed = []  # (index, entry) of episodes that failed on the first pass
     last_error = []  # text of the failure of the episode just attempted
     parked = {}  # index -> entry: a captcha nobody solved, set aside
+    quiet = portions.unattended(item)  # park at a captcha instead of opening it
+    portion = bool(item.get("portion"))
+    asked = []  # episodes a captcha was wanted for, with nobody there
 
     def download_without_captcha(episode, url, extra):
         """Download from wherever no captcha is asked for, and return that
@@ -425,9 +444,15 @@ def _process(item):
                 else:
                     logger.info("Loaded %s instead of %s", twin.url, url)
                     return twin
+        if quiet:
+            raise CaptchaAhead(f"A captcha is needed for {url}")
         episode = build(url)
         episode.download()
         return episode
+
+    def download_quietly(episode):
+        with captcha.stop_before_captcha():
+            episode.download()
 
     def attempt(index, entry, *, last_try, shown=None):
         """Download one episode. True on success; records the failure if final."""
@@ -490,6 +515,8 @@ def _process(item):
                     )
                 if mirror.avoids_captcha(provider, item):
                     episode = download_without_captcha(episode, url, extra)
+                elif quiet:
+                    download_quietly(episode)
                 else:
                     episode.download()
             finally:
@@ -503,6 +530,11 @@ def _process(item):
             # on the way down is the cancel, not a failure worth showing.
             if db.cancel_flags(queue_id)[1]:
                 logger.info("Download of %s stopped by force cancel", url)
+                return False
+            if quiet and isinstance(exc, CaptchaAhead):
+                logger.info("%s asks for a captcha, the rest waits", url)
+                asked.append(url)
+                parked[index] = entry
                 return False
             # Nobody solved the captcha in time. Trying again right
             # away only waits again, so the episode is parked for later.
@@ -646,6 +678,9 @@ def _process(item):
     unsolved = 0  # captchas in a row nobody solved
     no_video = 0  # episodes in a row the site had no player for
     for index, entry in enumerate(entries):
+        # A portion never holds up what somebody queued meanwhile
+        if portion and index and unsolved < _CAPTCHA_STREAK and db.get_next_queued():
+            unsolved = _CAPTCHA_STREAK
         # Two captchas in a row went unsolved, nobody is there. Park
         # the rest untried instead of waiting minutes per episode.
         if unsolved >= _CAPTCHA_STREAK:
@@ -658,6 +693,10 @@ def _process(item):
         last_error.clear()
         ok = attempt(index, entry, last_try=not retry)
         unsolved = unsolved + 1 if index in parked else 0
+        if asked:
+            unsolved = _CAPTCHA_STREAK  # every further one gets the same answer
+        elif portion and not ok and _site_in_trouble(last_error):
+            unsolved = _CAPTCHA_STREAK  # what waited so far can wait on
         if (
             not ok
             and retry
@@ -668,6 +707,8 @@ def _process(item):
         # The same page for every episode: the rest and a second try only
         # ask the site for nothing.
         no_video = no_video + 1 if not ok and _site_has_no_video(last_error) else 0
+        if portion:
+            no_video = 0
         if no_video >= _NO_VIDEO_STREAK:
             logger.warning(
                 "The site has no player for queue item %s, stopping there", queue_id
@@ -684,7 +725,7 @@ def _process(item):
             break
         # A site that throttles fails episode after episode. Back off
         # instead of burning through the rest of the season.
-        if not ok and queue_pause.is_throttle_error(" ".join(last_error)):
+        if not ok and not portion and _throttled(last_error):
             throttled += 1
             if throttled >= queue_pause.THROTTLE_STREAK and pauses < len(
                 queue_pause.THROTTLE_STEPS
@@ -720,11 +761,23 @@ def _process(item):
                     return status
             attempt(index, entry, last_try=True, shown=len(entries) - 1)
             unsolved = unsolved + 1 if index in parked else 0
+            if asked:
+                unsolved = _CAPTCHA_STREAK
             status = stop_if_cancelled(len(entries) - 1)
             if status:
                 return status
 
-    if finish_parked():
+    if portion:
+        loaded = len(entries) - len(parked) - len(errors)
+        portions.finished(item, loaded, asked)
+        if parked:
+            # The rest stays in this item: a new one for every portion would
+            # fill the queue page with finished ones
+            waiting = [parked[i] for i in sorted(parked)]
+            db.park_episodes(item, waiting, whole_item=True)
+            return "portion" if loaded else "parked"
+        db.clear_parked(queue_id)
+    elif finish_parked():
         return "parked"
     done = len(entries) - len(parked)
     db.update_queue_progress(queue_id, done, "")

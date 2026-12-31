@@ -42,6 +42,7 @@ PLAYER_ACCOUNT_SETTINGS = {
 # longer led to a hoster. The download falls back to the normal route, so
 # nothing fails; the web UI reads this to tell the user to renew the token.
 _saved_login_fallbacks = {}
+_saved_login_ok = {}  # host -> when the saved login last gave a hoster
 _saved_login_lock = threading.Lock()
 
 
@@ -58,7 +59,18 @@ def _record_saved_login_fallback(host):
 def saved_login_fallbacks():
     """A copy of the saved-login fallbacks seen since the process started."""
     with _saved_login_lock:
-        return {host: dict(entry) for host, entry in _saved_login_fallbacks.items()}
+        return {
+            host: {**entry, "ok": _saved_login_ok.get(host)}
+            for host, entry in _saved_login_fallbacks.items()
+        }
+
+
+def _login_worked_lately(host):
+    """A login that gave hosters today is fine: the site only hands out so many
+    in a row and wants a captcha for the next one."""
+    with _saved_login_lock:
+        worked = _saved_login_ok.get(host)
+    return worked is not None and time.time() - worked < 86400
 
 
 class CaptchaRequired(RuntimeError):
@@ -146,12 +158,19 @@ def get_saved_login_player(redirect_url, *, host, site_hosts, hoster_timeout=15)
                 raise_for_hoster_status(response)
             else:
                 response.raise_for_status()
+            with _saved_login_lock:
+                _saved_login_ok[host] = time.time()
             return response
     _record_saved_login_fallback(host)
+    if _login_worked_lately(host):
+        raise CaptchaRequired(f"{host} gives no more hosters for now")
     raise CaptchaRequired(
         f"{host} did not return a hoster for the saved login. "
         f"Sign in again and update {setting}."
     )
+
+
+_CARRIES_IPV4 = tuple(map(ipaddress.ip_network, ("64:ff9b::/96", "2002::/16")))
 
 
 def public_addresses(host):
@@ -163,6 +182,9 @@ def public_addresses(host):
     for info in infos:
         address = ipaddress.ip_address(info[4][0])
         ip = getattr(address, "ipv4_mapped", None) or address
+        # NAT64 and 6to4 carry an IPv4 address inside, which may be internal
+        if any(ip in net for net in _CARRIES_IPV4 if net.version == ip.version):
+            return []
         if (
             not ip.is_global
             or ip.is_multicast

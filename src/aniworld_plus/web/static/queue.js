@@ -396,8 +396,24 @@
     return `<div class="q-thumb${big ? " q-thumb-hero" : ""}">${ICON.film}<img class="queue-hero-poster" alt="" data-series="${esc(item.series_url || "")}" hidden /></div>`;
   }
 
+  /* When a parked item goes on by itself, as HH:MM ("" when it does not).
+     Rounded up to five minutes, so the row does not repaint on every poll. */
+  function portionTime(item) {
+    if (!isParked(item) || item.portion_in == null) return "";
+    const step = 300000;
+    const at = new Date(Math.ceil((Date.now() + item.portion_in * 1000) / step) * step);
+    return at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+
   /* What a row in "Needs attention" says about itself, in one line */
   function attentionText(item) {
+    const next = portionTime(item);
+    if (next) {
+      return [
+        t("queue.portion", "Parked: goes on by itself in portions"),
+        t("queue.portion_note", "Next around {time}, as far as the site asks for no captcha. Solving it is faster.", { time: next })
+      ];
+    }
     if (isParked(item)) {
       return [
         t("queue.status.parked", "Parked: captcha not solved"),
@@ -653,6 +669,7 @@
       item.status,
       item.status === "running" && Boolean(pauseState && pauseState.blocked),
       Boolean(item.parked),
+      portionTime(item),
       isStopping(item),
       item.errors,
       item.captcha_url || "",

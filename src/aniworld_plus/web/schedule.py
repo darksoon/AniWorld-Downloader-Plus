@@ -440,7 +440,9 @@ _MIDNIGHT = {"midnight", "mitternacht"}
 
 _SPLIT_AT = re.compile(r"\s*(?:\bat\b|\bum\b|@)\s*")
 _TIME_RE = re.compile(r"(\d{1,2})(?:[:.](\d{2}))?(am|pm|uhr)?")
-_STEP_RE = re.compile(r"(\d+)(minutes?|mins?|m|hours?|hrs?|h|days?|d)")
+_STEP_RE = re.compile(
+    r"(\d+)(minuten?|minutes?|mins?|m|hours?|hrs?|h|stunden?|std|days?|d|tagen?|tage?)"
+)
 
 
 def parse(text):
@@ -519,7 +521,7 @@ def _step_schedule(amount, unit, time_part):
     """The one repeating phrase cron can express: "every 6 hours" and friends."""
     if time_part:
         raise ScheduleError(f'"every {amount} {unit}" cannot be combined with a time')
-    if unit.startswith("d"):
+    if unit.startswith(("d", "t")):
         raise ScheduleError(
             f'Use the interval instead of "every {amount} days" for fixed times'
         )

@@ -149,6 +149,8 @@
       "queue.unpark": "Jetzt lösen",
       "queue.unpark_hint": "Startet sofort und öffnet das Captcha-Fenster",
       "queue.parked_note": "Das Captcha wurde nicht rechtzeitig gelöst. Diese Folgen warten hier, andere Downloads laufen weiter.",
+      "queue.portion": "Geparkt: lädt in Portionen weiter",
+      "queue.portion_note": "Nächste gegen {time} Uhr, soweit die Seite kein Captcha verlangt. Schneller geht es, wenn du es löst.",
       "queue.pause.running": "Downloads laufen",
       "queue.pause.window_open": "Downloads laufen, Zeitfenster {window}",
       "queue.pause.manual": "Von dir pausiert",
@@ -655,6 +657,9 @@
       "settings.output_format_hint":
         "Container für heruntergeladene Dateien. MP4 ist am kompatibelsten mit Playern und Plex.",
       "settings.movie_folder": "Filme in eigenen Ordner legen",
+      "settings.queue_portions": "Geparkte Folgen in Portionen laden",
+      "settings.queue_portions_hint":
+        "Seiten geben einige Folgen heraus, bevor sie ein Captcha verlangen. Einmal pro Stunde lädt die Warteschlange so viele geparkte Folgen, wie ohne Captcha kommen. Downloads von Auto-Sync und Merkliste parken dann sofort, ohne eine Captcha-Meldung zu schicken.",
       "settings.queue_auto_retry": "Gescheiterte Downloads von selbst wiederholen",
       "settings.queue_auto_retry_hint":
         "Nach 3, 6 und 12 Stunden, wenn Warten helfen kann: Hoster in Wartung oder abgebrochene Verbindung. Bei fehlender Sprache oder Captcha nicht.",

@@ -207,7 +207,10 @@ def language_labels(provider_data):
 # ---------------------------------------------------------------------------
 # Matched on the filename rather than the naming template so files keep being
 # recognised after the template changes.
-EPISODE_RE = re.compile(r"S(\d{2,})E(\d{2,})(?!\d)", re.IGNORECASE)
+# One digit ("S1E5") only counts where a word starts: "PS5E1" is no episode.
+EPISODE_RE = re.compile(
+    r"(?:(?=S\d{2,}E\d{2})|(?<![A-Z0-9]))S(\d+)E(\d+)(?!\d)", re.IGNORECASE
+)
 # Right after the first marker: more episodes in the same file
 # ("S01E01E02", "S01E01-E02") or a range ("S01E01-E03", "S01E01-03").
 _MORE_EPISODES_RE = re.compile(r"(?:-?E\d{2,}(?!\d))+", re.IGNORECASE)

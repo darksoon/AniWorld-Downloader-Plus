@@ -70,7 +70,7 @@ After=network-online.target
 
 [Service]
 User=media
-ExecStart=/home/media/.local/bin/aniworldplus -w --web-expose --no-browser
+ExecStart=/home/media/.local/bin/aniworldplus -w --web-expose --web-auth --no-browser
 Restart=on-failure
 
 [Install]

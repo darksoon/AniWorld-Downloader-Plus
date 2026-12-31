@@ -405,6 +405,19 @@ def listing(user_id=None, status=None, limit=200):
     return [_public(r) for r in rows]
 
 
+def decided_for(user_id, days):
+    """What an admin decided about this user's requests lately."""
+    with db.session() as conn:
+        _ensure(conn)
+        rows = conn.execute(
+            "SELECT id, title, status, reason, decided_at FROM homelab_requests"
+            " WHERE user_id = ? AND status != ? AND decided_at >= datetime('now', ?)"
+            " AND COALESCE(decided_by, '') != ? ORDER BY decided_at DESC LIMIT 20",
+            (user_id, PENDING, f"-{int(days)} days", BY_ITSELF),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def pending_count():
     refresh()
     with db.session() as conn:

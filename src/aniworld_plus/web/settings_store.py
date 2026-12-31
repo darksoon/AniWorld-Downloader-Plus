@@ -688,6 +688,7 @@ def read_settings():
         "autosync_calendar": autosync_calendar(),
         "autosync_backfill": autosync_backfill(),
         "queue_auto_retry": _flag("ANIWORLD_QUEUE_AUTO_RETRY", "1"),
+        "queue_portions": _flag("ANIWORLD_QUEUE_PORTIONS", "1"),
         "upgrade_auto": _flag("ANIWORLD_UPGRADE_AUTO", "1"),
         "upgrade_auto_all": _flag("ANIWORLD_UPGRADE_AUTO_ALL"),
         "upgrade_dub": _flag("ANIWORLD_UPGRADE_DUB", "1"),
@@ -737,6 +738,7 @@ _BOOL_SETTINGS = {
     "autosync_calendar": "ANIWORLD_AUTOSYNC_CALENDAR",
     "autosync_backfill": "ANIWORLD_AUTOSYNC_BACKFILL",
     "queue_auto_retry": "ANIWORLD_QUEUE_AUTO_RETRY",
+    "queue_portions": "ANIWORLD_QUEUE_PORTIONS",
     "upgrade_auto": "ANIWORLD_UPGRADE_AUTO",
     "upgrade_auto_all": "ANIWORLD_UPGRADE_AUTO_ALL",
     "upgrade_dub": "ANIWORLD_UPGRADE_DUB",
@@ -966,6 +968,7 @@ def _env_sections():
                     (key, _one_or_zero(_flag(key, default)))
                     for key, default in (
                         ("ANIWORLD_QUEUE_AUTO_RETRY", "1"),
+                        ("ANIWORLD_QUEUE_PORTIONS", "1"),
                         ("ANIWORLD_UPGRADE_AUTO", "1"),
                         ("ANIWORLD_UPGRADE_AUTO_ALL", "0"),
                         ("ANIWORLD_UPGRADE_DUB", "1"),

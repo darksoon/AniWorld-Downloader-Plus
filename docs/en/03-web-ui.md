@@ -75,6 +75,8 @@ AniWorld and SerienStream sometimes ask for a captcha. Plus then opens the page 
 
 Before a captcha opens, Plus checks whether another site has the same episode without one: AniWorld and SerienStream stand in for each other, then comes Moflix (German only, and only when switched on). The series must have the same IMDb ID and the file keeps its usual name. You can turn this off under **Settings → Downloads**.
 
+**Parked episodes go on in portions.** After a break the sites usually hand out some episodes without a captcha. While the queue is empty, Plus therefore fetches what comes that way once an hour and stops as soon as the site asks for a captcha. If it gives nothing, the breaks get longer (up to six hours). The parked entry says when it goes on. Episodes from Auto-Sync and the watchlist park at once, without opening a captcha or sending a message. You can turn this off under **Settings → Downloads**.
+
 Plus never solves captchas for you.
 
 ## History

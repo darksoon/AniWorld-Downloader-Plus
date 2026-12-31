@@ -8,7 +8,7 @@ from functools import wraps
 from flask import Response, current_app, jsonify, request
 
 from ...logger import get_logger
-from .. import captcha_push, db, queue_pause, settings_store, worker
+from .. import captcha_push, db, portions, queue_pause, settings_store, worker
 from ..media import SELF_HOSTED_LANGUAGES, mangafire_format
 from ..settings_store import english_sub_disabled
 from .api_notifications import _is_admin
@@ -304,7 +304,9 @@ def list_queue():
     _hide_folders(items)
     links = _library_links()
     viewer = _viewer()
+    waiting = portions.next_times() if any(i.get("parked") for i in items) else {}
     for item in items:
+        item["portion_in"] = waiting.get(item["id"])  # seconds, None: only by hand
         item["can_manage"] = _may_manage(viewer, item)
         item["error_summary"] = _error_summary(item.get("errors"))
         item["library"] = _library_link(links, item.get("series_url"))

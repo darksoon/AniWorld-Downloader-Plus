@@ -75,6 +75,8 @@ AniWorld und SerienStream verlangen manchmal ein Captcha. Plus öffnet die Seite
 
 Bevor ein Captcha aufgeht, sieht Plus nach, ob eine andere Seite dieselbe Folge ohne Captcha hat: AniWorld und SerienStream vertreten sich gegenseitig, danach kommt Moflix (nur deutsch und nur, wenn eingeschaltet). Die Serie muss dieselbe IMDb-ID haben, die Datei heißt wie sonst auch. Abschalten kannst du das unter **Einstellungen → Downloads**.
 
+**Geparkte Folgen laden in Portionen weiter.** Die Seiten geben nach einer Pause meist einige Folgen ohne Captcha heraus. Ist die Warteschlange leer, holt Plus deshalb einmal pro Stunde, was so kommt, und hört auf, sobald die Seite ein Captcha verlangt. Gibt sie nichts heraus, werden die Abstände länger (bis sechs Stunden). Wann es weitergeht, steht am geparkten Eintrag. Folgen von Auto-Sync und Merkliste parken gleich, ohne dass ein Captcha aufgeht oder eine Meldung kommt. Abschalten kannst du das unter **Einstellungen → Downloads**.
+
 Plus löst Captchas nie selbst.
 
 ## Verlauf

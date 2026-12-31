@@ -26,6 +26,15 @@ function showToast(message) {
 /* options.timeoutMs aborts the request instead of letting it hang forever.
    A poller that never settles is worse than one that fails: the failure can be
    shown and retried, the hang just leaves the page on "Loading..." for good. */
+/* The sign-in ran out while the page was open. Pollers keep their old state on
+   an error, so without this the page would quietly show old data for good. */
+let signedOut = false;
+function leaveForLogin() {
+  signedOut = true;
+  showToast(t("common.signed_out", "You have been signed out. Please sign in again."));
+  setTimeout(() => window.location.reload(), 2500);
+}
+
 async function apiFetch(url, options) {
   const { timeoutMs, ...init } = options || {};
   let timer = null;
@@ -55,6 +64,7 @@ async function apiFetch(url, options) {
   }
   if (!response.ok) {
     const message = (data && data.error) || `Request failed (${response.status})`;
+    if (response.status === 401 && !signedOut) leaveForLogin();
     const error = new Error(message);
     error.status = response.status;
     throw error;
@@ -137,10 +147,40 @@ function focusIntoModal(overlay) {
   }
 }
 
+let openedModals = 0;
+
+/* The dialog on top: the one opened last */
+function topOverlay() {
+  return [...document.querySelectorAll(".overlay.open")].sort(
+    (a, b) => (b._openedAt || 0) - (a._openedAt || 0)
+  )[0];
+}
+
+/* Tab stays inside the open dialog, the page behind it is out of reach */
+function keepFocusInside(event, overlay) {
+  const dialog = overlay.querySelector('[role="dialog"], .modal') || overlay;
+  const items = [...dialog.querySelectorAll(MODAL_FOCUSABLE)].filter((el) => el.offsetParent !== null);
+  if (!items.length) return;
+  const last = items[items.length - 1];
+  const active = document.activeElement;
+  const outside = !dialog.contains(active);
+  if (event.shiftKey && (outside || active === items[0] || active === dialog)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (outside || active === last)) {
+    event.preventDefault();
+    items[0].focus();
+  }
+}
+
 function openModal(id) {
   const overlay = document.getElementById(id);
   if (overlay) {
-    if (!overlay.classList.contains("open")) overlay._returnFocus = document.activeElement;
+    if (!overlay.classList.contains("open")) {
+      overlay._returnFocus = document.activeElement;
+      openedModals = openedModals + 1;
+      overlay._openedAt = openedModals;
+    }
     overlay.classList.add("open");
     focusIntoModal(overlay);
   }
@@ -185,8 +225,14 @@ document.addEventListener("click", (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape") return;
-  document.querySelectorAll(".overlay.open").forEach((overlay) => closeOverlay(overlay, true));
+  if (event.key !== "Escape" && event.key !== "Tab") return;
+  const overlay = topOverlay();
+  if (!overlay) return;
+  if (event.key === "Tab") {
+    keepFocusInside(event, overlay);
+    return;
+  }
+  closeOverlay(overlay, true);
   syncModalState();
 });
 

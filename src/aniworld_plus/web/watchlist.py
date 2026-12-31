@@ -181,9 +181,9 @@ def set_meanwhile(entry_id, enabled):
         )
 
 
-def _queue_meanwhile(entry, title, dubbed):
+def _queue_meanwhile(entry, title, dubbed, by_hand=False):
     """Queue what is only out with subtitles. The dub joins the file later."""
-    from . import ignored_episodes
+    from . import history, ignored_episodes
     from .autosync import _default_provider
 
     url, path_id = entry["series_url"], entry.get("custom_path_id")
@@ -192,20 +192,25 @@ def _queue_meanwhile(entry, title, dubbed):
     for language in (entry["language"], MEANWHILE_LANGUAGE):
         skip |= _downloaded_urls(url, language)
         skip |= db.active_episode_urls(url, language, path_id)
-    fresh = ignored_episodes.split([u for u in found if normalize_url(u) not in skip])
-    if not fresh[0]:
+    fresh = ignored_episodes.split([u for u in found if normalize_url(u) not in skip])[
+        0
+    ]
+    if not by_hand:
+        paused = history.failure_pauses(fresh)
+        fresh = [u for u in fresh if u not in paused]
+    if not fresh:
         return 0
     db.add_to_queue(
         title=title,
         series_url=url,
-        episodes=fresh[0],
+        episodes=fresh,
         language=MEANWHILE_LANGUAGE,
         provider=_default_provider(),
         custom_path_id=path_id,
         source="watchlist",
     )
-    logger.info("watchlist: %s, %d episode(s) with subtitles", title, len(fresh[0]))
-    return len(fresh[0])
+    logger.info("watchlist: %s, %d episode(s) with subtitles", title, len(fresh))
+    return len(fresh)
 
 
 def _downloaded_urls(series_url, language):
@@ -362,7 +367,7 @@ def check_entry(entry, dry=False, by_hand=False):
     if not dry and updates:
         _update(entry["id"], **updates)
     if entry.get("meanwhile") and not dry:
-        result["meanwhile"] = _queue_meanwhile(entry, title, found)
+        result["meanwhile"] = _queue_meanwhile(entry, title, found, by_hand)
     return result
 
 

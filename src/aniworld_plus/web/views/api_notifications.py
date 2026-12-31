@@ -376,6 +376,9 @@ def _login_events(now=None):
         last = entry.get("last") or 0
         if now - last > _LOGIN_WINDOW:
             continue
+        # It gave hosters today: only the number per visit was used up
+        if entry.get("ok") and now - entry["ok"] < _LOGIN_WINDOW:
+            continue
         day = datetime.fromtimestamp(last, UTC).strftime("%Y-%m-%d")
         setting = PLAYER_ACCOUNT_SETTINGS.get(host, "")
         events.append(
@@ -467,6 +470,37 @@ def _watchlist_events():
     return events
 
 
+def _request_events():
+    """What became of the requests of whoever is signed in (last 7 days).
+
+    A finished download has an event of its own already.
+    """
+    from .. import requests as download_requests
+    from ..auth import get_current_user
+
+    user = get_current_user() if current_app.config.get("AUTH_ENABLED") else None
+    if not user:
+        return []
+    events = []
+    for row in download_requests.decided_for(user["id"], days=7):
+        declined = row["status"] == download_requests.DECLINED
+        title, reason = row["title"] or "?", row["reason"] or ""
+        text = f"{title} was {'declined' if declined else 'approved'}"
+        if declined and reason:
+            text += f": {reason}"
+        events.append(
+            _event(
+                f"request:{row['id']}:{row['decided_at']}",
+                "request",
+                text,
+                time_=_iso(row["decided_at"]),
+                link="/requests",
+                params={"title": title, "declined": declined, "reason": reason},
+            )
+        )
+    return events
+
+
 def _calendar_events():
     """The German dub of a series you hold with subtitles got a date."""
     from .. import release_calendar
@@ -530,6 +564,8 @@ def build(limit=DEFAULT_LIMIT, admin=True):
         events += _watchlist_events()
         events += _calendar_events()
         events += _login_events()
+    else:
+        events += _request_events()
 
     seen = set()
     unique = []
@@ -625,9 +661,9 @@ def apply_read_state(events, scope=""):
             "DELETE FROM notification_reads WHERE ongoing = 1 AND key = ?", over
         )
         conn.execute(
-            "DELETE FROM notification_reads WHERE key NOT LIKE ? "
+            "DELETE FROM notification_reads WHERE substr(key, -length(?)) != ? "
             "AND read_at < datetime('now', ?)",
-            (f"%{_ALL}", f"-{HISTORY_DAYS + 7} days"),
+            (_ALL, _ALL, f"-{HISTORY_DAYS + 7} days"),
         )
     return events
 

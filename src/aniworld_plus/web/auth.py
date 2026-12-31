@@ -68,7 +68,12 @@ auth_bp = Blueprint("auth", __name__)
 def get_or_create_secret_key():
     ANIWORLD_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     if _SECRET_KEY_PATH.exists():
-        return _SECRET_KEY_PATH.read_bytes()
+        key = _SECRET_KEY_PATH.read_bytes()
+        if len(key) >= 32:
+            return key
+        # Cut off by a crash while it was written: anybody could sign with it
+        logger.warning("The key for the sign-ins was damaged, making a new one")
+        _SECRET_KEY_PATH.unlink()
     key = secrets.token_bytes(32)
     handle = os.open(str(_SECRET_KEY_PATH), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
@@ -595,6 +600,7 @@ def admin_set_password(user_id):
         return jsonify({"error": "Only local accounts have a password here"}), 404
     if user_id == session.get("user_id"):
         session["_since"] = time.time()
+    _accounts_were_changed()
     logger.info("Password reset by an admin: user id=%s", user_id)
     return jsonify({"ok": True})
 

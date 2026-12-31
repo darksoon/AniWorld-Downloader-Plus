@@ -4,6 +4,62 @@ Was sich in AniWorld-Downloader Plus geändert hat. Der Abschnitt einer Version 
 
 What changed in AniWorld-Downloader Plus. The section of a version is also shown on its release page.
 
+## 5.33.0
+
+### 🇩🇪 Deutsch
+
+**Neu**
+
+- **Geparkte Folgen laden von selbst weiter, in Portionen.** Die Seiten geben nach einer Pause meist einige Folgen ohne Captcha heraus. Ist die Warteschlange leer, holt Plus einmal pro Stunde, was so kommt, und hört auf, sobald die Seite ein Captcha verlangt. Am geparkten Eintrag steht, wann es weitergeht. Abschaltbar unter Einstellungen → Downloads.
+- **Weniger Captcha-Meldungen:** Folgen von Auto-Sync und Merkliste parken gleich und laufen in Portionen, statt nachts ein Captcha zu öffnen, das niemand löst.
+- **Die Glocke sagt Benutzern, was aus ihrer Anfrage wurde:** freigegeben oder abgelehnt, mit Grund.
+
+**Behoben**
+
+- „Gespeicherter Login wirkt nicht mehr“ kommt nicht mehr, wenn der Login nur gerade keine weiteren Folgen hergibt.
+- Kinox: Eine Fassung in der falschen Sprache wird nicht mehr als die gewünschte gespeichert.
+- Ein Direktdownload, der mitten in der Datei abreißt, gilt als gescheitert statt als fertig.
+- Dateien mit einstelligen Nummern wie `S1E5` werden in der Bibliothek erkannt.
+- Merkliste: Scheiternde Folgen mit Untertiteln werden nicht mehr alle vier Stunden neu eingereiht.
+- Discord: Zweimal gewünschte Folgen werden nicht doppelt geladen.
+- Auto-Sync sieht eine übersprungene Lücke am nächsten Tag wieder an, nicht erst nach einer Woche.
+- Der Zeitplan versteht „alle 6 Stunden“ und „alle 30 Minuten“.
+- Läuft die Anmeldung ab, während eine Seite offen ist, führt sie zur Anmeldung, statt still alte Daten zu zeigen.
+- Dialoge: Tab bleibt im Fenster, Escape schließt nur das oberste.
+
+**Sicherheit**
+
+- Einen Titel zu löschen kann nicht mehr mit einer Reparatur oder einem Tausch derselben Datei zusammentreffen.
+- Eine beschädigte Schlüsseldatei für die Anmeldung wird ersetzt statt benutzt. Setzt ein Admin ein neues Passwort, endet die Anmeldung auf anderen Geräten sofort.
+- Das systemd-Beispiel in der Anleitung startet mit Anmeldung.
+
+### 🇬🇧 English
+
+**New**
+
+- **Parked episodes go on by themselves, in portions.** After a break the sites usually hand out some episodes without a captcha. While the queue is empty, Plus fetches what comes that way once an hour and stops as soon as the site asks for a captcha. The parked entry says when it goes on. It can be switched off under Settings → Downloads.
+- **Fewer captcha messages:** episodes from Auto-Sync and the watchlist park at once and load in portions, instead of opening a captcha at night that nobody solves.
+- **The bell tells users what became of their request:** approved or declined, with the reason.
+
+**Fixed**
+
+- "Saved login no longer works" no longer appears when the login just gives no further episodes for now.
+- Kinox: a version in the wrong language is no longer saved as the one you asked for.
+- A direct download that breaks off in the middle of the file counts as failed instead of finished.
+- Files with one-digit numbers such as `S1E5` are recognised in the library.
+- Watchlist: failing episodes with subtitles are no longer queued again every four hours.
+- Discord: episodes asked for twice are not loaded twice.
+- Auto-Sync looks at a skipped gap again the next day instead of after a week.
+- The schedule understands the German "alle 6 Stunden" and "alle 30 Minuten".
+- When the sign-in runs out while a page is open, it leads to the sign-in instead of quietly showing old data.
+- Dialogs: Tab stays inside the window, Escape closes only the top one.
+
+**Security**
+
+- Deleting a title can no longer coincide with a repair or a swap of the same file.
+- A damaged key file for the sign-ins is replaced instead of used. When an admin sets a new password, the sign-in on other devices ends at once.
+- The systemd example in the guide starts with the sign-in switched on.
+
 ## 5.32.2
 
 ### 🇩🇪 Deutsch
